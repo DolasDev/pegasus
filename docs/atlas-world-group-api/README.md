@@ -158,7 +158,13 @@ present on 100% of operations in nine APIs, plus 2 `authorizations-v1` ops using
 was reasonable and wrong.
 
 Note also that `questionnaire-v1` passes `firstName`, `lastName`, `emailAddress`, `phoneNumber`,
-`orderNumber` and `businessId` as **header** parameters.
+`orderNumber` and `businessId` as **header** parameters. _(2026-11-30: its exported spec declares only
+query parameters, so this and the later mentions of questionnaire headers are unsupported by it.)_
+
+> **Driver ratings (measured 2026-11-30, QA).** `questionnaire-v1 GET /API/Questionnaire` returns
+> survey rows with `driver1`, `q3_Drivers_Perf` and `q7_Rate_Dvr_Ovrl`, all untyped strings. Our key
+> gets **401** on it while `agents-v1` returns 200, so it is not in our grant. No exported spec
+> carries an aggregate driver score. Unknown: q7's scale, `driver1`'s id space, row visibility.
 
 ### Products — what each subscription actually grants
 

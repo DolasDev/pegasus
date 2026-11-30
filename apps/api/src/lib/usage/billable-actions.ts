@@ -88,6 +88,13 @@ export const BILLABLE_ACTIONS = {
     billable: (_data, c) => c.res.headers.get('x-pegasus-applied') === 'true',
     subjectKey: () => `order-write:${randomUUID()}`,
   },
+  // PUT /driver-ratings — one per request that changed a rating, whatever the
+  // batch size; re-sending current values changes nothing and is not billed.
+  // No stable result id exists, so the key is minted.
+  WriteDriverRating: {
+    billable: (data) => typeof data['updated'] === 'number' && data['updated'] > 0,
+    subjectKey: () => `driver-rating:${randomUUID()}`,
+  },
   // POST /integrations/:id/deliver-to-external. The handler answers 200 even
   // when the PARTNER failed (`delivered: response.ok`), so read that, not the
   // HTTP status. No dedup key or stable result id exists, so every successful

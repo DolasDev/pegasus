@@ -36,6 +36,7 @@ import { eventsHandler } from './handlers/events'
 import { eventTypesHandler } from './handlers/event-types'
 import { ordersHandler } from './handlers/orders'
 import { pegiiRuntimeHandler } from './handlers/pegii-runtime'
+import { driverRatingsHandler } from './handlers/driver-ratings'
 import { runtimeReadsHandler } from './handlers/runtime-reads'
 import { vpnAgentHandler } from './handlers/vpn-agent'
 import { dashboardPegiiHandler } from './handlers/dashboard-pegii'
@@ -340,6 +341,9 @@ m2mV1.route('/orders', ordersHandler)
 // dual-auth applied inside the handler; every route reaches the tenant's pegII site —
 // see handlers/pegii-runtime.ts. Distinct from the M2M `/orders` above.
 m2mV1.route('/pegii', pegiiRuntimeHandler)
+// Driver ratings feed (legacy Availability screen) for `vnd_` keys. Dual-auth
+// applied inside the handler; see handlers/driver-ratings.ts.
+m2mV1.route('/driver-ratings', driverRatingsHandler)
 // Workflow-runtime reads of core operational entities (customers/quotes/moves/
 // invoices) on the workflow_runtime `vnd_` key (ReadCustomer/ReadQuote/ReadMove/
 // ReadInvoice — already granted). Read-only mirrors of the browser CRUD handlers,

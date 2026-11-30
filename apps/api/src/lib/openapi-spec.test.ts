@@ -27,6 +27,12 @@ describe('getOpenApiSpec', () => {
     expect(order?.['patch']?.security).toEqual([{ ApiKeyAuth: [] }])
   })
 
+  it('documents the driver rating read and write for API keys', () => {
+    const ratings = spec.paths['/api/v1/driver-ratings']
+    expect(Object.keys(ratings ?? {}).sort()).toEqual(['get', 'put'])
+    expect(ratings?.['put']?.security).toEqual([{ ApiKeyAuth: [] }])
+  })
+
   it('documents the pegII task create beside the list, and both close forms', () => {
     const tasks = spec.paths['/api/v1/pegii/tasks']
     expect(Object.keys(tasks ?? {}).sort()).toEqual(['get', 'post'])

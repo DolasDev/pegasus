@@ -30,6 +30,7 @@ export type ResourceType =
   | 'Setting'
   | 'Order'
   | 'Salesman'
+  | 'DriverRating'
   | 'Task'
   | 'Event'
   | 'Workflow'
@@ -213,6 +214,18 @@ export const Actions = {
   // endpoint. Backed by a by-id read over the tunnel (list is a stub today),
   // exactly like ReadOrder (see handlers/pegii-runtime.ts).
   ReadSalesman: { id: 'ReadSalesman', resourceType: 'Salesman', permission: 'salesman:read' },
+  // ── Driver ratings (legacy Availability screen; API-key surface) ─────────
+  // Read / set the planner-visible driver rating (handlers/driver-ratings.ts).
+  ReadDriverRating: {
+    id: 'ReadDriverRating',
+    resourceType: 'DriverRating',
+    permission: 'driver_rating:read',
+  },
+  WriteDriverRating: {
+    id: 'WriteDriverRating',
+    resourceType: 'DriverRating',
+    permission: 'driver_rating:write',
+  },
   // ── Tasks (operational work items; workflow-runtime surface, pegII-bound) ─
   // Read/create/close an order's tasks from a running workflow, over the pegII
   // site's task API (pegii.tasks.v1; see handlers/pegii-runtime.ts). Create

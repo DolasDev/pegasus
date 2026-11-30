@@ -2063,6 +2063,65 @@ def test_create_task_with_role_is_captured_under_dry_run_with_store_undecided() 
     assert client.captured[0]["capability"] == "CreateTask"
 
 
+def test_list_driver_ratings_returns_the_rows() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert (request.method, request.url.path) == ("GET", "/api/v1/driver-ratings")
+        return httpx.Response(200, json={"data": [{"driverId": 75, "rating": 4.7}]})
+
+    assert _client_with(handler).list_driver_ratings() == [{"driverId": 75, "rating": 4.7}]
+
+
+def test_set_driver_ratings_puts_the_batch() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["method"] = request.method
+        captured["path"] = request.url.path
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"data": {"updated": 2}})
+
+    assert _client_with(handler).set_driver_ratings({75: 4.75, 81: None}) == {"updated": 2}
+    assert captured == {
+        "method": "PUT",
+        "path": "/api/v1/driver-ratings",
+        "body": {
+            "ratings": [{"driverId": 75, "rating": 4.75}, {"driverId": 81, "rating": None}]
+        },
+    }
+
+
+@pytest.mark.parametrize("ratings", [{}, {i: 5 for i in range(1, 202)}])
+def test_set_driver_ratings_refuses_a_bad_batch_size_before_any_request(ratings) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover - must not run
+        raise AssertionError("no request expected")
+
+    with pytest.raises(ValueError, match="1 to 200"):
+        _client_with(handler).set_driver_ratings(ratings)
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(400, "VALIDATION_ERROR"), (422, "MSSQL_NOT_CONFIGURED"), (503, "MSSQL_UNAVAILABLE")],
+)
+def test_set_driver_ratings_raises_the_api_error(status: int, code: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"error": "nope", "code": code})
+
+    with pytest.raises(PegasusApiError) as exc_info:
+        _client_with(handler).set_driver_ratings({75: 4})
+    assert (exc_info.value.status_code, exc_info.value.code) == (status, code)
+
+
+def test_set_driver_ratings_is_captured_under_dry_run() -> None:
+    client = PegasusClient(base_url="http://dry-run.invalid", token="dry-run", dry_run=True)
+
+    result = client.set_driver_ratings({75: 4.75})
+
+    assert result["dryRun"] is True
+    assert result["results"] == [{"driverId": 75, "status": "updated"}]
+    assert [c["capability"] for c in client.captured] == ["WriteDriverRating"]
+
+
 def test_add_order_memo_posts_the_body_and_returns_the_memo() -> None:
     captured: dict = {}
 

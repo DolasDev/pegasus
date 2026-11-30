@@ -4267,3 +4267,19 @@ running at the deadline. `await_task(..., timeout=X)` mapped only the
 `TimeoutError` cause to `TaskAwaitTimeout`, so a store that stayed down failed
 the whole Workflow (SDK 0.69.1 fix). Check `retry_state` too. Don't treat
 "any non-refusal cause" as a timeout: that also catches cancellation.
+
+## `resolveLonghaulUser` 422s every `vnd_` key — its M2M branch is unreachable
+
+`m2m-app-auth` sets `userId` to the key's service account, and the resolver takes its M2M branch
+only when `userId` is absent. Its callers sit behind Cognito-only `v1` today, so the branch is dead
+code. An API-key route that writes legacy MSSQL should gate on `requirePermission`, read
+`tenant.mssqlConnectionString` through `c.get('db')`, stamp `updated_by` NULL and log the caller.
+Precedent: `handlers/driver-ratings.ts`.
+
+## An Availability edit writes back the rating the row was mounted with
+
+`AvailabilityViewA`'s `DriverRow` seeds its form once (`useState(initialForm)`) and every save sends
+every field. After a refetch the row DISPLAYS the new rating, but the next edit to notes, date, WGS,
+etc. PATCHes the old one back. So `PUT /driver-ratings` values can be reverted by a screen opened
+before the feed ran. Accepted, not a pending fix (2026-11-30). A fix would need the PATCH to preserve an absent `rating` and
+the screen to send `rating` only when edited.

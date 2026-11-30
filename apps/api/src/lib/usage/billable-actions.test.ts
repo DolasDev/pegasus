@@ -19,6 +19,7 @@ describe('BILLABLE_ACTIONS', () => {
       'SendEmail',
       'SendSms',
       'UpdateTextMessage',
+      'WriteDriverRating',
       'WriteOrder',
       'WriteOrderMemo',
     ])
@@ -27,6 +28,22 @@ describe('BILLABLE_ACTIONS', () => {
   it('does not treat inherited properties as registry entries', () => {
     expect(isBillableActionId('toString')).toBe(false)
     expect(isBillableActionId('EmitTenantEvent')).toBe(false)
+  })
+
+  describe('WriteDriverRating', () => {
+    it.each([
+      [{ updated: 2 }, true],
+      [{ updated: 0, unchanged: 3 }, false],
+      [{}, false],
+    ])('billable for %j is %j', (data, expected) => {
+      expect(BILLABLE_ACTIONS.WriteDriverRating.billable(data)).toBe(expected)
+    })
+
+    it('mints a key per request', () => {
+      const a = BILLABLE_ACTIONS.WriteDriverRating.subjectKey()
+      expect(a).toMatch(/^driver-rating:/)
+      expect(BILLABLE_ACTIONS.WriteDriverRating.subjectKey()).not.toBe(a)
+    })
   })
 
   describe('WriteOrder', () => {
