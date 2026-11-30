@@ -20,6 +20,9 @@ import { apiFetch } from '@/api/client'
 
 export type LonghaulClient = 'nwi' | 'qmm' | 'rvs'
 
+/** A task store: MoveManager (`legacy`) or Pegasus (`cloud`). */
+export type TaskStore = 'legacy' | 'cloud'
+
 export interface OperationsSettings {
   longhaulClient?: LonghaulClient | null
   /** Domains platform email may be sent to; unset/empty ⇒ email disabled. */
@@ -28,6 +31,8 @@ export interface OperationsSettings {
   driverTaskRules?: DriverTaskRuleId[] | null
   /** Drivers may submit ETAs from the mobile app; opt-in — only `true` enables it. */
   driverEtaSubmission?: boolean | null
+  /** Which store each role's new tasks use; a role with no entry uses legacy. */
+  taskRouting?: Record<string, TaskStore> | null
 }
 
 export interface AppSettings {

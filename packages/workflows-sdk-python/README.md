@@ -1231,6 +1231,9 @@ Legacy calls reach the tenant's pegII site, which must advertise `pegii.tasks.v1
 - no `role`, or a role with no routing entry → **legacy**, exactly as before 0.68.0;
 - a role the tenant routed to `"cloud"` → **cloud**.
 
+A tenant admin routes a role in the web app: **App Settings → Operations → Task
+routing**. Switching a role affects new tasks only.
+
 `get_task_routing()` lists every valid role (`operations` plus the platform's role
 groups, e.g. `coordinator`, `driver`), which store each uses here, and what each
 store supports. A tenant moves a role to the cloud by changing its routing, so
