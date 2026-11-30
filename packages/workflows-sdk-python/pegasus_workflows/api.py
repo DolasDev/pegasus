@@ -19,6 +19,7 @@ import datetime as _dt
 import os
 import time
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote as _urlquote
@@ -3399,6 +3400,72 @@ class PegasusClient:
             return captured
         with self._client() as client:
             response = client.post(f"/api/v1/pegii/orders/{order_id}/memos", json=payload)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def list_driver_ratings(self) -> list[dict[str, Any]]:
+        """Drivers on the Availability screen with their rating. Requires ``ReadDriverRating``.
+
+        Returns:
+            ``[{driverId, driverName, agentCode, rating}]``. ``driverId`` is the
+            id :meth:`set_driver_ratings` takes; ``rating`` is 0-5 or ``None``.
+
+        Raises:
+            PegasusApiError: On 403; 422 ``MSSQL_NOT_CONFIGURED`` (no legacy
+                database); 503 ``MSSQL_UNAVAILABLE``; or any other non-2xx.
+        """
+        return self._get_json("/api/v1/driver-ratings")["data"]
+
+    def set_driver_ratings(self, ratings: Mapping[int, float | None]) -> dict[str, Any]:
+        """Set the Availability screen's driver ratings. Requires ``WriteDriverRating``. Billable.
+
+        Changes the rating only; the rest of a driver's planner-maintained row is
+        left alone. Idempotent, so a failed call can be retried as is::
+
+            client.set_driver_ratings({75: 4.75, 81: None})
+
+        **Last writer wins.** A planner can edit the rating too, and a screen
+        opened before this call sends its older rating back with its next edit.
+
+        Args:
+            ratings: ``driverId`` (see :meth:`list_driver_ratings`) to a rating,
+                0-5 with at most 2 decimals; ``None`` clears it. 1 to 200 drivers
+                per call.
+
+        Returns:
+            ``{updated, unchanged, unknownDriver, results: [{driverId, status}]}``.
+            ``status`` is ``updated``, ``unchanged`` or ``unknown_driver`` (not an
+            active driver; the others still apply). Check ``unknownDriver``: it
+            is not an error. Under ``--dry-run`` and
+            ``pegasus_workflows.testing`` the call is captured, not sent, and
+            every driver reads back ``updated``.
+
+        Raises:
+            ValueError: Empty, or more than 200 drivers (before any request).
+            PegasusApiError: On 400 ``VALIDATION_ERROR`` (nothing written); 403
+                (manifest lacks ``WriteDriverRating``); 422
+                ``MSSQL_NOT_CONFIGURED``; 503 ``MSSQL_UNAVAILABLE``; or any other
+                non-2xx.
+        """
+        if not 1 <= len(ratings) <= 200:
+            raise ValueError(f"ratings must hold 1 to 200 drivers; got {len(ratings)}")
+        items = [{"driverId": driver, "rating": value} for driver, value in ratings.items()]
+        captured = self._capture_mutation(
+            "WriteDriverRating",
+            "set_driver_ratings",
+            {"ratings": dict(ratings)},
+            {
+                "updated": len(items),
+                "unchanged": 0,
+                "unknownDriver": 0,
+                "results": [{"driverId": i["driverId"], "status": "updated"} for i in items],
+                "dryRun": True,
+            },
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.put("/api/v1/driver-ratings", json={"ratings": items})
         _raise_for_status(response)
         return response.json()["data"]
 

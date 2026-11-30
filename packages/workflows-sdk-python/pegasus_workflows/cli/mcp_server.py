@@ -393,12 +393,24 @@ Memo calls need the site to advertise ``pegii.memos.v1``, text-message links
 - ``mark_text_message_read`` also mirrors the read into the desktop's copy,
   best-effort (``mirroredToDesktop``).
 
+## Driver ratings (the Availability screen)
+
+- ``list_driver_ratings()`` (``ReadDriverRating``) returns
+  ``[{driverId, driverName, agentCode, rating}]``.
+- ``set_driver_ratings({driver_id: rating})`` (``WriteDriverRating``, billable)
+  sets 0-5 with at most 2 decimals (``None`` clears) for 1-200 drivers and changes
+  nothing else on the driver. Idempotent. An inactive or unknown id is reported as
+  ``unknown_driver``, NOT raised: check ``unknownDriver``.
+- Ids are the tenant's legacy driver ids; map a partner's own ids first. Last
+  writer wins with planners, who can edit the rating too.
+
 ## Billable actions (usage) — design Automations to be cheap
 
 Plans buy an ANNUAL pool of billable actions (Starter 6,000 / Growth 15,000 /
 Scale 50,000 per year). One action each: ``send_sms``, ``send_email``,
 ``mark_text_message_read``, ``create_task``, ``close_task``, ``add_order_memo``,
-``update_order`` (only when a value changed), ``deliver_to_external`` (partner
+``update_order`` (only when a value changed), ``set_driver_ratings`` (one per call
+that changed a rating), ``deliver_to_external`` (partner
 accepted), and ``call_external`` with
 POST/PUT/PATCH/DELETE or
 ``mutating=True``. Free: every read (including ``call_external`` GET /

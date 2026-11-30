@@ -3,6 +3,18 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.70.0
+
+### Added — driver ratings
+
+- `PegasusClient.list_driver_ratings()` (`ReadDriverRating`) and
+  `set_driver_ratings({driver_id: rating})` (`WriteDriverRating`, billable once per
+  call that changed a rating) read and set the Availability screen's driver rating
+  (`GET` / `PUT /api/v1/driver-ratings`). Up to 200 drivers per call; nothing else
+  on the driver changes.
+- `pegasus_workflows.testing` serves `list_driver_ratings` as a fixture and captures
+  `set_driver_ratings` (`"set_driver_ratings": "WriteDriverRating"`).
+
 ## 0.69.1
 
 ### Fixed — `await_task` error handling

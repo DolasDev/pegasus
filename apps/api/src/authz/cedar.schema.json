@@ -93,6 +93,13 @@
           "attributes": {}
         }
       },
+      "DriverRating": {
+        "memberOfTypes": [],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
       "Task": {
         "memberOfTypes": [],
         "shape": {
@@ -337,6 +344,12 @@
       },
       "WriteOrderMemo": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Order"] }
+      },
+      "ReadDriverRating": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["DriverRating"] }
+      },
+      "WriteDriverRating": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["DriverRating"] }
       },
       "ReadTask": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Task"] }

@@ -298,3 +298,12 @@ against it_ — it changes what you are allowed to break for it.
 **Trade-off accepted.** A driver who declined notifications now has a
 device-token row (token + permission, no content). Privacy-policy and Play
 Data safety wording follows from that.
+
+## Driver rating feed: last writer wins, legacy driver ids, billed per changing request (2026-11-30)
+
+`PUT /api/v1/driver-ratings` is granted to `integrations` and `workflow_runtime`. The feed sends
+`v_longhaul_drivers` ids and a 0-5 score; the platform holds no partner-to-driver id map. Planners
+may still edit the rating, and the last write wins; the fix for stale screens reverting a feed value
+was declined. A request that changes at least one rating is one
+billable action whatever the batch size (the `WriteOrder` precedent). Rating timestamps are not
+exposed: `updated_at` is the whole row's, in the site's local time.

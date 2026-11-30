@@ -1128,6 +1128,7 @@ world, performed by an Automation or API client.** One each:
 | Order memo added (`WriteOrderMemo`)            | `add_order_memo`                                               |
 | Task closed (`CloseTask`)                      | `close_task`                                                   |
 | Order written back (`WriteOrder`)              | `update_order` (only when a value changed)                     |
+| Driver ratings set (`WriteDriverRating`)       | `set_driver_ratings` (one per call that changed a rating)      |
 | Delivery to a partner (`DeliverToExternal`)    | `deliver_to_external` (only when the partner accepted it)      |
 | Mutating partner call (`CallExternal`)         | `call_external` with POST/PUT/PATCH/DELETE, or `mutating=True` |
 
@@ -1211,6 +1212,8 @@ client.close_task(task_id="1234567", reason="Customer replied")  # CloseTask —
 client.add_order_memo("490317", 4, "Pulse reply", "Crew was great", dedup_key="pulse-reply-4455")  # WriteOrderMemo
 client.list_memo_types()             # ReadOrder — {company, items: [{code, label}]}, the labels are the company's
 client.list_salesmen(active="true")  # ReadSalesman — the whole directory, live from the site
+client.list_driver_ratings()         # ReadDriverRating — [{driverId, driverName, agentCode, rating}]
+client.set_driver_ratings({75: 4.75})  # WriteDriverRating — rating only, up to 200 drivers
 client.get_salesman("213056")        # ReadSalesman — {id, name, email, branch, active, …}
 ```
 
@@ -1321,6 +1324,22 @@ next_date=None, person_code=None, dedup_key=None)` writes a memo the desktop
   different request is 409 `IDEMPOTENCY_KEY_REUSED`.
 - An unknown order is 404 `ORDER_NOT_FOUND`; an unknown `person_code` is 400
   `UNKNOWN_PERSON`.
+
+#### Driver ratings (`set_driver_ratings`, 0.70.0+)
+
+The rating planners see on the Availability screen. Requires a tenant with a legacy
+database (else 422 `MSSQL_NOT_CONFIGURED`).
+
+- `list_driver_ratings()` returns `[{driverId, driverName, agentCode, rating}]`.
+- `set_driver_ratings({driver_id: rating})` sets 0-5 with at most 2 decimals
+  (`None` clears) for 1 to 200 drivers. Nothing else on the driver changes.
+- **Ids are the tenant's legacy driver ids.** Map a partner's own ids first; a wrong
+  mapping rates the wrong driver.
+- An inactive or unknown id is `unknown_driver` in `results`, not an error. Check
+  `unknownDriver`.
+- Re-sending a current value is `unchanged`, so a failed call is safe to retry.
+- **Last writer wins.** Planners can edit the rating too, and a screen opened before
+  your call sends its older rating back with its next edit.
 
 #### Selecting orders (`search_orders`, 0.51.0+)
 

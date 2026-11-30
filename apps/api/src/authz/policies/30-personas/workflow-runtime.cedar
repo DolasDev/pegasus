@@ -46,6 +46,8 @@
 // as a step (`run_automation()`, handlers/automation-steps.ts). Every runtime
 // token passes this check; the handler refuses unless the calling token
 // belongs to a WORKFLOW-kind row, so Automations still can't start each other.
+// Read/WriteDriverRating let a feed workflow list drivers and set the
+// Availability screen's driver rating, and nothing else on that row.
 permit (
   principal in Pegasus::Group::"workflow_runtime",
   action in [
@@ -58,6 +60,8 @@ permit (
     Pegasus::Action::"WriteOrder",
     Pegasus::Action::"WriteOrderMemo",
     Pegasus::Action::"ReadSalesman",
+    Pegasus::Action::"ReadDriverRating",
+    Pegasus::Action::"WriteDriverRating",
     Pegasus::Action::"ReadTask",
     Pegasus::Action::"CreateTask",
     Pegasus::Action::"CloseTask",

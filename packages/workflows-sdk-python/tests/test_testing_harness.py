@@ -150,6 +150,7 @@ def test_get_correlated_state_is_keyed_by_local_entity_id() -> None:
         ),
         (lambda c: c.update_order("S-1", {"Survey": {"SerivceStatus": "x"}}), "WriteOrder"),
         (lambda c: c.add_order_memo("490317", 4, "Pulse reply", "Thanks"), "WriteOrderMemo"),
+        (lambda c: c.set_driver_ratings({75: 4.75}), "WriteDriverRating"),
         (lambda c: c.put_projection("i", "order", "S-1", {"x": 1}), "WriteIntegrationProjection"),
         (lambda c: c.delete_projection("i", "order", "S-1"), "WriteIntegrationProjection"),
         (lambda c: c.set_config("K", "v"), "ManageWorkflowConfigs"),
@@ -338,6 +339,7 @@ _MUTATION_CALLS = [
         dedup_key="actuals-490317",
     ),
     lambda c: c.update_order("S-1", {"Survey": {"SerivceStatus": "In Progress"}}),
+    lambda c: c.set_driver_ratings({75: 4.75, 81: None}),
     lambda c: c.add_order_memo(
         "490317",
         4,

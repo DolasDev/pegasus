@@ -3468,6 +3468,74 @@ export function getOpenApiSpec() {
           },
         },
       },
+      '/api/v1/driver-ratings': {
+        get: {
+          operationId: 'listDriverRatings',
+          summary: 'List drivers with their Availability rating (ReadDriverRating)',
+          description:
+            'Every driver on the Availability screen (active, minus placeholder rows). driverId is the legacy v_longhaul_drivers id that PUT takes; rating is null when unset. SDK: list_driver_ratings.',
+          tags: ['Driver ratings'],
+          security: [{ ApiKeyAuth: [] }],
+          responses: {
+            '200': {
+              description: '{data: [{driverId, driverName, agentCode, rating}], meta: {count}}',
+            },
+            '403': { description: 'Missing ReadDriverRating' },
+            '422': { description: 'MSSQL_NOT_CONFIGURED: the tenant has no legacy database' },
+            '503': { description: 'MSSQL_UNAVAILABLE: retry later' },
+          },
+        },
+        put: {
+          operationId: 'setDriverRatings',
+          summary: 'Set driver ratings (WriteDriverRating, billable)',
+          description:
+            "Sets the Availability screen's rating for up to 200 drivers and changes nothing else a planner maintains. rating is 0-5 with at most 2 decimals; null clears it. Each driverId may appear once. " +
+            'An id that is not an active driver is reported as unknown_driver and the other items still apply; an invalid body writes nothing. ' +
+            'Idempotent: a current value is unchanged, so retrying is safe. Billed once per request that changed at least one rating. ' +
+            'Last writer wins: a planner can edit the rating too, and a screen opened before this write sends its older rating back with its next edit. SDK: set_driver_ratings.',
+          tags: ['Driver ratings'],
+          security: [{ ApiKeyAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['ratings'],
+                  additionalProperties: false,
+                  properties: {
+                    ratings: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 200,
+                      items: {
+                        type: 'object',
+                        required: ['driverId', 'rating'],
+                        additionalProperties: false,
+                        properties: {
+                          driverId: { type: 'integer', minimum: 1, maximum: 2147483647 },
+                          rating: { type: ['number', 'null'], minimum: 0, maximum: 5 },
+                        },
+                      },
+                    },
+                  },
+                  example: { ratings: [{ driverId: 75, rating: 4.75 }] },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description:
+                '{data: {updated, unchanged, unknownDriver, results: [{driverId, status}]}}, results in request order; status is updated | unchanged | unknown_driver',
+            },
+            '400': { description: 'VALIDATION_ERROR; nothing written' },
+            '403': { description: 'Missing WriteDriverRating' },
+            '422': { description: 'MSSQL_NOT_CONFIGURED: the tenant has no legacy database' },
+            '503': { description: 'MSSQL_UNAVAILABLE: safe to retry the same batch' },
+          },
+        },
+      },
       // Re-declared here (after the OPERATIONAL_READ_PATHS spread) to add the
       // create beside the list: keep `get` from the read table.
       '/api/v1/pegii/tasks': {

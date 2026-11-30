@@ -32,6 +32,7 @@ const ACTION_LABELS: Record<string, string> = {
   CloseTask: 'Tasks closed',
   WriteOrder: 'Orders written back',
   WriteOrderMemo: 'Order memos added',
+  WriteDriverRating: 'Driver rating updates',
   DeliverToExternal: 'Integration deliveries',
   CallExternal: 'Integration calls (writes)',
 }

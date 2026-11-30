@@ -582,3 +582,13 @@ code may ask for cannot drift. Rules:
   persist it or send it across turns.
 - **Test at the seam** with `lib/inference/fake.ts`, and test each adapter's wire mapping
   separately (`converse.test.ts`, `anthropic.test.ts`).
+
+## A machine write to a planner-owned legacy row gets its own narrow endpoint
+
+`PUT /api/v1/driver-ratings` writes one column of `DriverConfirmedAvailability`, whose other columns
+planners own through a whole-row PATCH. Copy its shape for the next one: an explicit column list, a
+bounded batch of bound parameters in a table variable, NULL-safe change detection
+(`EXISTS (SELECT new EXCEPT SELECT old)`), `UPDLOCK, HOLDLOCK` on both the UPDATE and the
+insert-if-absent, and a status per item so an unknown id never fails the rest. Check the SQL against
+a real SQL Server (`mcr.microsoft.com/mssql/server`) through the executor's own `execute`: a mocked
+`executeSql` proves none of it.
