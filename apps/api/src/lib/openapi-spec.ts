@@ -314,7 +314,7 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
         '{data: {defaultStore: "legacy", rule, legacyConfigured, roles: [{role, store, configured}], ' +
         'stores: {legacy: {idFormat, dueDateRequired: true, acceptsAssigneeCode: true, rejects[], assignment}, cloud: {idFormat: "uuid", dueDateRequired: false, acceptsAssigneeCode: false, rejects: ["assigneeCode"], assignment}}}}. ' +
         'roles lists every valid task role: operations (resolved per move to its dispatcher, sales.operations_id) and the Cedar role groups. ' +
-        'A task with no role, or a role with no routing entry, uses legacy. Routing is set per tenant by an admin (PATCH /api/v1/settings/app, operations.taskRouting).',
+        'A task with no role, or a role with no routing entry, uses legacy. Routing is set per tenant by an admin: tenant-web App Settings → Operations → Task routing (PATCH /api/v1/settings/app, operations.taskRouting).',
     },
   ),
   '/api/v1/pegii/tasks/{taskId}': apiKeyGet('getPegiiTask', 'Get a task (ReadTask)', {
