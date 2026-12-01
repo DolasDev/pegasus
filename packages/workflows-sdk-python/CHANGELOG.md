@@ -3,6 +3,38 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.71.0
+
+### Added — task definitions and blocking (task queue 3c-1, cloud tasks)
+
+- `create_task(order_id, definition="confirm-oa")`. `task_type`, `title`, `role`,
+  `description`, `priority` and `due_date` (today, UTC, plus the definition's
+  `dueInDays`) default from the definition's latest live version, and explicit
+  arguments win. `task_type` and `title` are now optional when a definition is given.
+  The task keeps `definitionKey` / `definitionVersion`, and an edit never changes open
+  tasks. A `dedup_key` replay compares the request as sent, so a retry still matches
+  after a new version of the definition (not after it is retired or its role moves to
+  legacy: those refuse the retry as below). Errors: 404 `TASK_DEFINITION_NOT_FOUND` (unknown or
+  retired); 400 `UNSUPPORTED_ON_LEGACY_STORE` (its role routes to legacy).
+- `list_task_definitions(include_retired=False)` and
+  `get_task_definition(key, version=None)` read definitions (`ReadTaskDefinition`, which
+  runtime keys have).
+- `put_task_definition(key, *, title, owning_role, description=None, priority=None,
+due_in_days=None)` writes a new, immutable version; the same content is a no-op
+  (`created: False`). `retire_task_definition(key)` retires one. Both need
+  `ManageTaskDefinitions` (`workflow_developer` / `tenant_admin`).
+- CLI: `pegasus-workflows task-definitions put|list|get|retire`.
+- `block_task(task_id, reason)` / `unblock_task(task_id)` (`BlockTask`, not billed). A
+  blocked cloud task stays `status: "open"` with `blockedAt` / `blockReason`, and the
+  first block notifies the assignee or the owning role in Activity. Blocking does not
+  wake `await_task`.
+- Every task now carries `outcome`: `None` while open, `"done"` or `"cancelled"` once
+  closed (legacy only ever closes as `"done"`). Cloud tasks also carry `blockedAt`,
+  `blockReason`, `definitionKey` and `definitionVersion`.
+- Testing: the new mutations are captured under `--dry-run` and
+  `pegasus_workflows.testing` (`BlockTask`, `ManageTaskDefinitions`), and
+  `list_task_definitions` / `get_task_definition` are fixture reads.
+
 ## 0.70.1
 
 ### Docs — the `shipment.actual_weight_entered` event

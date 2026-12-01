@@ -233,6 +233,21 @@ export const Actions = {
   ReadTask: { id: 'ReadTask', resourceType: 'Task', permission: 'task:read' },
   CreateTask: { id: 'CreateTask', resourceType: 'Task', permission: 'task:create' },
   CloseTask: { id: 'CloseTask', resourceType: 'Task', permission: 'task:close' },
+  // Mark a cloud task Blocked (andon) or clear it (task queue 3c). Not billable.
+  BlockTask: { id: 'BlockTask', resourceType: 'Task', permission: 'task:block' },
+  // Task definitions as data (task queue 3c): read them, and write new versions
+  // / retire them. A tenant's recurring work, edited by its ops leads and
+  // published by workflow authors.
+  ReadTaskDefinition: {
+    id: 'ReadTaskDefinition',
+    resourceType: 'Task',
+    permission: 'task_definition:read',
+  },
+  ManageTaskDefinitions: {
+    id: 'ManageTaskDefinitions',
+    resourceType: 'Task',
+    permission: 'task_definition:manage',
+  },
   // ── Events (inbound platform event queue; M2M-only surface) ─────────────
   ReadEvent: { id: 'ReadEvent', resourceType: 'Event', permission: 'event:read' },
   CreateEvent: { id: 'CreateEvent', resourceType: 'Event', permission: 'event:create' },

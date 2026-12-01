@@ -18,7 +18,7 @@ import type { PrismaClient } from '@prisma/client'
 import type { PegiiCaller } from '../lib/pegii-request-context'
 import type { TaskGateway, TaskStore } from './task.gateway'
 import { createPegiiTaskGateway } from './pegii-task.gateway'
-import { createCloudTaskGateway } from './cloud-task.gateway'
+import { createCloudTaskGateway, type CloudTaskGateway } from './cloud-task.gateway'
 import { resolveOrderGateway } from './order-gateway.factory'
 import { resolvePegiiOverlayTarget } from '../lib/pegii-overlay-target'
 import { PegiiApiError } from '../lib/pegii-api-client'
@@ -70,7 +70,7 @@ export async function hasLegacyTaskStore(db: PrismaClient, tenantId: string): Pr
 }
 
 /** The cloud (WorkItem) task gateway. Never touches pegII except for a new create's order check. */
-export function resolveCloudTaskGateway(ctx: TaskGatewayContext): TaskGateway {
+export function resolveCloudTaskGateway(ctx: TaskGatewayContext): CloudTaskGateway {
   const { db, tenantId } = ctx
   return createCloudTaskGateway({
     db,

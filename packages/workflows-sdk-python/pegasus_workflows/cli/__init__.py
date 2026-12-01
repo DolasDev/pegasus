@@ -45,6 +45,7 @@ from .run import run_command
 from .schedule import schedule_app
 from .secrets_config import config_app, secrets_app
 from .setup import setup_command
+from .task_definitions import task_definitions_app
 from .test import test_command
 
 app = typer.Typer(
@@ -94,6 +95,7 @@ app.command("requirements")(requirements_command)
 app.add_typer(integration_config_app)
 app.add_typer(executions_app)
 app.add_typer(event_types_app)
+app.add_typer(task_definitions_app)
 app.add_typer(schedule_app)
 app.add_typer(ingress_app)
 app.add_typer(feedback_form_app)

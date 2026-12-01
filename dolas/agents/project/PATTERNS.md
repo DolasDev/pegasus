@@ -296,6 +296,10 @@ dispatcher, weight) are SQL predicates against `TripMaster` and do **not** apply
 to the Postgres snapshots. Selecting "Rejected" with no driver lists every
 snapshot in the tenant.
 
+## Idempotency when the server fills in defaults
+
+When a create resolves fields server-side that can drift between retries (a task created from a definition: its due date is "today + N", and a new version of the definition can land in between), hash the **request as sent** for the dedup check, not the resolved row. Otherwise a Workflow retrying the identical call the next day, or after an ops lead edits the definition, gets a false 409 `IDEMPOTENCY_KEY_REUSED`. The cloud task gateway takes an optional `TaskCreateInput.requestFingerprint` for exactly this; `POST /pegii/tasks` sets it whenever `definition` is used (task queue 3c-1).
+
 ## Emitting a domain event from an idempotent ingest path
 
 When the write that should fire a workflow is an idempotent **re-capture** (webhook + safety-net sync converging, e.g. `captureMessage` → `sms.received`), emit only on the call that actually **created** the row, and decide that inside the same transaction with `createMany({ skipDuplicates: true })` on a 1:1 child row. That's `ON CONFLICT DO NOTHING`, so a concurrent twin blocks on the row lock and gets `count: 0`. Don't use `upsert` (it doesn't report create vs update), and don't `create` + catch `P2002`, because a unique violation aborts the whole interactive Postgres transaction. Also gate on the **pull mode**: a full re-read (FSync/backfill) creates "new" rows for old history and must not emit. Finally, `domain_events` is never purged and has **no tenant cascade**: a snapshot payload carrying PII needs its own purge step, and tests that emit must delete their events before deleting the tenant.

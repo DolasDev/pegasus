@@ -84,6 +84,12 @@ export function workItemToRecord(row: WorkItem): TaskRecord {
     closedAt: iso(row.doneAt ?? row.cancelledAt),
     role: row.owningRole,
     assigneeUnresolved: row.assigneeUnresolved as TaskAssigneeUnresolved | null,
+    outcome: row.status === 'done' ? 'done' : row.status === 'cancelled' ? 'cancelled' : null,
+    blockedAt: iso(row.blockedAt),
+    blockReason: row.blockReason,
+    definitionKey: row.definitionKey,
+    definitionVersion: row.definitionVersion,
+    assigneeUserId: row.assigneeUserId,
   }
 }
 
@@ -118,7 +124,24 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
 const isUniqueViolation = (err: unknown): boolean =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002'
 
-export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): TaskGateway {
+/** The outcome of a block / unblock. Null = no such task. */
+export type TaskBlockResult =
+  { closed: true; task: TaskRecord } | { closed: false; task: TaskRecord; changed: boolean }
+
+/** Cloud-only operations (task queue 3c): the andon on a task. */
+export interface CloudTaskGateway extends TaskGateway {
+  /**
+   * Mark an open task Blocked with a reason. Re-blocking a blocked task keeps
+   * the original `blockedAt` (it's the same stop) and takes the new reason;
+   * `changed` is true only when the task was not blocked before. A closed task
+   * is left as it is (`closed: true`).
+   */
+  blockTask(taskId: string, reason: string): Promise<TaskBlockResult | null>
+  /** Clear the block. `changed` is false when it wasn't blocked. */
+  unblockTask(taskId: string): Promise<TaskBlockResult | null>
+}
+
+export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): CloudTaskGateway {
   const { db, tenantId } = opts
   const now = opts.now ?? (() => new Date())
 
@@ -205,7 +228,10 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): TaskGatew
       if (input.role === undefined) throw new Error('cloud task create requires a role')
 
       const orderNum = Number(orderNumber)
-      const hash = requestHash(orderNum, input)
+      const hash =
+        input.requestFingerprint !== undefined
+          ? createHash('sha256').update(input.requestFingerprint).digest('hex')
+          : requestHash(orderNum, input)
       const key = input.idempotencyKey
 
       if (key !== undefined) {
@@ -233,6 +259,8 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): TaskGatew
             dueDate: input.dueDate === undefined ? null : new Date(`${input.dueDate}T00:00:00Z`),
             dedupKey: key ?? null,
             requestHash: key === undefined ? null : hash,
+            definitionKey: input.definition?.key ?? null,
+            definitionVersion: input.definition?.version ?? null,
           },
         })
         return { found: true, task: workItemToRecord(row), alreadyExists: false }
@@ -280,6 +308,52 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): TaskGatew
         }
       }
       return { task, alreadyClosed: count === 0 }
+    },
+
+    async blockTask(taskId, reason) {
+      const row = await findOne(taskId)
+      if (row === null) return null
+      if (row.status === 'done' || row.status === 'cancelled') {
+        return { closed: true, task: workItemToRecord(row) }
+      }
+      // Conditional on the status read above, so a concurrent close or block
+      // can't be overwritten: a lost race re-reads and answers what won.
+      const { count } = await db.workItem.updateMany({
+        where: { id: row.id, tenantId, status: row.status },
+        data: {
+          status: 'blocked',
+          blockReason: reason,
+          ...(row.status === 'open' ? { blockedAt: now() } : {}),
+        },
+      })
+      const after = await findOne(taskId)
+      if (after === null) return null
+      if (after.status === 'done' || after.status === 'cancelled') {
+        return { closed: true, task: workItemToRecord(after) }
+      }
+      return {
+        closed: false,
+        task: workItemToRecord(after),
+        changed: count === 1 && row.status === 'open',
+      }
+    },
+
+    async unblockTask(taskId) {
+      const row = await findOne(taskId)
+      if (row === null) return null
+      if (row.status === 'done' || row.status === 'cancelled') {
+        return { closed: true, task: workItemToRecord(row) }
+      }
+      const { count } = await db.workItem.updateMany({
+        where: { id: row.id, tenantId, status: 'blocked' },
+        data: { status: 'open', blockedAt: null, blockReason: null },
+      })
+      const after = await findOne(taskId)
+      if (after === null) return null
+      if (after.status === 'done' || after.status === 'cancelled') {
+        return { closed: true, task: workItemToRecord(after) }
+      }
+      return { closed: false, task: workItemToRecord(after), changed: count === 1 }
     },
   }
 }

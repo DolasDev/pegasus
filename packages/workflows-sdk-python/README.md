@@ -1284,6 +1284,9 @@ the store the id belongs to.
   - A repeat close, a 404 and a 409 are never billed.
 - **Every task row** carries `store`, `role` (the owner; `None` on legacy) and
   `assigneeUnresolved` (`None` unless a cloud `operations` task found no dispatcher).
+  Since 0.71.0 it also carries `outcome` (`None` while open; `"done"` or
+  `"cancelled"` once closed, and a legacy task only ever closes as `"done"`), and on
+  cloud tasks `blockedAt` / `blockReason` and `definitionKey` / `definitionVersion`.
 - **Reads cover MoveManager's own tasks too.** A desktop task reports:
   - its legacy code (e.g. `PACK`) as `taskType`;
   - its grid text as `title`;
@@ -1302,6 +1305,59 @@ the store the id belongs to.
 - **Waiting for a close:** in a durable Workflow, `await await_task(task_id)`
   (0.69.0+) returns the task once it is closed — see
   [Waiting for a task to close](#waiting-for-a-task-to-close).
+
+#### Task definitions and blocking (0.71.0+, cloud tasks)
+
+A **task definition** is a recurring task, written down once as data instead of
+repeated in every Workflow: `key` (also the tasks' `taskType`), `title`,
+`owningRole`, `description`, `priority` and `dueInDays` (days after the task is
+created). Publish them with the CLI; a Workflow then creates tasks from them:
+
+```bash
+pegasus-workflows task-definitions put confirm-oa --title "Confirm OA services" \
+  --role coordinator --priority high --due-in-days 2
+pegasus-workflows task-definitions list
+```
+
+```python
+task = client.create_task(order_id, definition="confirm-oa", dedup_key=f"oa:{order_id}")
+# task["taskType"] == "confirm-oa", due today (UTC) + 2 days, owned by coordinator
+```
+
+- `create_task(..., definition=key)` takes `task_type`, `title`, `role`,
+  `description`, `priority` and `due_date` from the definition's latest live
+  version. Anything you pass explicitly wins.
+- The task keeps `definitionKey` + `definitionVersion`. **Versions are immutable:**
+  editing a definition writes a new version, and open tasks keep theirs.
+- A `dedup_key` replay compares what you **sent**, so a retry still matches after
+  a new version of the definition. A retry after the definition is retired, or after
+  its role moves to legacy, is refused like a new create (below).
+- Errors: unknown or retired definition → 404 `TASK_DEFINITION_NOT_FOUND`; a
+  definition whose role routes to legacy → 400 `UNSUPPORTED_ON_LEGACY_STORE`.
+- **Reading:** `list_task_definitions(include_retired=False)` and
+  `get_task_definition(key, version=None)` need `ReadTaskDefinition`, which a
+  Workflow's runtime key has.
+- **Writing:** `put_task_definition(key, *, title, owning_role, description=None,
+priority=None, due_in_days=None)` writes a new version; the same content as the
+  latest live version writes nothing (`created: False`). `retire_task_definition(key)`
+  stops new tasks from it; open tasks are unaffected, and a later put revives it.
+  Both need `ManageTaskDefinitions`, held by `workflow_developer` and
+  `tenant_admin`, **not** by a runtime key. Not billed.
+
+**Blocking (andon):** `block_task(task_id, reason)` marks a cloud task Blocked, and
+`unblock_task(task_id)` clears it (`BlockTask`, not billed).
+
+- A blocked task stays `status: "open"`, with `blockedAt` and `blockReason` set.
+- The first block notifies the task's assignee, or else its owning role
+  (`operations`: the operations roles), in their Activity feed. A repeat keeps
+  `blockedAt`, takes the new reason, and notifies nobody (`alreadyBlocked: True`).
+- Blocking does **not** wake a Workflow waiting in `await_task`; read the task with
+  `get_task` if a branch needs to know.
+- A legacy (digits) id is 400 `UNSUPPORTED_ON_LEGACY_STORE`; a closed task is 409
+  `TASK_CLOSED`.
+
+Coming next (3c-2): `appliesWhen` / `satisfiedWhen` predicates on a definition, so
+the platform completes or cancels its tasks itself.
 
 #### Order memos (`add_order_memo`, 0.53.0+)
 

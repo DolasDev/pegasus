@@ -182,7 +182,8 @@ export const TENANT_SCOPED_MODELS = new Set([
   'TaskState',
   // The cloud task store (task queue Phase 3a): served only through
   // gateways/cloud-task.gateway.ts on the scoped client; creates set tenantId.
-  // TaskDefinition has no reader or writer until 3c.
+  // TaskDefinition (3c) is read and written only through
+  // repositories/task-definition.repository.ts on the scoped client.
   'WorkItem',
   'TaskDefinition',
   // Awaiters (task queue Phase 3b): a durable Workflow run waiting on a task.
