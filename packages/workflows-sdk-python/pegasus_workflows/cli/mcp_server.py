@@ -612,7 +612,8 @@ not a snapshot — always re-fetch authoritative state from the Pegasus API.
 
 Built-in event types: ``quote.accepted``, ``move.status_changed``,
 ``invoice.paid``, ``customer.created``, ``pegasus_event.received``,
-``feedback.submitted``, ``sms.received``, ``trip.accepted``; plus ``pegii.shipment.opened``,
+``feedback.submitted``, ``sms.received``, ``trip.accepted``,
+``shipment.actual_weight_entered``; plus ``pegii.shipment.opened``,
 ``pegii.shipment.closed``, ``pegii.sale.saved`` and the tenant's registered
 custom event types.
 
@@ -627,6 +628,16 @@ externalId, connectionId}``. Reply with ``client.send_sms(to=payload["fromNumber
 ``{tripId, driverId, fromStatusId, toStatusId, assigned: [{activityId, memberIds}]}``,
 ``assigned`` being the driver's "Every job" crew members just put on the trip's
 labor activities (``[]`` plus ``assignFailed: true`` when that step failed).
+
+``shipment.actual_weight_entered`` fires each time a driver saves a shipment's actual
+weight in the mobile app (not for weights entered by dispatch or in the desktop app; the
+tenant must turn on Settings -> App -> Operations -> Driver weights):
+``{orderNum, weight, previousWeight, driverId, localDriverEmployeeId}``. Weights are
+whole pounds; ``previousWeight`` is ``null`` when none was recorded. ``driverId`` (longhaul)
+and ``localDriverEmployeeId`` (local crew) are separate id spaces and either may be
+``null``. It fires on every save, so ``previousWeight == weight`` is a repeat entry.
+Use the payload's ``weight``: ``get_order`` reads a snapshot written by the order's last
+desktop save, which does not have it yet.
 
 ## Shape 2 — Manual run
 

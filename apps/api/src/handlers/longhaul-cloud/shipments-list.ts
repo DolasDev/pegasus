@@ -52,7 +52,7 @@ import {
   type ExtraLocationRow,
 } from '../../lib/longhaul-shipment-enrich'
 import { buildShipmentActivities } from '../../lib/longhaul-build-activities'
-import { orderAssignedTo } from '../../lib/itinerary/order-assigned'
+import { driverOwnsOrder, type DriverOrderScope } from '../../lib/longhaul-order-ownership'
 // The view's column manifest — typing the sort whitelist against it makes a
 // typo a compile error instead of a silently dead sort header.
 import type { LonghaulShipmentViewColumn } from '@pegasus/longhaul-contracts'
@@ -141,47 +141,16 @@ class ParamBag {
 // Base query builder — mirrors findShipmentsWithQuery in the on-prem repo.
 // ---------------------------------------------------------------------------
 
-/** A restricted caller's ids; each null grants nothing in its numbering space. */
-interface DriverOrderScope {
-  longhaulDriverId: number | null
-  localDriverEmployeeId: number | null
-}
-
 function buildBaseSql(query: ShipmentQuery, bag: ParamBag, scope?: DriverOrderScope): string {
   const S = SHIPMENTS_TABLE
   const where: string[] = []
 
   // Restricted (driver-scoped) caller: always applied, independent of
   // searchTerm / filters, so a restricted list is never an unfiltered dump.
-  // An order is the driver's when they own a longhaul activity on it
-  // (activity-based so a multi-leg / SIT shipment on their trip stays visible),
-  // OR it is assigned to them on the order itself with no activity rows (the
-  // itinerary's order-assigned rule, shared SQL — lib/itinerary/order-assigned),
-  // OR they are a driver on one of its active local dispatch jobs — the
-  // itinerary's three sources. Each id binds its own parameter: the longhaul and
-  // crew numbering spaces are never compared.
   if (scope !== undefined) {
-    const owns: string[] = []
-    if (scope.longhaulDriverId !== null) {
-      bag.params.push({ name: 'scopeDriverId', value: scope.longhaulDriverId })
-      owns.push(
-        `EXISTS (SELECT 1 FROM LongDistanceDispatchActivity a` +
-          ` LEFT JOIN TripMaster t ON a.TripMaster_id = t.id` +
-          ` WHERE a.order_num = ${S}.order_num` +
-          ` AND (a.assigned_driver_id = @scopeDriverId OR t.driver_id = @scopeDriverId))`,
-        orderAssignedTo(S, '@scopeDriverId'),
-      )
-    }
-    if (scope.localDriverEmployeeId !== null) {
-      bag.params.push({ name: 'scopeLocalDriverId', value: scope.localDriverEmployeeId })
-      owns.push(
-        `EXISTS (SELECT 1 FROM LocalDispatchJobs j` +
-          ` WHERE j.order_num = ${S}.order_num AND ISNULL(j.active, 'Y') <> 'N'` +
-          ` AND (j.driver_id1 = @scopeLocalDriverId OR j.driver_id2 = @scopeLocalDriverId))`,
-      )
-    }
-    // A scope with neither id must still match nothing, never everything.
-    where.push(owns.length > 0 ? `(${owns.join(' OR ')})` : '1 = 0')
+    const owns = driverOwnsOrder(S, scope)
+    bag.params.push(...owns.params)
+    where.push(owns.condition)
   }
 
   if (query.searchTerm && query.searchTerm.length >= 3) {

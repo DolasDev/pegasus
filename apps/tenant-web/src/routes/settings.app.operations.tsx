@@ -28,6 +28,7 @@ import { DriverImportCard } from '@/features/settings/app/DriverImport'
 import { EmailRecipientDomainsCard } from '@/features/settings/app/EmailRecipientDomains'
 import { DriverTaskRulesCard } from '@/features/settings/app/DriverTaskRules'
 import { DriverEtaCard } from '@/features/settings/app/DriverEta'
+import { DriverWeightCard } from '@/features/settings/app/DriverWeight'
 import { TaskRoutingCard } from '@/features/settings/app/TaskRouting'
 
 // The storage states the dropdown represents. `''` = "not configured",
@@ -132,6 +133,7 @@ export function AppSettingsOperationsPage() {
       <EmailRecipientDomainsCard />
       <DriverTaskRulesCard />
       <DriverEtaCard />
+      <DriverWeightCard />
       <TaskRoutingCard />
       <DriverImportCard />
     </div>

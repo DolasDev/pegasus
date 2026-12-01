@@ -172,7 +172,10 @@ Built-in event types: `quote.accepted`, `move.status_changed`, `invoice.paid`, `
 and `sms.received` (see [Receiving an SMS](#receiving-an-sms-smsreceived) — its payload carries the
 message text), and `trip.accepted` — a longhaul trip confirmed for its driver (Pending/Offered →
 Accepted/In-Progress) in Pegasus; payload `{tripId, driverId, fromStatusId, toStatusId, assigned}`, where
-`assigned` lists the driver's "Every job" crew members put on the trip's labor activities. Integration events `pegii.shipment.opened`, `pegii.shipment.closed`, `pegii.sale.saved`
+`assigned` lists the driver's "Every job" crew members put on the trip's labor activities, and
+`shipment.actual_weight_entered` — a driver saved a shipment's actual weight in the mobile app; payload
+`{orderNum, weight, previousWeight, driverId, localDriverEmployeeId}` (pounds; use this `weight`, because
+`get_order`'s snapshot keeps the old one until the order's next desktop save). Integration events `pegii.shipment.opened`, `pegii.shipment.closed`, `pegii.sale.saved`
 and your tenant's registered custom event types are also triggerable.
 
 **2. Manual run** — `POST /api/v1/workflows/:id/run` passes:

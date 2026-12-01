@@ -31,6 +31,8 @@ export interface OperationsSettings {
   driverTaskRules?: DriverTaskRuleId[] | null
   /** Drivers may submit ETAs from the mobile app; opt-in — only `true` enables it. */
   driverEtaSubmission?: boolean | null
+  /** Drivers may enter actual weights from the mobile app; opt-in — only `true` enables it. */
+  driverWeightEntry?: boolean | null
   /** Which store each role's new tasks use; a role with no entry uses legacy. */
   taskRouting?: Record<string, TaskStore> | null
 }

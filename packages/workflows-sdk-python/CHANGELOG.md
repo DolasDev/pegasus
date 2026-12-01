@@ -3,6 +3,18 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.70.1
+
+### Docs — the `shipment.actual_weight_entered` event
+
+- The MCP server's trigger guidance and the README list the new built-in
+  `shipment.actual_weight_entered` domain event: a driver saved a shipment's actual
+  weight in the mobile app. Payload
+  `{orderNum, weight, previousWeight, driverId, localDriverEmployeeId}`, weights in whole
+  pounds. Dispatch and desktop edits do not fire it. It fires on every save, so
+  `previousWeight == weight` is a repeat entry. Use the payload's `weight`: `get_order`'s
+  snapshot keeps the old one until the order's next desktop save. No code change.
+
 ## 0.70.0
 
 ### Added — driver ratings

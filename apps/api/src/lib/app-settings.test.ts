@@ -16,6 +16,7 @@ import {
   AppSettingsPatchSchema,
   mergeAppSettings,
   isDriverEtaEnabled,
+  isDriverWeightEnabled,
   type AppSettings,
 } from './app-settings'
 
@@ -189,5 +190,19 @@ describe('operations.driverEtaSubmission', () => {
     const current = AppSettingsSchema.parse({ operations: { longhaulClient: 'nwi' } })
     const next = mergeAppSettings(current, { operations: { driverEtaSubmission: true } })
     expect(next.operations).toEqual({ longhaulClient: 'nwi', driverEtaSubmission: true })
+  })
+})
+
+describe('operations.driverWeightEntry', () => {
+  it.each([undefined, null, false])('is OFF when %s — a tenant opts in', (driverWeightEntry) => {
+    expect(
+      isDriverWeightEnabled(AppSettingsSchema.parse({ operations: { driverWeightEntry } })),
+    ).toBe(false)
+  })
+
+  it('is ON only when explicitly true', () => {
+    expect(
+      isDriverWeightEnabled(AppSettingsSchema.parse({ operations: { driverWeightEntry: true } })),
+    ).toBe(true)
   })
 })

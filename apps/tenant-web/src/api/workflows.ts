@@ -248,6 +248,7 @@ export const DOMAIN_EVENT_TYPES = [
   'feedback.submitted',
   'sms.received',
   'trip.accepted',
+  'shipment.actual_weight_entered',
 ] as const
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number]
