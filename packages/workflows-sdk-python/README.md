@@ -234,7 +234,11 @@ entry_points = ["order_saved.workflow:OrderSavedWorkflow"]
 required_actions = ["SendSms"]
 ```
 
-`send_sms` raises `PegasusApiError` (403) if `SendSms` is absent from `required_actions`.
+**`required_actions` is a declaration, not a grant.** Upload refuses an unknown
+action id, and the tenant sees the list on the Automation's page, but nothing
+enforces it at run time. Every runtime key has the same fixed `workflow_runtime`
+permissions, declared or not, and an action outside them is 403 even when
+declared. Declare every action you call, so the tenant sees an honest list.
 The `to` number must be E.164 (e.g. `"+16308868537"`).
 
 **Skip cleanly when the tenant has no SMS channel.** If the tenant has no active
@@ -914,8 +918,7 @@ async def charge_customer(amount_cents: int) -> str:
     ...
 ```
 
-`get_secret` / `get_config` raise `PegasusApiError` (404) if the key is unset and
-(403) if the matching read action is absent from `required_actions`.
+`get_secret` / `get_config` raise `PegasusApiError` (404) if the key is unset.
 
 ### Integration projections (cached external state)
 
@@ -947,9 +950,7 @@ async def cache_order(order: dict) -> None:
     client.delete_projection("demo_partner", "order", "SO-12345")
 ```
 
-`get_projection` returns `None` on a cache miss; the write methods raise
-`PegasusApiError` (403) if the matching action is absent from `required_actions`,
-and `put_projection` raises 413 if the serialized state exceeds 256 KB.
+`get_projection` returns `None` on a cache miss, and `put_projection` raises 413 if the serialized state exceeds 256 KB.
 
 **Record when the state was true at the partner — `fetched_at` (0.64.0+).** Every
 row carries a `fetchedAt` alongside `updatedAt`, and they answer different
@@ -1574,8 +1575,9 @@ what it does. Instead, each Automation ships a **Mermaid diagram** at
 `<source_dir>/workflow.mmd` that business users view to confirm the Automation
 matches their business rules. The UI pairs it with a _verified envelope_ drawn
 from data the platform actually stores and trusts — the Automation's triggers, its
-declared `required_actions`, and the secret/config keys it touches — so the
-diagram (author-declared) sits next to the permission boundary (platform-guaranteed).
+declared `required_actions`, and the secret/config keys it touches. The
+`required_actions` list is author-declared too: the platform checks each id
+exists, but does not enforce it at run time.
 
 A diagram is **required to publish** — but how you draw it is up to you. The
 `workflow.mmd` file is the source of truth: hand-write it, or have it drawn by
@@ -2640,8 +2642,8 @@ logic lives in the harness, not in shipped source, so a test exercises the same
 code that runs in production. Reads (`get_order`, `map_to_external`,
 `get_config`/`get_secret`, `list_*`, …) are benign and served from fixtures;
 mutations (`send_sms`, `emit_event`, `close_task`, `put_projection`, …) are
-captured to `client.captured` — the same read-vs-mutation split the platform's
-Cedar `required_actions` gating enforces, and the same `is_dry_run` /
+captured to `client.captured` — the platform's own read-vs-mutation split, and
+the same `is_dry_run` /
 `record_side_effect` surface the server-side dry-run mode exposes.
 
 **Rehearse the real thing with `--dry-run`.** The offline harness runs one
