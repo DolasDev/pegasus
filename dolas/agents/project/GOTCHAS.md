@@ -1158,6 +1158,14 @@ Guarded by `__tests__/app/_layout.test.tsx` → "pushed detail screens keep a
 native back button (BACK-01)", which fails if either screen is re-nested or
 leaves the authenticated guard.
 
+## `pegasus_shadow` exists only in tenant-web
+
+`GET /onprem/longhaul/shipments` returns the `sales` columns flat (`shadow_weight`,
+`shadow_comments`); tenant-web's `reshapeShipment` nests them as `pegasus_shadow`. The mobile
+app read `pegasus_shadow.weight` without that step, so its "Actual weight" row was always blank
+until 2026-12-01 (`actualWeightOf`, `apps/mobile/src/utils/actual-weight.ts`). Its "Long distance
+instructions" row still reads `pegasus_shadow.lng_dis_comments` and has the same defect.
+
 ## Shipment-detail popovers keep their state when you switch shipments
 
 The Actual Weight / Coverage / Dispatch Note popovers live inside

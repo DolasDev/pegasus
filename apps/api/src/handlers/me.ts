@@ -40,7 +40,7 @@ import { supportEnabled } from '../lib/support-alert'
 import { executeSql } from '../lib/mssql-executor-client'
 import { logger } from '../lib/logger'
 import { driverWeekFor } from '../lib/driver-week'
-import { getAppSettings, isDriverEtaEnabled } from '../lib/app-settings'
+import { getAppSettings, isDriverEtaEnabled, isDriverWeightEnabled } from '../lib/app-settings'
 import { resolvePegiiCaller } from '../lib/pegii-request-context'
 import { resolveDriverGateway } from '../gateways/driver-gateway.factory'
 import {
@@ -134,6 +134,8 @@ meHandler.get('/permissions', async (c) => {
 // `driverEtaEnabled` is the tenant's `operations.driverEtaSubmission` opt-in
 // (lib/app-settings isDriverEtaEnabled): the app hides its ETA editors when it
 // is false. The two ETA write routes enforce it independently.
+// `driverWeightEnabled` is the same for `operations.driverWeightEntry` (actual
+// weight on the shipment screen).
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -145,6 +147,7 @@ meHandler.get('/driver', async (c) => {
         localDriverEmployeeId: null,
         userId: null,
         driverEtaEnabled: false,
+        driverWeightEnabled: false,
       },
     })
   }
@@ -155,9 +158,12 @@ meHandler.get('/driver', async (c) => {
       select: { longhaulDriverId: true, localDriverEmployeeId: true },
     }),
     // A settings read failure must not cost the app its driver mapping: report
-    // ETAs off (the write routes enforce the setting on their own anyway).
+    // both opt-ins off (the write routes enforce the settings on their own anyway).
     getAppSettings(db, c.get('tenantId')).catch((err: unknown) => {
-      logger.warn('/me/driver: app settings unreadable; reporting driver ETAs off', { err })
+      logger.warn(
+        '/me/driver: app settings unreadable; reporting driver ETA and weight entry off',
+        { err },
+      )
       return null
     }),
   ])
@@ -168,6 +174,7 @@ meHandler.get('/driver', async (c) => {
       localDriverEmployeeId: user?.localDriverEmployeeId ?? null,
       userId,
       driverEtaEnabled: settings ? isDriverEtaEnabled(settings) : false,
+      driverWeightEnabled: settings ? isDriverWeightEnabled(settings) : false,
     },
   })
 })

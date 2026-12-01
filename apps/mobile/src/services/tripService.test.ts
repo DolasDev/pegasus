@@ -59,11 +59,13 @@ describe('TripService', () => {
         longhaulDriverId: 4231,
         localDriverEmployeeId: 3097,
         driverEtaEnabled: false,
+        driverWeightEnabled: true,
       })
       await expect(TripService.getDriverMapping()).resolves.toEqual({
         longhaulDriverId: 4231,
         localDriverEmployeeId: 3097,
         driverEtaEnabled: false,
+        driverWeightEnabled: true,
       })
       expect(mockFetch).toHaveBeenCalledWith('/api/v1/me/driver')
     })
@@ -75,6 +77,8 @@ describe('TripService', () => {
         localDriverEmployeeId: null,
         // An older API has no ETA setting and no enforcement.
         driverEtaEnabled: true,
+        // ...and no weight route.
+        driverWeightEnabled: false,
       })
     })
   })
@@ -111,6 +115,18 @@ describe('TripService', () => {
       await expect(TripService.getShipment('nope')).resolves.toBeNull()
     })
   })
+  describe('saveActualWeight', () => {
+    it('PATCHes the driver-scoped weight route with a number', async () => {
+      const saved = { orderNum: 1234, weight: 8420, previousWeight: null }
+      mockFetch.mockResolvedValueOnce(saved)
+      await expect(TripService.saveActualWeight('1234', 8420)).resolves.toEqual(saved)
+      const [path, init] = mockFetch.mock.calls[0]
+      expect(path).toBe('/api/v1/onprem/longhaul/driver/shipments/1234/weight')
+      expect(init.method).toBe('PATCH')
+      expect(JSON.parse(init.body)).toEqual({ weight: 8420 })
+    })
+  })
+
   describe('updateActivityEta', () => {
     it('PATCHes the driver-scoped ETA route with the commitment', async () => {
       mockFetch.mockResolvedValueOnce({ id: 5, is_committed: true })

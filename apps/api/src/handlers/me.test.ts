@@ -204,6 +204,7 @@ describe('GET /driver', () => {
         localDriverEmployeeId: 3097,
         userId: 'user-1',
         driverEtaEnabled: false,
+        driverWeightEnabled: false,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -221,6 +222,7 @@ describe('GET /driver', () => {
         localDriverEmployeeId: null,
         userId: 'user-1',
         driverEtaEnabled: false,
+        driverWeightEnabled: false,
       },
     })
   })
@@ -246,6 +248,14 @@ describe('GET /driver', () => {
     })
   })
 
+  it("carries the tenant's driver weight opt-in, independent of the ETA one", async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverWeightEntry: true } } })
+    const res = await buildDriverApp('user-1').request('/driver')
+    const body = (await res.json()) as { data: Record<string, unknown> }
+    expect(body.data).toMatchObject({ driverEtaEnabled: false, driverWeightEnabled: true })
+  })
+
   it('returns null without a DB lookup for an unresolved user (M2M / service account)', async () => {
     const res = await buildDriverApp(undefined).request('/driver')
     expect(res.status).toBe(200)
@@ -255,6 +265,7 @@ describe('GET /driver', () => {
         localDriverEmployeeId: null,
         userId: null,
         driverEtaEnabled: false,
+        driverWeightEnabled: false,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()

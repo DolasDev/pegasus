@@ -19,7 +19,7 @@
 //      spaces at NW and QMM, so the name is what says which person this is.
 //
 // `orderAssignedTo` is the SQL for that rule and is shared by this source and
-// the shipment order scope (handlers/longhaul-cloud/shipments-list.ts), so an
+// the shipment order scope (lib/longhaul-order-ownership.ts), so an
 // order-assigned item always opens its shipment screen. Read from
 // v_longhaul_shipments_v2 (its driver_id / driver_name are sales' own).
 //

@@ -125,6 +125,8 @@ export interface LonghaulShipment {
 
   // Weight
   total_est_wt?: number | string | null
+  /** The recorded actual weight (`sales.weight`), as the API returns it. */
+  shadow_weight?: number | string | null
   pegasus_shadow?: { weight?: number | string | null; lng_dis_comments?: string | null } | null
 
   // Notes / instructions
@@ -147,4 +149,16 @@ export interface DriverMapping {
    * Older APIs omit it — they don't enforce the setting either, so absent = true.
    */
   driverEtaEnabled?: boolean
+  /**
+   * The tenant's opt-in for drivers entering actual weights. Older APIs omit it
+   * and have no such route, so absent = false.
+   */
+  driverWeightEnabled?: boolean
+}
+
+/** The saved actual weight, in pounds. */
+export interface ActualWeightResult {
+  orderNum: number
+  weight: number
+  previousWeight: number | null
 }

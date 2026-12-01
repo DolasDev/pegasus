@@ -39,7 +39,7 @@ jest.mock('../../src/services/chatService', () => ({
   },
 }))
 jest.mock('../../src/services/tripService', () => ({
-  TripService: { getShipment: jest.fn() },
+  TripService: { getShipment: jest.fn(), getDriverMapping: jest.fn(async () => ({})) },
 }))
 jest.mock('../../src/components/DocumentsTab', () => ({ DocumentsTab: () => null }))
 // The drawer package ships ESM only; stand in for the two pieces DrawerContent uses.

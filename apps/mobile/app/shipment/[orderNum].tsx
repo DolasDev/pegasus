@@ -13,16 +13,18 @@ import { TripStatusBadge } from '../../src/components/TripStatusBadge'
 import { DocumentsTab } from '../../src/components/DocumentsTab'
 import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
 import { ActivityLaborTab } from '../../src/components/labor/ActivityLaborTab'
+import { WeightEntryModal } from '../../src/components/WeightEntryModal'
 import { TripService } from '../../src/services/tripService'
 import { formatLonghaulDate, formatLonghaulSpread } from '../../src/utils/longhaul-format'
+import { actualWeightOf } from '../../src/utils/actual-weight'
 import type { LonghaulShipment } from '../../src/types/longhaul'
-import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
+import { colors, fontSize, spacing, borderRadius, touchTarget } from '../../src/theme/colors'
 
 // ---------------------------------------------------------------------------
-// Curated, read-only shipment detail — mirrors the high-value fields the
-// tenant-web operations ShipmentDetail panel shows, grouped for a phone. The
-// web inline editors (weight / coverage / comments) are intentionally not
-// ported; this is view-only.
+// Curated shipment detail — mirrors the high-value fields the tenant-web
+// operations ShipmentDetail panel shows, grouped for a phone. The one edit on
+// Details is the actual weight, when the tenant opted in; the web's coverage and
+// comment editors are intentionally not ported.
 // ---------------------------------------------------------------------------
 
 type Row = { label: string; value: string }
@@ -50,6 +52,23 @@ export default function ShipmentDetailScreen() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<ShipmentTab>(() => initialTab(tabParam))
+
+  // Tenant opt-in for entering weights: off until /me/driver answers, and off if
+  // it fails (the API refuses the write either way).
+  const [weightEnabled, setWeightEnabled] = useState(false)
+  const [enteringWeight, setEnteringWeight] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    TripService.getDriverMapping()
+      .then((m) => {
+        if (active) setWeightEnabled(m.driverWeightEnabled)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   // A second push tap while this screen is already open changes only the param.
   useEffect(() => {
@@ -125,9 +144,13 @@ export default function ShipmentDetailScreen() {
       value: join([join([s.consignee_city, s.consignee_state], ', '), s.destination_zip], ' '),
     },
   ]
+  const actualWeight = actualWeightOf(s)
   const weight: Row[] = [
     { label: 'Est weight', value: str(s.total_est_wt) },
-    { label: 'Actual weight', value: str(s.pegasus_shadow?.weight) },
+    {
+      label: 'Actual weight',
+      value: actualWeight == null ? '—' : `${actualWeight.toLocaleString('en-US')} lbs`,
+    },
   ]
   const notes: Row[] = [
     { label: 'Special instructions', value: str(s.disp_instructions) },
@@ -184,6 +207,18 @@ export default function ShipmentDetailScreen() {
             <Section title="Key dates" rows={dates} />
             <Section title="Locations" rows={locations} stacked />
             <Section title="Weight" rows={weight} />
+            {weightEnabled ? (
+              <TouchableOpacity
+                style={styles.weightButton}
+                onPress={() => setEnteringWeight(true)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={styles.weightButtonText}>
+                  {actualWeight == null ? 'Enter actual weight' : 'Change actual weight'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             <Section title="Notes" rows={notes} stacked />
           </>
         ) : tab === 'labor' ? (
@@ -192,6 +227,16 @@ export default function ShipmentDetailScreen() {
           <DocumentsTab orderNum={s.order_num} />
         )}
       </ScrollView>
+      <WeightEntryModal
+        visible={enteringWeight}
+        orderNum={s.order_num}
+        currentWeight={actualWeight}
+        onClose={() => setEnteringWeight(false)}
+        onSaved={(saved) => {
+          setShipment((prev) => (prev ? { ...prev, shadow_weight: saved } : prev))
+          setEnteringWeight(false)
+        }}
+      />
     </SafeAreaView>
   )
 }
@@ -287,6 +332,15 @@ const styles = StyleSheet.create({
   },
   tabText: { fontSize: fontSize.medium, fontWeight: '600', color: colors.textPrimary },
   tabTextActive: { color: colors.textLight },
+  weightButton: {
+    minHeight: touchTarget.minHeight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: borderRadius.medium,
+    backgroundColor: colors.primary,
+    marginBottom: spacing.lg,
+  },
+  weightButtonText: { fontSize: fontSize.medium, fontWeight: '700', color: colors.textLight },
   section: { marginBottom: spacing.lg },
   sectionTitle: {
     fontSize: fontSize.small,
