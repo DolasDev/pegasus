@@ -13,7 +13,7 @@
   - #1001: the tenant-web Task routing card, so 3d's routing UI is DONE.
   - #1003 + #1005: `work_items.awaiting_execution_id` dropped (expand-contract).
 - **3b staging:** the cloud leg PASSED on AVP Smoke (2026-12-01). The legacy wake leg is unverified (no staging tenant has a MoveManager site).
-- **3c is split into two PRs** (Steve, Q1–Q4, 2026-12-01). The plan is `plans/in-progress/task-queue-definitions.md` (moves to `plans/completed/` with the 3c-1 PR).
+- **3c is split into two PRs** (Steve, Q1–Q4, 2026-12-01). The plan is `plans/completed/bc0b0cec-task-queue-definitions.md` (archived with the 3c-1 PR; 3c-2 starts a fresh in-progress plan from its Design and Q1–Q4 sections).
   - **3c-1 (built, PR pending):** definitions CRUD + versioning, `create_task(definition=)`, `block_task` / `unblock_task`, the `outcome` field, Cedar `ReadTaskDefinition` / `ManageTaskDefinitions` / `BlockTask`, SDK 0.71.0.
   - **3c-2 (next):** the `appliesWhen` / `satisfiedWhen` tri-state evaluator, the fact catalog + `GET /pegii/tasks/facts`, the sweeper lane (d) with a per-tenant `task_sweeper` service account, `satisfied_when=`.
 - **Still owed:** tag + publish SDK 0.71.0 after the 3c-1 merge, then the authoring repo's `CLAUDE.md` + pin.

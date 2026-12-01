@@ -3,7 +3,7 @@
 **Branch:** `feat/task-queue-definitions` (worktree `../pegasus-task-queue-definitions`)
 **Parent plan:** `plans/todo/task-queue-and-activity-feed.md` §1 TQ-D2, §3 Phase 3. 3a shipped as #985, and 3b as #993 with fixes #998, #1001, #1003 and #1005.
 **Goal:** Tenants describe recurring work as versioned `TaskDefinition` rows. A definition says when its task applies to an order and when it is done. The platform then completes or cancels cloud tasks itself, and anyone can mark a task Blocked.
-**Status:** APPROVED 2026-12-01 (Steve: Q1–Q4 all as recommended). Building **3c-1** on this branch; 3c-2 follows as its own PR.
+**Status:** 3c-1 COMPLETE 2026-12-01 (Steve approved Q1–Q4 as recommended), landing as one PR. **3c-2** (predicates, fact catalog, sweeper lane) is a separate PR with a fresh plan seeded from the Design section below.
 
 **Steve's answers (2026-12-01):**
 
