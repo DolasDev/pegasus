@@ -19,6 +19,7 @@ import { createTenantDb } from '../lib/prisma'
 import { registerTestErrorHandler } from '../test-helpers'
 import { _clearAuthzCache } from '../lib/authz'
 import { createCloudTaskGateway } from '../gateways/cloud-task.gateway'
+import type * as CloudTaskBlock from '../lib/cloud-task-block'
 
 vi.mock('../middleware/dual-auth', () => ({
   dualAuthMiddleware: vi.fn(async (_c, next) => {
@@ -26,25 +27,33 @@ vi.mock('../middleware/dual-auth', () => ({
   }),
 }))
 vi.mock('../lib/push-forward-invoke', () => ({ kickPushForwarder: vi.fn(async () => undefined) }))
+vi.mock('../lib/cloud-task-block', async (importOriginal) => {
+  const actual = await importOriginal<typeof CloudTaskBlock>()
+  return { ...actual, notifyCloudTaskBlocked: vi.fn(actual.notifyCloudTaskBlocked) }
+})
 
 import { pegiiRuntimeHandler } from './pegii-runtime'
 import { dualAuthMiddleware } from '../middleware/dual-auth'
+import { notifyCloudTaskBlocked } from '../lib/cloud-task-block'
 
 const hasDb = Boolean(process.env['DATABASE_URL'])
 
 const SLUG = 'test-task-defs-create'
+const SLUG_OTHER = 'test-task-defs-create-other'
 let tenantId = ''
+let otherTenantId = ''
+let dispatchUserId = ''
 let svcUserId = ''
 let coordinatorUserId = ''
 
-function appAs(roleNames: readonly string[]) {
+function appAs(roleNames: readonly string[], tid = tenantId) {
   vi.mocked(dualAuthMiddleware).mockImplementation(async (c, next) => {
-    c.set('tenantId', tenantId)
+    c.set('tenantId', tid)
     c.set('userId', svcUserId)
-    c.set('principal', { sub: svcUserId, tenantId, roleNames: [...roleNames] })
+    c.set('principal', { sub: svcUserId, tenantId: tid, roleNames: [...roleNames] })
     c.set('idToken', undefined)
     c.set('policyStoreId', undefined)
-    c.set('db', createTenantDb(db as unknown as PrismaClient, tenantId) as unknown as PrismaClient)
+    c.set('db', createTenantDb(db as unknown as PrismaClient, tid) as unknown as PrismaClient)
     await next()
   })
   const app = new Hono<AppEnv>()
@@ -58,8 +67,9 @@ async function call(
   path: string,
   body?: unknown,
   roles: readonly string[] = ['workflow_runtime'],
+  tid?: string,
 ) {
-  const res = await appAs(roles).request(`/pegii${path}`, {
+  const res = await appAs(roles, tid).request(`/pegii${path}`, {
     method,
     ...(body !== undefined
       ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
@@ -97,10 +107,12 @@ async function putDefinition(key: string, over: Record<string, unknown> = {}) {
 }
 
 async function wipe() {
-  await db.notification.deleteMany({ where: { tenantId } })
-  await db.pushNotificationOutbox.deleteMany({ where: { tenantId } }).catch(() => undefined)
-  await db.workItem.deleteMany({ where: { tenantId } })
-  await db.taskDefinition.deleteMany({ where: { tenantId } })
+  for (const t of [tenantId, otherTenantId].filter(Boolean)) {
+    await db.notification.deleteMany({ where: { tenantId: t } })
+    await db.pushNotificationOutbox.deleteMany({ where: { tenantId: t } }).catch(() => undefined)
+    await db.workItem.deleteMany({ where: { tenantId: t } })
+    await db.taskDefinition.deleteMany({ where: { tenantId: t } })
+  }
 }
 
 afterAll(async () => {
@@ -120,10 +132,23 @@ describe.skipIf(!hasDb)('task queue 3c-1 on /pegii/tasks (integration)', () => {
       update: {},
     })
     tenantId = tenant.id
+    otherTenantId = (
+      await db.tenant.upsert({
+        where: { slug: SLUG_OTHER },
+        create: { name: SLUG_OTHER, slug: SLUG_OTHER },
+        update: {},
+      })
+    ).id
+    await db.tenant.update({
+      where: { id: otherTenantId },
+      data: { appSettings: { operations: { taskRouting: { coordinator: 'cloud' } } } },
+    })
     // coordinator routes to the cloud; sales stays on legacy.
     await db.tenant.update({
       where: { id: tenantId },
-      data: { appSettings: { operations: { taskRouting: { coordinator: 'cloud' } } } },
+      data: {
+        appSettings: { operations: { taskRouting: { coordinator: 'cloud', warehouse: 'cloud' } } },
+      },
     })
     await db.tenantUser.deleteMany({ where: { tenantId } })
     const user = (email: string, roleNames: string[], isServiceAccount = false) =>
@@ -133,6 +158,7 @@ describe.skipIf(!hasDb)('task queue 3c-1 on /pegii/tasks (integration)', () => {
     svcUserId = (await user('svc-3c1@svc.invalid', ['workflow_runtime'], true)).id
     coordinatorUserId = (await user('coord-3c1@example.com', ['coordinator'])).id
     await user('sales-3c1@example.com', ['sales'])
+    dispatchUserId = (await user('dispatch-3c1@example.com', ['long_distance_dispatch'])).id
   })
 
   beforeEach(async () => {
@@ -218,6 +244,19 @@ describe.skipIf(!hasDb)('task queue 3c-1 on /pegii/tasks (integration)', () => {
       expect(res.body['code']).toBe('TASK_DEFINITION_NOT_FOUND')
     })
 
+    it("another tenant's definition is not found", async () => {
+      await call(
+        'PUT',
+        '/task-definitions/confirm-oa',
+        { title: 'Theirs', owningRole: 'coordinator' },
+        ['tenant_admin'],
+        otherTenantId,
+      )
+      const res = await call('POST', '/tasks', { orderId: '1', definition: 'confirm-oa' })
+      expect(res.status).toBe(404)
+      expect(res.body['code']).toBe('TASK_DEFINITION_NOT_FOUND')
+    })
+
     it('400 UNSUPPORTED_ON_LEGACY_STORE when the role routes to legacy', async () => {
       await putDefinition('sales-call', { owningRole: 'sales' })
       const res = await call('POST', '/tasks', { orderId: '1', definition: 'sales-call' })
@@ -266,6 +305,42 @@ describe.skipIf(!hasDb)('task queue 3c-1 on /pegii/tasks (integration)', () => {
         entityId: '500123',
       })
       expect(rows[0]?.data).toMatchObject({ type: 'task.blocked', taskId: id })
+    })
+
+    it('a failed notify rolls the block back, so the retry still notifies', async () => {
+      const id = await openTask()
+      vi.mocked(notifyCloudTaskBlocked).mockRejectedValueOnce(new Error('notify down'))
+      const failed = await call('POST', `/tasks/${id}/block`, { reason: 'stuck' })
+      expect(failed.status).toBe(500)
+      expect(data((await call('GET', `/tasks/${id}`)).body)['blockedAt']).toBeNull()
+
+      const retry = await call('POST', `/tasks/${id}/block`, { reason: 'stuck' })
+      expect(data(retry.body)).toMatchObject({ alreadyBlocked: false, notified: 1 })
+      expect(await db.notification.count({ where: { tenantId } })).toBe(1)
+    })
+
+    it('a role nobody holds falls back to the operations roles', async () => {
+      const res = await call('POST', '/tasks', {
+        orderId: '500123',
+        role: 'warehouse',
+        taskType: 'count-crates',
+        title: 'Count crates',
+      })
+      const id = String(data(res.body)['id'])
+      const blocked = await call('POST', `/tasks/${id}/block`, { reason: 'no forklift' })
+      expect(data(blocked.body)['notified']).toBe(1)
+      const rows = await db.notification.findMany({ where: { tenantId } })
+      expect(rows.map((r) => r.recipientUserId)).toEqual([dispatchUserId])
+    })
+
+    it("another tenant's task can't be blocked or unblocked", async () => {
+      const id = await openTask()
+      for (const path of [`/tasks/${id}/block`, `/tasks/${id}/unblock`]) {
+        const res = await call('POST', path, { reason: 'x' }, ['workflow_runtime'], otherTenantId)
+        expect(res.status).toBe(404)
+        expect(res.body['code']).toBe('TASK_NOT_FOUND')
+      }
+      expect(data((await call('GET', `/tasks/${id}`)).body)['blockedAt']).toBeNull()
     })
 
     it('re-blocking keeps blockedAt, takes the new reason, and notifies nobody', async () => {

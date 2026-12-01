@@ -383,7 +383,8 @@ Task definitions and blocking (0.71.0+; cloud tasks only):
   keeps the (key, version) it came from, and an edit never changes open tasks.
   Unknown or retired: 404 ``TASK_DEFINITION_NOT_FOUND``. A definition whose role
   routes to legacy: 400 ``UNSUPPORTED_ON_LEGACY_STORE``. A ``dedup_key`` replay
-  matches on what you sent, so a retry still works after the definition changes.
+  matches on what you sent, so a retry still works after a NEW VERSION of the
+  definition (a retired one, or one whose role now routes to legacy, refuses it).
 - ``list_task_definitions(include_retired=False)`` / ``get_task_definition(key,
   version=None)`` read them (``ReadTaskDefinition``; a runtime key has it).
 - ``put_task_definition(key, *, title, owning_role, description=None,

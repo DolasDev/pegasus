@@ -1330,7 +1330,8 @@ task = client.create_task(order_id, definition="confirm-oa", dedup_key=f"oa:{ord
 - The task keeps `definitionKey` + `definitionVersion`. **Versions are immutable:**
   editing a definition writes a new version, and open tasks keep theirs.
 - A `dedup_key` replay compares what you **sent**, so a retry still matches after
-  the definition changes.
+  a new version of the definition. A retry after the definition is retired, or after
+  its role moves to legacy, is refused like a new create (below).
 - Errors: unknown or retired definition → 404 `TASK_DEFINITION_NOT_FOUND`; a
   definition whose role routes to legacy → 400 `UNSUPPORTED_ON_LEGACY_STORE`.
 - **Reading:** `list_task_definitions(include_retired=False)` and

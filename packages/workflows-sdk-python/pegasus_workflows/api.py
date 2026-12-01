@@ -3777,7 +3777,8 @@ class PegasusClient:
                 different request is a 409 ``IDEMPOTENCY_KEY_REUSED``. Use one
                 per logical follow-up, e.g. ``f"pulse-{order_id}-{day}"``. With a
                 ``definition``, "the same request" is what you sent, so a retry
-                still matches after the definition changes.
+                still matches after a new version of the definition (not after
+                it is retired, or its role moves to legacy).
             definition: A task definition key (0.71.0+). Makes ``task_type`` and
                 ``title`` optional. 404 ``TASK_DEFINITION_NOT_FOUND`` when it is
                 unknown or retired; 400 ``UNSUPPORTED_ON_LEGACY_STORE`` when its

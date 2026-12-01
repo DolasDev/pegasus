@@ -39,8 +39,9 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
   'move.assigned': { label: 'A move is assigned to you', defaultChannel: 'push' },
   'chat.mention': { label: 'Someone @mentions you in a move chat', defaultChannel: 'push' },
   'staff.message': { label: 'The office sends you a message', defaultChannel: 'push' },
-  // Andon: a stopped driver should be heard, so this pushes by default.
-  'task.blocked': { label: 'A driver is blocked on a task', defaultChannel: 'push' },
+  // Andon: a stopped task should be heard, so this pushes by default. A driver's
+  // To Do task, or (task queue 3c) any cloud task a Workflow or user blocks.
+  'task.blocked': { label: 'A task is blocked', defaultChannel: 'push' },
   // Tenant Workflows can post often; feed-only until a user opts into push.
   'workflow.message': { label: 'Updates from your company’s automations', defaultChannel: 'feed' },
   // The operator answered the user's own support thread.

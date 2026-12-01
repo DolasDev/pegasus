@@ -3575,7 +3575,7 @@ export function getOpenApiSpec() {
             'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey?, definition? }. ' +
             TASK_STORES_NOTE +
             'definition (a task definition key, cloud only): taskType, title, role, description, priority and dueDate default from its latest live version (dueDate = today UTC + dueInDays), and the task keeps definitionKey + definitionVersion; explicit fields override. ' +
-            'Unknown or retired: 404 TASK_DEFINITION_NOT_FOUND; a definition whose role routes to legacy: 400 UNSUPPORTED_ON_LEGACY_STORE. With a definition, a dedupKey replay compares the request as sent, so it still matches after the definition changes. ' +
+            'Unknown or retired: 404 TASK_DEFINITION_NOT_FOUND; a definition whose role routes to legacy: 400 UNSUPPORTED_ON_LEGACY_STORE. With a definition, a dedupKey replay compares the request as sent, so it still matches after a new version of the definition (a retired definition, or one whose role now routes to legacy, refuses the retry like a new create). ' +
             'role (the owner) chooses the store: no role, or a role with no routing entry, is legacy, exactly as before; unknown role: 400 UNKNOWN_ROLE. ' +
             'On legacy, MoveManager shows it as a user-defined (USRDEF) task on the order: the coordinator sees, edits and completes it like their own; its grid text is the title uppercased and cut to 50; taskType must be a type the site registers (today: Pulse Follow-Up). ' +
             'title up to 200; description (the task note) up to 1000; priority low | normal | high (default normal). ' +

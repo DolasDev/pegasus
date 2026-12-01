@@ -13,7 +13,8 @@ follows [Semantic Versioning](https://semver.org/).
   arguments win. `task_type` and `title` are now optional when a definition is given.
   The task keeps `definitionKey` / `definitionVersion`, and an edit never changes open
   tasks. A `dedup_key` replay compares the request as sent, so a retry still matches
-  after the definition changes. Errors: 404 `TASK_DEFINITION_NOT_FOUND` (unknown or
+  after a new version of the definition (not after it is retired or its role moves to
+  legacy: those refuse the retry as below). Errors: 404 `TASK_DEFINITION_NOT_FOUND` (unknown or
   retired); 400 `UNSUPPORTED_ON_LEGACY_STORE` (its role routes to legacy).
 - `list_task_definitions(include_retired=False)` and
   `get_task_definition(key, version=None)` read definitions (`ReadTaskDefinition`, which

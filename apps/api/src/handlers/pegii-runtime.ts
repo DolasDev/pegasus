@@ -90,6 +90,7 @@ import { logger } from '../lib/logger'
 import { taskDefinitionsHandler, TASK_DEFINITION_KEY_RE } from './task-definitions'
 import { createTaskDefinitionRepository } from '../repositories/task-definition.repository'
 import { blockedCloudTaskRecipients, notifyCloudTaskBlocked } from '../lib/cloud-task-block'
+import { createCloudTaskGateway } from '../gateways/cloud-task.gateway'
 import { kickPushForwarder } from '../lib/push-forward-invoke'
 import { toTaskResponse } from '../lib/task-response'
 import type { PrismaClient } from '@prisma/client'
@@ -1322,26 +1323,39 @@ pegiiRuntimeHandler.post(
     const target = blockTarget(c, taskId)
     if ('response' in target) return target.response
 
-    const result = await target.gateway.blockTask(taskId, reason)
+    // The block and its notifications commit together: if notifying fails, the
+    // block rolls back too, so the caller's retry finds the task still open and
+    // notifies then. Otherwise the retry would see `alreadyBlocked` and the
+    // andon would reach nobody.
+    const actor = taskGatewayContext(c).actorUserId ?? null
+    const { result, notified, via } = await c.get('db').$transaction(async (tx) => {
+      const txDb = tx as unknown as PrismaClient
+      const result = await createCloudTaskGateway({ db: txDb, tenantId }).blockTask(taskId, reason)
+      if (result === null || result.closed || !result.changed) {
+        return { result, notified: { notified: 0, pushed: 0 }, via: null }
+      }
+      const recipients = await blockedCloudTaskRecipients(txDb, tenantId, result.task, actor)
+      const notified = await notifyCloudTaskBlocked(
+        tx,
+        tenantId,
+        result.task,
+        reason,
+        recipients.userIds,
+        actor,
+      )
+      return { result, notified, via: recipients.via }
+    })
     if (result === null) {
       return c.json({ error: `Task ${taskId} not found`, code: 'TASK_NOT_FOUND' }, 404)
     }
     if (result.closed) return taskClosed(c, taskId)
-
-    let notified = { notified: 0, pushed: 0 }
+    if (notified.pushed > 0) await kickPushForwarder()
     if (result.changed) {
-      const db = c.get('db')
-      const actor = taskGatewayContext(c).actorUserId ?? null
-      const recipients = await blockedCloudTaskRecipients(db, tenantId, result.task, actor)
-      notified = await db.$transaction((tx) =>
-        notifyCloudTaskBlocked(tx, tenantId, result.task, reason, recipients.userIds, actor),
-      )
-      if (notified.pushed > 0) await kickPushForwarder()
       logger.info('task blocked', {
         tenantId,
         taskId,
         orderId: result.task.orderId,
-        via: recipients.via,
+        via,
         notified: notified.notified,
       })
     }

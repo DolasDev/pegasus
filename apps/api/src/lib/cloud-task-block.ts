@@ -5,8 +5,10 @@
 // The task's assignee hears first. A task with no assignee goes to its owning
 // role: for `operations` (the move's dispatcher, unresolved here) that is the
 // operations roles, as for a blocked driver task (handlers/me-tasks.ts); for any
-// other role, the users holding it. The person who blocked it never hears about
-// their own block. TenantUser is not auto-scoped, so every query binds tenantId.
+// other role, the users holding it. A role nobody else holds falls back to the
+// operations roles: a stopped task must reach someone. The person who blocked
+// it never hears about their own block. TenantUser is not auto-scoped, so every
+// query binds tenantId.
 // ---------------------------------------------------------------------------
 
 import type { Prisma, PrismaClient } from '@prisma/client'
@@ -17,7 +19,7 @@ import { notify } from './notify'
 
 export type BlockedTaskRecipients = {
   userIds: string[]
-  via: 'assignee' | 'operations-roles' | 'owning-role'
+  via: 'assignee' | 'operations-roles' | 'owning-role' | 'operations-fallback'
 }
 
 export async function blockedCloudTaskRecipients(
@@ -45,9 +47,11 @@ export async function blockedCloudTaskRecipients(
     }
   }
   const role = task.role
+  const holders = users.filter((u) => u.roleNames.includes(role)).map((u) => u.id)
+  if (holders.length > 0) return { userIds: holders, via: 'owning-role' }
   return {
-    userIds: users.filter((u) => u.roleNames.includes(role)).map((u) => u.id),
-    via: 'owning-role',
+    userIds: users.filter((u) => hasOperationsRole(u.roleNames)).map((u) => u.id),
+    via: 'operations-fallback',
   }
 }
 
