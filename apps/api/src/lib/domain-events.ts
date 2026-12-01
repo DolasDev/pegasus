@@ -44,6 +44,15 @@ export const DOMAIN_EVENT_TYPES = [
   // the same write added to the trip's labor activities. When that lookup or
   // write failed, the event still fires with `assigned: []` and `assignFailed: true`.
   'trip.accepted',
+  // Emitted each time a driver saves a shipment's actual weight in the mobile
+  // app — PATCH /onprem/longhaul/driver/shipments/:orderNum/weight
+  // (handlers/longhaul-cloud/driver-shipment-weight.ts). NOT emitted for weights
+  // entered by dispatch in tenant-web or in the legacy desktop app. Payload:
+  // { orderNum, weight, previousWeight, driverId, localDriverEmployeeId }: pounds;
+  // previousWeight is null when none was recorded; the two ids are the caller's
+  // longhaul driver and local crew ids, either may be null. Fires on every
+  // successful save, so previousWeight === weight is a repeat entry.
+  'shipment.actual_weight_entered',
 ] as const
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number]

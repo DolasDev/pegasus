@@ -1,6 +1,7 @@
 import { getApiClient } from '../api/client'
 import { logger } from '../utils/logger'
 import type {
+  ActualWeightResult,
   DriverEtaUpdate,
   DriverMapping,
   LonghaulActivity,
@@ -13,7 +14,7 @@ import type {
 // Trip service — sources the driver "My Trips" experience entirely from the
 // existing cloud operations (longhaul) endpoints, plus the small /me/driver
 // mapping endpoint for identity. Mirrors the data the tenant-web operations
-// module shows. The one write is the driver-scoped ETA save.
+// module shows. The writes are the driver-scoped ETA and actual-weight saves.
 // ---------------------------------------------------------------------------
 
 const PENDING_STATUS = 'pending'
@@ -34,6 +35,8 @@ export class TripService {
     localDriverEmployeeId: number | null
     /** May this driver submit ETAs? An older API omits it (and doesn't enforce) ⇒ true. */
     driverEtaEnabled: boolean
+    /** May this driver enter actual weights? An older API has no such route ⇒ false. */
+    driverWeightEnabled: boolean
   }> {
     const client = getApiClient()
     const res = await client.fetch<DriverMapping>('/api/v1/me/driver')
@@ -41,6 +44,7 @@ export class TripService {
       longhaulDriverId: res?.longhaulDriverId ?? null,
       localDriverEmployeeId: res?.localDriverEmployeeId ?? null,
       driverEtaEnabled: res?.driverEtaEnabled ?? true,
+      driverWeightEnabled: res?.driverWeightEnabled ?? false,
     }
   }
 
@@ -98,6 +102,18 @@ export class TripService {
     return client.fetch<LonghaulActivity>(
       `/api/v1/onprem/longhaul/driver/activities/${activityId}/eta`,
       { method: 'PATCH', body: JSON.stringify(body) },
+    )
+  }
+
+  /** Save the actual weight (whole pounds) of one of the driver's own shipments. */
+  static async saveActualWeight(
+    orderNum: string | number,
+    weight: number,
+  ): Promise<ActualWeightResult> {
+    const client = getApiClient()
+    return client.fetch<ActualWeightResult>(
+      `/api/v1/onprem/longhaul/driver/shipments/${encodeURIComponent(String(orderNum))}/weight`,
+      { method: 'PATCH', body: JSON.stringify({ weight }) },
     )
   }
 }

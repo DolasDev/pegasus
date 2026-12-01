@@ -76,6 +76,7 @@ import {
 } from './handlers/longhaul-cloud/trip-notes'
 import { longhaulSaveActivityHandler } from './handlers/longhaul-cloud/activities-write'
 import { driverActivityEtaHandler } from './handlers/longhaul-cloud/driver-activity-eta'
+import { driverShipmentWeightHandler } from './handlers/longhaul-cloud/driver-shipment-weight'
 import {
   myItineraryHandler,
   myItineraryEtaHandler,
@@ -707,6 +708,10 @@ v1.post('/onprem/longhaul/activities/:id', longhaulSaveActivityHandler)
 // ownership-checked — NOT the salesman-mapped dispatcher save above. See
 // handlers/longhaul-cloud/driver-activity-eta.ts.
 v1.patch('/onprem/longhaul/driver/activities/:id/eta', driverActivityEtaHandler)
+// Mobile driver app: the driver enters a shipment's actual weight (tenant
+// opt-in, ownership-checked); emits shipment.actual_weight_entered. See
+// handlers/longhaul-cloud/driver-shipment-weight.ts.
+v1.patch('/onprem/longhaul/driver/shipments/:orderNum/weight', driverShipmentWeightHandler)
 // Phase 4 (Unit 3): trip status / cancel / summary served cloud-direct. status
 // + cancel author the multi-table mutation as one in-SQL transaction (Unit 0
 // pattern); summary is a faithful direct field-touch (NOT a recompute — see

@@ -130,6 +130,10 @@ const OperationsSchema = z
     /// unset, null or false ⇒ off, and both ETA write routes answer 403
     /// DRIVER_ETA_DISABLED. Read it through isDriverEtaEnabled, never directly.
     driverEtaSubmission: z.boolean().nullable().optional(),
+    /// Whether drivers may enter a shipment's actual weight from the mobile app.
+    /// Opt-in: unset, null or false ⇒ off, and the write answers 403
+    /// DRIVER_WEIGHT_DISABLED. Read it through isDriverWeightEnabled.
+    driverWeightEntry: z.boolean().nullable().optional(),
   })
   .partial()
   .default({})
@@ -157,6 +161,11 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>
 /** Driver ETA submission is opt-in: only an explicit `true` turns it on. */
 export function isDriverEtaEnabled(settings: AppSettings): boolean {
   return settings.operations.driverEtaSubmission === true
+}
+
+/** Driver actual-weight entry is opt-in: only an explicit `true` turns it on. */
+export function isDriverWeightEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverWeightEntry === true
 }
 
 /** Partial-update payload accepted by PATCH /settings/app. Same shape as the
