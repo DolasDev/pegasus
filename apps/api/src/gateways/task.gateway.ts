@@ -50,6 +50,19 @@ export interface TaskRecord {
    * `DISPATCHER_NOT_LINKED`). Cloud only; null when assigned, and on legacy.
    */
   assigneeUnresolved: TaskAssigneeUnresolved | null
+  /**
+   * How a closed task ended: `done`, or `cancelled` (no longer applies). Null
+   * while open. Legacy tasks close only as `done`. Absent = derive from status.
+   */
+  outcome?: 'done' | 'cancelled' | null
+  /** Andon (task queue 3c): when it was marked Blocked, and why. Cloud only. */
+  blockedAt?: string | null
+  blockReason?: string | null
+  /** The TaskDefinition (key, version) it was created from. Cloud only. */
+  definitionKey?: string | null
+  definitionVersion?: number | null
+  /** Cloud only, internal (not on the wire): the assigned TenantUser. */
+  assigneeUserId?: string | null
 }
 
 export type TaskAssigneeUnresolved = 'NO_DISPATCHER' | 'DISPATCHER_NOT_LINKED'
@@ -77,6 +90,14 @@ export interface TaskCreateInput {
   assignee?: TaskAssignee
   /** The same key with the same request answers `alreadyExists`; with a different one, 409. */
   idempotencyKey?: string
+  /** Cloud only: the TaskDefinition version the task is created from (3c). */
+  definition?: { key: string; version: number }
+  /**
+   * What "the same request" means for idempotency, when the resolved fields
+   * can drift between retries (a definition's due date is relative to today,
+   * and its version can change). Absent = the resolved fields.
+   */
+  requestFingerprint?: string
 }
 
 /**

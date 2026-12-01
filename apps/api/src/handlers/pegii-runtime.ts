@@ -41,7 +41,7 @@
 // away (403) on every route here.
 // ---------------------------------------------------------------------------
 
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { resolvePegiiCaller } from '../lib/pegii-request-context'
 import { validator } from 'hono/validator'
 import { z } from 'zod'
@@ -57,7 +57,11 @@ import {
   ORDER_SEARCH_MAX_SPAN_DAYS,
 } from '../gateways/pegii/pegii-order-search.dto'
 import type { SalesmanRecord } from '../services/pegii-salesmen'
-import { resolveTaskGatewayForStore, hasLegacyTaskStore } from '../gateways/task-gateway.factory'
+import {
+  resolveTaskGatewayForStore,
+  resolveCloudTaskGateway,
+  hasLegacyTaskStore,
+} from '../gateways/task-gateway.factory'
 import { TaskStoreError, type TaskCreateInput, type TaskRecord } from '../gateways/task.gateway'
 import { isPegiiInt } from '../gateways/pegii-task.gateway'
 import {
@@ -83,6 +87,10 @@ import type { PegiiMemoDto } from '../gateways/pegii/pegii-memo.dto'
 import { resolveSalesmanGateway } from '../gateways/salesman-gateway.factory'
 import { PegiiApiError, pegiiApiErrorToHttp } from '../lib/pegii-api-client'
 import { logger } from '../lib/logger'
+import { taskDefinitionsHandler, TASK_DEFINITION_KEY_RE } from './task-definitions'
+import { createTaskDefinitionRepository } from '../repositories/task-definition.repository'
+import { blockedCloudTaskRecipients, notifyCloudTaskBlocked } from '../lib/cloud-task-block'
+import { kickPushForwarder } from '../lib/push-forward-invoke'
 import { toTaskResponse } from '../lib/task-response'
 import type { PrismaClient } from '@prisma/client'
 import { createWorkflowRepository } from '../repositories/workflow.repository'
@@ -157,12 +165,25 @@ const TaskListQuery = z
 const CreateTaskBody = z
   .object({
     orderId: orderNumber,
-    taskType,
+    /** Defaults to the definition's key when `definition` is given. */
+    taskType: taskType.optional(),
+    /** Defaults to the definition's title when `definition` is given. */
     title: z
-      .string({ error: 'title is required' })
+      .string()
       .trim()
       .min(1, 'title is required')
-      .max(200, 'title may be at most 200 characters'),
+      .max(200, 'title may be at most 200 characters')
+      .optional(),
+    /**
+     * A TaskDefinition key (task queue 3c): the task takes its type, title,
+     * role, description, priority and due date from the definition's latest
+     * live version, and keeps that (key, version). Explicit fields override.
+     * Cloud only.
+     */
+    definition: z
+      .string()
+      .regex(TASK_DEFINITION_KEY_RE, 'definition must be a task definition key')
+      .optional(),
     description: z
       .string()
       .trim()
@@ -189,17 +210,30 @@ const CreateTaskBody = z
   })
   .strict()
   .superRefine((b, ctx) => {
-    // A role-less create is today's legacy contract, unchanged: dueDate is required.
-    if (b.role === undefined && b.dueDate === undefined)
-      ctx.addIssue({ code: 'custom', message: 'dueDate is required (YYYY-MM-DD)' })
+    if (b.definition === undefined) {
+      if (b.taskType === undefined)
+        ctx.addIssue({ code: 'custom', message: 'taskType is required (or a definition)' })
+      if (b.title === undefined)
+        ctx.addIssue({ code: 'custom', message: 'title is required (or a definition)' })
+      // A role-less create is today's legacy contract, unchanged: dueDate is required.
+      if (b.role === undefined && b.dueDate === undefined)
+        ctx.addIssue({ code: 'custom', message: 'dueDate is required (YYYY-MM-DD)' })
+    }
   })
 
 /**
  * Create fields only the cloud store understands; sent to a legacy-routed role
- * they are a loud 400 UNSUPPORTED_ON_LEGACY_STORE (TQ-D4 guardrail 2). None
- * yet: `role` only chooses the store. Phase 3c adds `definition` / `satisfiedWhen`.
+ * they are a loud 400 UNSUPPORTED_ON_LEGACY_STORE (TQ-D4 guardrail 2). 3c-2
+ * adds `satisfiedWhen`.
  */
-const CLOUD_ONLY_CREATE_FIELDS: readonly (keyof z.infer<typeof CreateTaskBody>)[] = []
+const CLOUD_ONLY_CREATE_FIELDS: readonly (keyof z.infer<typeof CreateTaskBody>)[] = ['definition']
+
+/** `today` (UTC) plus `days`, as `YYYY-MM-DD`. */
+function utcDayPlus(days: number, now = new Date()): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
 
 const CloseBody = z
   .object({
@@ -834,11 +868,26 @@ pegiiRuntimeHandler.post(
     if (bad) return c.json(bad, 400)
 
     const ctx = taskGatewayContext(c)
+
+    // A definition supplies the defaults, and its owning role when none is given.
+    const definition =
+      b.definition === undefined
+        ? null
+        : await createTaskDefinitionRepository(ctx.db, tenantId).latestLive(b.definition)
+    if (b.definition !== undefined && definition === null) {
+      return c.json(
+        {
+          error: `No live task definition ${b.definition} (unknown, or retired)`,
+          code: 'TASK_DEFINITION_NOT_FOUND',
+        },
+        404,
+      )
+    }
+    const role = b.role ?? definition?.owningRole
+
     // A role-less create is legacy without reading routing: Pulse's path is exactly as before 3a.
     const store =
-      b.role === undefined
-        ? 'legacy'
-        : resolveTaskStore(await taskRoutingFor(ctx.db, tenantId), b.role)
+      role === undefined ? 'legacy' : resolveTaskStore(await taskRoutingFor(ctx.db, tenantId), role)
 
     // Guardrail 2: a field the chosen store can't honor is a loud 400, checked
     // before any legacy read.
@@ -847,7 +896,7 @@ pegiiRuntimeHandler.post(
       if (sent.length > 0) {
         return c.json(
           {
-            error: `${sent.join(', ')} ${sent.length === 1 ? 'is' : 'are'} not supported on the legacy (MoveManager) store, which role ${b.role ?? '(none)'} uses`,
+            error: `${sent.join(', ')} ${sent.length === 1 ? 'is' : 'are'} not supported on the legacy (MoveManager) store, which role ${role ?? '(none)'} uses`,
             code: 'UNSUPPORTED_ON_LEGACY_STORE',
           },
           400,
@@ -865,26 +914,41 @@ pegiiRuntimeHandler.post(
     } else if (b.assigneeCode !== undefined) {
       return c.json(
         {
-          error: `assigneeCode is a MoveManager employee code; role ${b.role} uses the cloud store, where the assignee comes from the role`,
+          error: `assigneeCode is a MoveManager employee code; role ${role} uses the cloud store, where the assignee comes from the role`,
           code: 'UNSUPPORTED_ON_CLOUD_STORE',
         },
         400,
       )
     }
 
+    // Explicit fields win over the definition's.
+    const dueDate =
+      b.dueDate ?? (definition?.dueInDays != null ? utcDayPlus(definition.dueInDays) : undefined)
+    const description = b.description ?? definition?.description ?? undefined
+    const priority = b.priority ?? definition?.priority
     const input: TaskCreateInput = {
-      taskType: b.taskType,
-      title: b.title,
-      ...(b.dueDate !== undefined ? { dueDate: b.dueDate } : {}),
-      ...(b.description !== undefined ? { description: b.description } : {}),
-      ...(b.priority !== undefined ? { priority: b.priority } : {}),
+      // The superRefine guarantees taskType and title when there is no definition.
+      taskType: b.taskType ?? definition!.key,
+      title: b.title ?? definition!.title,
+      ...(dueDate !== undefined ? { dueDate } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(priority !== undefined ? { priority } : {}),
       ...(b.assigneeCode !== undefined ? { assigneeCode: b.assigneeCode } : {}),
-      ...(b.role !== undefined ? { role: b.role } : {}),
+      ...(role !== undefined ? { role } : {}),
       ...(b.dedupKey !== undefined ? { idempotencyKey: b.dedupKey } : {}),
+      ...(definition
+        ? {
+            definition: { key: definition.key, version: definition.version },
+            // A retry must match on the caller's request, not on what the
+            // definition resolved to: its due date is relative to today, and a
+            // new version may have been written in between.
+            requestFingerprint: JSON.stringify(['definition', b.orderId, b]),
+          }
+        : {}),
     }
 
     // `operations` goes to the move's dispatcher (an explicit legacy assigneeCode wins).
-    if (b.role === OPERATIONS_TASK_ROLE && b.assigneeCode === undefined) {
+    if (role === OPERATIONS_TASK_ROLE && b.assigneeCode === undefined) {
       const dispatcher = await moveDispatcherFor(ctx, Number(b.orderId))
       if (store === 'cloud') {
         input.assignee = cloudAssigneeFrom(dispatcher)
@@ -912,8 +976,9 @@ pegiiRuntimeHandler.post(
       store,
       orderId: b.orderId,
       taskId: result.task.id,
-      taskType: b.taskType,
-      role: b.role ?? null,
+      taskType: input.taskType,
+      role: role ?? null,
+      definition: definition ? `${definition.key}@${definition.version}` : null,
       alreadyExists: result.alreadyExists,
     })
     return c.json(
@@ -1193,6 +1258,124 @@ pegiiRuntimeHandler.post(
     return answer(task, true)
   },
 )
+
+// POST /tasks/:taskId/block   {reason}   BlockTask — andon on a cloud task
+// POST /tasks/:taskId/unblock            BlockTask — clear it
+//
+// Task queue 3c-1. A blocked task stays `status: "open"` (it is still work to
+// do) and carries `blockedAt` / `blockReason`; blocking does not wake a
+// Workflow awaiting it (Steve, Q3). The first block notifies the task's
+// assignee, else its owning role (lib/cloud-task-block.ts); re-blocking keeps
+// `blockedAt`, takes the new reason and notifies nobody. Legacy tasks have no
+// blocked state: 400 UNSUPPORTED_ON_LEGACY_STORE. A closed task: 409
+// TASK_CLOSED. Not billable.
+// ---------------------------------------------------------------------------
+const BlockBody = z
+  .object({
+    reason: z
+      .string({ error: 'reason is required' })
+      .trim()
+      .min(1, 'reason is required')
+      .max(500, 'reason may be at most 500 characters'),
+  })
+  .strict()
+
+/** The cloud gateway for a block route, or the response refusing the id. */
+function blockTarget(c: Context<AppEnv>, taskId: string) {
+  const store = taskStoreForId(taskId)
+  if (store === null) {
+    return { response: c.json({ error: `Task ${taskId} not found`, code: 'TASK_NOT_FOUND' }, 404) }
+  }
+  if (store === 'legacy') {
+    return {
+      response: c.json(
+        {
+          error:
+            'A legacy (MoveManager) task has no blocked state; only cloud tasks can be blocked',
+          code: 'UNSUPPORTED_ON_LEGACY_STORE',
+        },
+        400,
+      ),
+    }
+  }
+  return { gateway: resolveCloudTaskGateway(taskGatewayContext(c)) }
+}
+
+const taskClosed = (c: Context<AppEnv>, taskId: string) =>
+  c.json({ error: `Task ${taskId} is closed`, code: 'TASK_CLOSED' }, 409)
+
+pegiiRuntimeHandler.post(
+  '/tasks/:taskId/block',
+  requirePermission(Actions.BlockTask),
+  validator('json', (value, c) => {
+    const parsed = BlockBody.safeParse(value)
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((i) => i.message).join('; ')
+      return c.json({ error: message, code: 'VALIDATION_ERROR' }, 400)
+    }
+    return parsed.data
+  }),
+  async (c) => {
+    const tenantId = c.get('tenantId')
+    const taskId = c.req.param('taskId') ?? ''
+    const { reason } = c.req.valid('json')
+    const target = blockTarget(c, taskId)
+    if ('response' in target) return target.response
+
+    const result = await target.gateway.blockTask(taskId, reason)
+    if (result === null) {
+      return c.json({ error: `Task ${taskId} not found`, code: 'TASK_NOT_FOUND' }, 404)
+    }
+    if (result.closed) return taskClosed(c, taskId)
+
+    let notified = { notified: 0, pushed: 0 }
+    if (result.changed) {
+      const db = c.get('db')
+      const actor = taskGatewayContext(c).actorUserId ?? null
+      const recipients = await blockedCloudTaskRecipients(db, tenantId, result.task, actor)
+      notified = await db.$transaction((tx) =>
+        notifyCloudTaskBlocked(tx, tenantId, result.task, reason, recipients.userIds, actor),
+      )
+      if (notified.pushed > 0) await kickPushForwarder()
+      logger.info('task blocked', {
+        tenantId,
+        taskId,
+        orderId: result.task.orderId,
+        via: recipients.via,
+        notified: notified.notified,
+      })
+    }
+    return c.json({
+      data: {
+        ...toTaskResponse(result.task),
+        alreadyBlocked: !result.changed,
+        notified: notified.notified,
+      },
+    })
+  },
+)
+
+pegiiRuntimeHandler.post(
+  '/tasks/:taskId/unblock',
+  requirePermission(Actions.BlockTask),
+  async (c) => {
+    const taskId = c.req.param('taskId') ?? ''
+    const target = blockTarget(c, taskId)
+    if ('response' in target) return target.response
+
+    const result = await target.gateway.unblockTask(taskId)
+    if (result === null) {
+      return c.json({ error: `Task ${taskId} not found`, code: 'TASK_NOT_FOUND' }, 404)
+    }
+    if (result.closed) return taskClosed(c, taskId)
+    if (result.changed) logger.info('task unblocked', { tenantId: c.get('tenantId'), taskId })
+    return c.json({ data: { ...toTaskResponse(result.task), wasBlocked: result.changed } })
+  },
+)
+
+// ── Task definitions (task queue 3c) ──────────────────────────────────────
+// Registered after the dual-auth `use('*')` above and before the catch-all below.
+pegiiRuntimeHandler.route('/task-definitions', taskDefinitionsHandler)
 
 // ── Unmatched routes ──────────────────────────────────────────────────────
 

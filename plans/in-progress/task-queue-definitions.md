@@ -124,17 +124,17 @@
 
 ## Steps
 
-**3c-1 (this PR):** steps 1, 3, 4, 5, 7 and 8, without predicates. In 3c-1 a definition's `appliesWhen` / `satisfiedWhen` are stored and validated for shape, but evaluated nowhere. Evaluation, the fact catalog, `satisfied_when=` and lane (d) are **3c-2**.
+**3c-1 (this PR):** steps 1, 3, 4, 5, 7 and 8, **with no predicate fields at all.** A predicate that is stored but never evaluated would look broken to an author, so `appliesWhen`, `satisfiedWhen`, `dueBase`, the facts endpoint and lane (d) all arrive together in **3c-2**. In 3c-1 a definition's due date is `dueInDays` after the task is created.
 
-- [ ] 1. Migration (expand-only): the `TaskDefinition` columns; `WorkItem.satisfiedWhen` + `nextEvalAt`; drop `TaskDefinition` from the "no reader" list.
+- [x] 1. **(3c-1 part, done 2026-12-01)** Migration `20261201210719_task_definitions_fields` (expand-only): `TaskDefinition` gains `description`, `priority`, `dueInDays`, `createdByUserId`, `retiredAt`; it leaves the "no reader" list (`repositories/task-definition.repository.ts`). **3c-2 owes:** `appliesWhen` / `satisfiedWhen` / `dueBase` on `TaskDefinition`, and `WorkItem.satisfiedWhen` + `nextEvalAt`.
 - [ ] 2. Domain: the definition types, the tri-state evaluator + tests (unknown propagation, every operator, missing facts), and the fact catalog + catalog validator.
-- [ ] 3. API: definitions CRUD under `/pegii/task-definitions` (versioning, retire), `GET /pegii/tasks/facts`, and Cedar `ManageTaskDefinitions`.
-- [ ] 4. API: `createTask` with `definition` / `satisfiedWhen` (D4), plus `toTaskResponse` `outcome` (Q3).
-- [ ] 5. API: `block` / `unblock` routes + `BlockTask` + `notify`.
+- [x] 3. **(3c-1 part, done)** `handlers/task-definitions.ts`: GET list / GET one (`?version=`) / PUT (new version, or 200 `created: false` on the same content) / POST retire, mounted on the pegii runtime router before its catch-all. Cedar: `ReadTaskDefinition` (`workflow_runtime`, `workflow_developer`) and `ManageTaskDefinitions` (`workflow_developer`; `tenant_admin` implicitly). **Deviation:** reads use a new `ReadTaskDefinition` action, not `ReadTask`, because `workflow_developer` (the CLI author) lacks `ReadTask`. `operations_admin` is an empty placeholder persona, so it got nothing. **3c-2 owes:** `GET /pegii/tasks/facts`.
+- [x] 4. **(3c-1 part, done)** `POST /tasks` `definition`: role / type / title / description / priority / due (today UTC + `dueInDays`) default from the latest live version; explicit fields win; key + version pinned on the `WorkItem`; 404 `TASK_DEFINITION_NOT_FOUND`; a legacy-routed role → 400 `UNSUPPORTED_ON_LEGACY_STORE`. **Idempotency:** with a definition, the dedup hash covers the request AS SENT (`TaskCreateInput.requestFingerprint`), so a retry still matches after the definition changes or the day rolls over. Every task response gains `outcome`, `blockedAt`, `blockReason`, `definitionKey`, `definitionVersion` (optional on `TaskRecord`, so the legacy gateway and fixtures were untouched). **3c-2 owes:** `satisfiedWhen`.
+- [x] 5. **(done)** `POST /tasks/:id/block` `{reason}` / `unblock` (`BlockTask`: `workflow_runtime`; not billable). The WorkItem goes to status `blocked` (the wire keeps `status: "open"`). The first block notifies the assignee, else the owning role (`operations` → the operations roles), never the actor (`lib/cloud-task-block.ts`); re-block keeps `blockedAt`. Legacy id 400, closed 409 `TASK_CLOSED`. Office roles get `BlockTask` with the Phase 4 role queue (they have no task actions yet).
 - [ ] 6. Sweeper lane (d) + its principal (Q2) + metrics + tests (bounded tick, unknown → no action, auto-done signals waiters).
-- [ ] 7. SDK 0.71.0 + all discovery surfaces + harness parity.
-- [ ] 8. Docs: GOTCHAS/PATTERNS, the parent plan's Resume section (stale: it still says 3b is pending, and 3d's routing UI already shipped as #1001).
-- [ ] 9. Gate: typecheck, the api / domain / SDK suites, Python suites as CI runs them, coverage floors restored.
+- [x] 7. **(done)** SDK 0.71.0: `create_task(definition=)` (type/title now optional with one), `block_task` / `unblock_task`, `list_task_definitions` / `get_task_definition` / `put_task_definition` / `retire_task_definition`; CLI `task-definitions put|list|get|retire`; MCP reference, README, CHANGELOG, harness `_MUTATIONS` / `_READS` + parity; OpenAPI (definitions routes, block / unblock, the create body, the task shape). **Owed after merge:** tag `sdk-python-v0.71.0`, then the authoring repo's `CLAUDE.md` + pin. #1006 (open) takes 0.70.1; expect a CHANGELOG conflict if it lands first.
+- [x] 8. **(done)** PATTERNS (idempotency over server-resolved defaults), the parent plan's Resume section.
+- [x] 9. **(done 2026-12-01)** Gate: monorepo typecheck; api 5781 / domain 579; SDK 730; tenant-runner 167, temporal-worker 30, stdlib 11; ruff + eslint clean; coverage floors restored.
 
 ## Files
 

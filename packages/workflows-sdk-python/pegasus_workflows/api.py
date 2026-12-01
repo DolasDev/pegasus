@@ -3718,8 +3718,8 @@ class PegasusClient:
     def create_task(
         self,
         order_id: str,
-        task_type: str,
-        title: str,
+        task_type: str | None = None,
+        title: str | None = None,
         *,
         due_date: str | _dt.date | None = None,
         description: str | None = None,
@@ -3727,6 +3727,7 @@ class PegasusClient:
         assignee_code: int | None = None,
         role: str | None = None,
         dedup_key: str | None = None,
+        definition: str | None = None,
     ) -> dict[str, Any]:
         """Put a task on an order. Requires ``CreateTask``. Billable on both stores.
 
@@ -3744,6 +3745,14 @@ class PegasusClient:
         dispatcher's linked Pegasus user. A cloud task whose dispatcher can't
         be found is still created, unassigned, with ``assigneeUnresolved``
         saying why.
+
+        ``definition`` (0.71.0+, cloud only) names a task definition (see
+        :meth:`list_task_definitions`): ``task_type``, ``title``, ``role``,
+        ``description``, ``priority`` and ``due_date`` default from its latest
+        live version (due = today, UTC, plus its ``dueInDays``), and the task
+        keeps ``definitionKey`` / ``definitionVersion``. Anything you pass
+        explicitly wins. ``create_task(order_id, definition="confirm-oa")`` is
+        enough.
 
         Args:
             order_id: The order (pegII order number, digits).
@@ -3766,7 +3775,13 @@ class PegasusClient:
                 same key with the same request returns the original task with
                 ``alreadyExists: True`` — not billed; the same key with a
                 different request is a 409 ``IDEMPOTENCY_KEY_REUSED``. Use one
-                per logical follow-up, e.g. ``f"pulse-{order_id}-{day}"``.
+                per logical follow-up, e.g. ``f"pulse-{order_id}-{day}"``. With a
+                ``definition``, "the same request" is what you sent, so a retry
+                still matches after the definition changes.
+            definition: A task definition key (0.71.0+). Makes ``task_type`` and
+                ``title`` optional. 404 ``TASK_DEFINITION_NOT_FOUND`` when it is
+                unknown or retired; 400 ``UNSUPPORTED_ON_LEGACY_STORE`` when its
+                role routes to legacy.
 
         Returns:
             The task row (see :meth:`list_tasks`, including ``store``) plus
@@ -3793,17 +3808,21 @@ class PegasusClient:
             raise ValueError(
                 f"priority must be one of {', '.join(TASK_PRIORITIES)}; got {priority!r}"
             )
-        if due_date is None and role is None:
+        if definition is None and (task_type is None or title is None):
+            raise ValueError("create_task needs task_type and title, or a definition")
+        if definition is None and due_date is None and role is None:
             raise ValueError(
                 "create_task needs due_date: a task with no role goes on the MoveManager "
                 "(legacy) task list, which requires one"
             )
         due = _iso_day(due_date) if due_date is not None else None
-        payload: dict[str, Any] = {
-            "orderId": order_id,
-            "taskType": task_type,
-            "title": title,
-        }
+        payload: dict[str, Any] = {"orderId": order_id}
+        if task_type is not None:
+            payload["taskType"] = task_type
+        if title is not None:
+            payload["title"] = title
+        if definition is not None:
+            payload["definition"] = definition
         if due is not None:
             payload["dueDate"] = due
         if role is not None:
@@ -3829,12 +3848,14 @@ class PegasusClient:
                 "assignee_code": assignee_code,
                 "role": role,
                 "dedup_key": dedup_key,
+                "definition": definition,
             },
             {
                 "id": "dry-run",
                 "orderId": order_id,
-                "taskType": task_type,
+                "taskType": task_type if task_type is not None else definition,
                 "title": title,
+                "definitionKey": definition,
                 "description": description,
                 "priority": priority or "normal",
                 "dueDate": due,
@@ -3932,6 +3953,197 @@ class PegasusClient:
         with self._client() as client:
             response = client.post("/api/v1/pegii/tasks/close", json=payload)
         _raise_for_task_ambiguous(response)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    # -- Task queue 3c: blocking a cloud task, and task definitions ------------
+
+    def block_task(self, task_id: str, reason: str) -> dict[str, Any]:
+        """Mark a cloud task Blocked, with a reason (0.71.0+). Requires ``BlockTask``.
+
+        Andon: the task stays ``status: "open"`` (it is still work to do) and
+        carries ``blockedAt`` / ``blockReason``. The first block notifies the
+        task's assignee, else its owning role (``operations``: the operations
+        roles), in their Activity feed; a repeat keeps ``blockedAt``, takes the
+        new reason and notifies nobody. Blocking does **not** wake a Workflow
+        waiting on the task in :func:`pegasus_workflows.await_task`. Not billed.
+
+        Args:
+            task_id: A cloud task's id (a UUID). Legacy (MoveManager) tasks have
+                no blocked state.
+            reason: Why it can't proceed, 1-500 characters.
+
+        Returns:
+            The task (see :meth:`get_task`) plus ``alreadyBlocked`` and
+            ``notified`` (how many people were told).
+
+        Raises:
+            ValueError: On an empty ``reason`` — before any request.
+            PegasusApiError: 400 ``UNSUPPORTED_ON_LEGACY_STORE`` (a digits id);
+                404 ``TASK_NOT_FOUND``; 409 ``TASK_CLOSED``; 403 (no
+                ``BlockTask``). Under ``--dry-run`` and
+                ``pegasus_workflows.testing`` it is captured, not sent.
+        """
+        if not reason or not reason.strip():
+            raise ValueError("block_task needs a reason")
+        captured = self._capture_mutation(
+            "BlockTask",
+            "block_task",
+            {"task_id": str(task_id), "reason": reason},
+            {
+                "id": str(task_id),
+                "status": "open",
+                "blockReason": reason,
+                "alreadyBlocked": False,
+                "notified": 0,
+                "dryRun": True,
+            },
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(f"/api/v1/pegii/tasks/{task_id}/block", json={"reason": reason})
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def unblock_task(self, task_id: str) -> dict[str, Any]:
+        """Clear a cloud task's Blocked state (0.71.0+). Requires ``BlockTask``.
+
+        Returns:
+            The task plus ``wasBlocked`` (``False`` when it wasn't blocked).
+
+        Raises:
+            PegasusApiError: 400 ``UNSUPPORTED_ON_LEGACY_STORE``; 404
+                ``TASK_NOT_FOUND``; 409 ``TASK_CLOSED``. Captured under dry-run.
+        """
+        captured = self._capture_mutation(
+            "BlockTask",
+            "unblock_task",
+            {"task_id": str(task_id)},
+            {"id": str(task_id), "status": "open", "wasBlocked": True, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(f"/api/v1/pegii/tasks/{task_id}/unblock")
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def list_task_definitions(self, *, include_retired: bool = False) -> list[dict[str, Any]]:
+        """The tenant's task definitions, latest version of each key (0.71.0+).
+
+        Requires ``ReadTaskDefinition`` (a Workflow's runtime key has it). A task
+        definition is a tenant's recurring task as data: ``create_task(order,
+        definition=key)`` takes its title, owning role, description, priority
+        and due date from it.
+
+        Returns:
+            ``[{key, version, title, owningRole, description, priority,
+            dueInDays, retired, retiredAt, createdAt, createdByUserId}]``,
+            sorted by key. Retired keys only with ``include_retired=True``.
+        """
+        params = {"includeRetired": "true"} if include_retired else {}
+        return self._get_json("/api/v1/pegii/task-definitions", **params)["data"]
+
+    def get_task_definition(self, key: str, *, version: int | None = None) -> dict[str, Any]:
+        """One task definition (0.71.0+). Requires ``ReadTaskDefinition``.
+
+        Returns:
+            The latest version plus ``versions: [{version, createdAt,
+            createdByUserId}]`` (newest first); with ``version``, that version.
+
+        Raises:
+            PegasusApiError: 404 ``NOT_FOUND``.
+        """
+        params = {"version": str(version)} if version is not None else {}
+        return self._get_json(f"/api/v1/pegii/task-definitions/{key}", **params)["data"]
+
+    def put_task_definition(
+        self,
+        key: str,
+        *,
+        title: str,
+        owning_role: str,
+        description: str | None = None,
+        priority: str | None = None,
+        due_in_days: int | None = None,
+    ) -> dict[str, Any]:
+        """Write a new version of a task definition (0.71.0+).
+
+        Requires ``ManageTaskDefinitions`` (``workflow_developer`` or
+        ``tenant_admin``; a Workflow's runtime key does not have it). Versions are
+        immutable: different content writes ``version + 1``; the same content as
+        the latest live version writes nothing and returns it with
+        ``created: False``. Open tasks keep the version they were created from.
+        A put on a retired key revives it. Not billed.
+
+        Args:
+            key: 1-64 lowercase letters, digits, ``-`` or ``_``, starting with a
+                letter or digit. Also the ``taskType`` of the tasks it creates.
+            title: Up to 200 characters.
+            owning_role: ``"operations"`` or a role group, as in
+                :meth:`get_task_routing`. A definition is for cloud tasks:
+                creating from one whose role routes to legacy is a 400.
+            description: Optional, up to 1000 characters.
+            priority: ``"low"``, ``"normal"`` (default) or ``"high"``.
+            due_in_days: The task is due this many days (0-365) after it is
+                created; ``None`` = no due date.
+
+        Returns:
+            The definition plus ``created``.
+
+        Raises:
+            ValueError: On a ``priority`` outside the vocabulary.
+            PegasusApiError: 400 ``VALIDATION_ERROR``; 403. Captured under dry-run.
+        """
+        if priority is not None and priority not in TASK_PRIORITIES:
+            raise ValueError(
+                f"priority must be one of {', '.join(TASK_PRIORITIES)}; got {priority!r}"
+            )
+        payload: dict[str, Any] = {"title": title, "owningRole": owning_role}
+        if description is not None:
+            payload["description"] = description
+        if priority is not None:
+            payload["priority"] = priority
+        if due_in_days is not None:
+            payload["dueInDays"] = due_in_days
+        captured = self._capture_mutation(
+            "ManageTaskDefinitions",
+            "put_task_definition",
+            {"key": key, **payload},
+            {"key": key, **payload, "version": None, "created": True, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.put(f"/api/v1/pegii/task-definitions/{key}", json=payload)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def retire_task_definition(self, key: str) -> dict[str, Any]:
+        """Retire every version of a task definition (0.71.0+).
+
+        Requires ``ManageTaskDefinitions``. A retired key can't create new tasks
+        (``create_task(definition=...)`` is a 404 ``TASK_DEFINITION_NOT_FOUND``);
+        its open tasks are unaffected. Idempotent: ``alreadyRetired: True`` on a
+        repeat. A later :meth:`put_task_definition` revives it.
+
+        Returns:
+            ``{key, retired: True, alreadyRetired}``.
+
+        Raises:
+            PegasusApiError: 404 ``NOT_FOUND``. Captured under dry-run.
+        """
+        captured = self._capture_mutation(
+            "ManageTaskDefinitions",
+            "retire_task_definition",
+            {"key": key},
+            {"key": key, "retired": True, "alreadyRetired": False, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(f"/api/v1/pegii/task-definitions/{key}/retire")
         _raise_for_status(response)
         return response.json()["data"]
 

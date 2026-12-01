@@ -142,6 +142,13 @@ def test_get_correlated_state_is_keyed_by_local_entity_id() -> None:
         (lambda c: c.emit_event("order.saved", {"id": 1}), "EmitTenantEvent"),
         (lambda c: c.close_task(order_id="S-1", task_type="t"), "CloseTask"),
         (lambda c: c.close_task(task_id="77"), "CloseTask"),
+        (lambda c: c.block_task("6f1c2a9e-1b2c-4d3e-8f90-0123456789ab", "stuck"), "BlockTask"),
+        (lambda c: c.unblock_task("6f1c2a9e-1b2c-4d3e-8f90-0123456789ab"), "BlockTask"),
+        (
+            lambda c: c.put_task_definition("confirm-oa", title="t", owning_role="coordinator"),
+            "ManageTaskDefinitions",
+        ),
+        (lambda c: c.retire_task_definition("confirm-oa"), "ManageTaskDefinitions"),
         (
             lambda c: c.create_task(
                 "490317", "Pulse Follow-Up", "Call back", due_date="2026-10-20"
@@ -323,6 +330,11 @@ _MUTATION_CALLS = [
     lambda c: c.emit_event("order.saved", {"id": 1}),
     lambda c: c.close_task(order_id="S-1", task_type="date_confirmation", reason="done"),
     lambda c: c.close_task(task_id=77, reason="done"),
+    lambda c: c.create_task("490317", definition="confirm-oa"),
+    lambda c: c.block_task("6f1c2a9e-1b2c-4d3e-8f90-0123456789ab", "stuck"),
+    lambda c: c.unblock_task("6f1c2a9e-1b2c-4d3e-8f90-0123456789ab"),
+    lambda c: c.put_task_definition("confirm-oa", title="t", owning_role="coordinator"),
+    lambda c: c.retire_task_definition("confirm-oa"),
     lambda c: c.create_task(
         "490317",
         "Pulse Follow-Up",

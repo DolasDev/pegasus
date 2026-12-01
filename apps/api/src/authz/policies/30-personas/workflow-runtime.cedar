@@ -25,7 +25,9 @@
 // task state from an order.* event pointer; CloseTask lets it close out an
 // order's operational task (e.g. date_confirmation) when the triggering event
 // arrives, and CreateTask lets it put a follow-up task on a coordinator's list
-// (a desktop user-defined task). WriteOrderMemo adds a desktop order memo that
+// (a desktop user-defined task). BlockTask marks a cloud task Blocked (andon)
+// or clears it; ReadTaskDefinition reads the tenant's task definitions a
+// create_task(definition=...) names (task queue 3c). WriteOrderMemo adds a desktop order memo that
 // prompts the coordinator (e.g. a customer's text reply). WriteOrder writes allowlisted fields (the integration statuses) back
 // onto the pegII order - the one order mutation a workflow may make; the site
 // enforces which fields. ReadSalesman re-fetches an authoritative salesman (sales user /
@@ -65,6 +67,8 @@ permit (
     Pegasus::Action::"ReadTask",
     Pegasus::Action::"CreateTask",
     Pegasus::Action::"CloseTask",
+    Pegasus::Action::"BlockTask",
+    Pegasus::Action::"ReadTaskDefinition",
     Pegasus::Action::"CreateEvent",
     Pegasus::Action::"EmitTenantEvent",
     Pegasus::Action::"SendSms",

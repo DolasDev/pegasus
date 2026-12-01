@@ -36,6 +36,13 @@ export function toTaskResponse(task: TaskRecord) {
     store: task.store,
     role: task.role,
     assigneeUnresolved: task.assigneeUnresolved,
+    // Task queue 3c. `outcome` tells a closed task's two endings apart; a
+    // legacy task only ever closes as done. Blocked tasks stay `status: open`.
+    outcome: task.outcome !== undefined ? task.outcome : task.status === 'closed' ? 'done' : null,
+    blockedAt: task.blockedAt ?? null,
+    blockReason: task.blockReason ?? null,
+    definitionKey: task.definitionKey ?? null,
+    definitionVersion: task.definitionVersion ?? null,
   }
 }
 

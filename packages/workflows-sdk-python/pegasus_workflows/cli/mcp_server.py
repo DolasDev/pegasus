@@ -337,9 +337,9 @@ A create's ``role`` (the owner) picks the store, per tenant. ``get_task_routing(
 supports. No role, or a role with no routing entry, is legacy, exactly as before.
 Routing changes when a tenant switches a role over; your workflow code doesn't.
 
-- ``create_task(order_id, task_type, title, *, due_date=None, description=None,
-  priority=None, assignee_code=None, role=None, dedup_key=None)`` (``CreateTask``,
-  billable on both stores).
+- ``create_task(order_id, task_type=None, title=None, *, due_date=None,
+  description=None, priority=None, assignee_code=None, role=None, dedup_key=None,
+  definition=None)`` (``CreateTask``, billable on both stores).
   - On legacy it adds a MoveManager user-defined task that the coordinator completes
     like their own. ``task_type`` must be one the site registers: today only
     ``"Pulse Follow-Up"``. ``due_date`` is REQUIRED on legacy (no role and no
@@ -370,6 +370,33 @@ Routing changes when a tenant switches a role over; your workflow code doesn't.
   ``role`` routes to; legacy returns only cloud-created tasks. One of ``order_id`` /
   ``task_type`` is required; ``role`` with ``order_id`` is a ``ValueError``.
 - ``get_task(task_id)`` reads one task from the store its id names.
+- Every task carries ``outcome`` (0.71.0+): ``None`` while open, ``"done"`` or
+  ``"cancelled"`` once closed (legacy closes only as ``"done"``). Cloud tasks also
+  carry ``blockedAt`` / ``blockReason`` and ``definitionKey`` / ``definitionVersion``.
+
+Task definitions and blocking (0.71.0+; cloud tasks only):
+
+- A TASK DEFINITION is a tenant's recurring task as data: ``key`` (also the
+  ``taskType``), ``title``, ``owningRole``, ``description``, ``priority`` and
+  ``dueInDays`` (after creation). ``create_task(order_id, definition="confirm-oa")``
+  takes all of those from its latest live version; explicit arguments win. The task
+  keeps the (key, version) it came from, and an edit never changes open tasks.
+  Unknown or retired: 404 ``TASK_DEFINITION_NOT_FOUND``. A definition whose role
+  routes to legacy: 400 ``UNSUPPORTED_ON_LEGACY_STORE``. A ``dedup_key`` replay
+  matches on what you sent, so a retry still works after the definition changes.
+- ``list_task_definitions(include_retired=False)`` / ``get_task_definition(key,
+  version=None)`` read them (``ReadTaskDefinition``; a runtime key has it).
+- ``put_task_definition(key, *, title, owning_role, description=None,
+  priority=None, due_in_days=None)`` writes a new version (same content = no-op,
+  ``created: False``); ``retire_task_definition(key)`` stops new tasks from it.
+  Both need ``ManageTaskDefinitions`` (``workflow_developer`` / ``tenant_admin``,
+  NOT a runtime key): publish definitions with the CLI, ``pegasus-workflows
+  task-definitions put|list|get|retire``.
+- ``block_task(task_id, reason)`` / ``unblock_task(task_id)`` (``BlockTask``, not
+  billed): andon. A blocked task stays ``status: "open"``; the first block notifies
+  the assignee, else the owning role, in Activity. Blocking does NOT wake
+  ``await_task``. A legacy id: 400 ``UNSUPPORTED_ON_LEGACY_STORE``; a closed task:
+  409 ``TASK_CLOSED``.
 
 ## pegII order memos and text-message links
 

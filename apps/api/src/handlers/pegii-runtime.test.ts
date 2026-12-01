@@ -724,6 +724,12 @@ describe('GET /pegii/tasks', () => {
       store: 'legacy',
       role: null,
       assigneeUnresolved: null,
+      // Task queue 3c: an open legacy task has no outcome, block or definition.
+      outcome: null,
+      blockedAt: null,
+      blockReason: null,
+      definitionKey: null,
+      definitionVersion: null,
     })
     expect(data[0]).toMatchObject({ id: '10', taskType: 'PACK', priority: null, createdAt: null })
     expect(data.every((t) => !('stub' in t))).toBe(true)

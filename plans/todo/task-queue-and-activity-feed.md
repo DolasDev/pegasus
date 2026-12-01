@@ -2,34 +2,21 @@
 
 **Branch (this plan):** none (the plan lives on `main`). Each phase gets its own `feat/` worktree and branch; earlier phase plans are in `plans/completed/`.
 **Goal:** Give drivers a To Do list and an Activity feed in the mobile app, then give office roles guided task queues on the web that replace legacy reports. Tenants control the tasks through their Workflows and through task definitions they can edit.
-**Status:** Design APPROVED by Steve 2026-11-12..14 (Q1–Q3 below). Phases 1, 2a and 2b are SHIPPED (merged, deployed to prod, Android vcode 25 on closed testing). **Phase 3a is shipped (2026-11-23). Phase 3b ("await a task, end to end") is BUILT on `feat/task-queue-await` (2026-11-24), PR pending.**
+**Status:** Design APPROVED by Steve 2026-11-12..14 (Q1–Q3 below). Phases 1, 2a and 2b are SHIPPED (merged, deployed to prod, Android vcode 25 on closed testing). **Phase 3a (#985) and 3b (#993) are shipped. Phase 3c-1 (task definitions + blocking) is BUILT on `feat/task-queue-definitions` (2026-12-01), PR pending; 3c-2 (predicates + sweeper lane) is next.**
 
 ---
 
-## Resume here (2026-11-24; Phase 3b built, PR pending)
+## Resume here (2026-12-01; Phase 3c-1 built, PR pending)
 
-- **Phase 3a** shipped as one PR from `feat/task-queue-cloud-store`. Its plan, with every decision made while building and what changed in prod on deploy, is `plans/completed/8cde70bf-task-queue-cloud-store.md`.
-- **Owed after its merge:**
-  - Publish the SDK: tag `sdk-python-v0.68.0` on the merge commit.
-  - Update `~/repos/pegasus-workflows/CLAUDE.md` (`role=`, `store`, `get_task_routing`) and bump its pin.
-  - Ship a mobile build: the Blocked copy names the dispatcher.
-- **Steve's answers (2026-11-19/20), all built in 3a:**
-  - OPS tasks go to the move's dispatcher.
-  - A role with no routing entry uses legacy (the desktop).
-  - Blocked notifies the move's dispatcher.
-  - Cloud tasks are billable.
-- **Phase 3b is BUILT (2026-11-24), PR pending:** worktree `../pegasus-task-queue-await`, branch `feat/task-queue-await`, plan `plans/completed/62a6f5aa-task-queue-await.md` (every decision made while building, with what changed from the draft). Landing via the merge queue (`/workstream-finish`).
-  - Steve said yes to S1–S5 (2026-11-23): 3b/3c re-cut, `TaskState` not folded, overdue reminders, `operations` re-assignment and the replay 409 deferred to Phase 4. See "Decisions already made".
-  - What 3b ships:
-    - SDK 0.69.0 `await_task` / `TaskAwaitTimeout` / `TaskAwaitRefused`;
-    - `POST /pegii/tasks/:id/await`;
-    - the `TaskAwait` table;
-    - the reserved `pegasus.` signal prefix;
-    - a cloud close signalling its waiters;
-    - the `TaskSweeperFunction` every 5 min.
-  - **Owed after it merges:**
-    - Publish SDK 0.69.0 (tag `sdk-python-v0.69.0`), then update `~/repos/pegasus-workflows/CLAUDE.md` (await_task, pin 0.69.0).
-    - A staging check: a Workflow that awaits a cloud task, and then one that awaits a legacy task.
+- **3a** shipped as #985 and **3b** as #993 (SDK 0.69.0). Follow-ups:
+  - #998: await_task fixes, SDK 0.69.1.
+  - #1001: the tenant-web Task routing card, so 3d's routing UI is DONE.
+  - #1003 + #1005: `work_items.awaiting_execution_id` dropped (expand-contract).
+- **3b staging:** the cloud leg PASSED on AVP Smoke (2026-12-01). The legacy wake leg is unverified (no staging tenant has a MoveManager site).
+- **3c is split into two PRs** (Steve, Q1–Q4, 2026-12-01). The plan is `plans/in-progress/task-queue-definitions.md` (moves to `plans/completed/` with the 3c-1 PR).
+  - **3c-1 (built, PR pending):** definitions CRUD + versioning, `create_task(definition=)`, `block_task` / `unblock_task`, the `outcome` field, Cedar `ReadTaskDefinition` / `ManageTaskDefinitions` / `BlockTask`, SDK 0.71.0.
+  - **3c-2 (next):** the `appliesWhen` / `satisfiedWhen` tri-state evaluator, the fact catalog + `GET /pegii/tasks/facts`, the sweeper lane (d) with a per-tenant `task_sweeper` service account, `satisfied_when=`.
+- **Still owed:** tag + publish SDK 0.71.0 after the 3c-1 merge, then the authoring repo's `CLAUDE.md` + pin.
 
 ### Shipped so far (all merged and deployed to prod)
 

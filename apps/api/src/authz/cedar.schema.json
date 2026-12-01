@@ -360,6 +360,15 @@
       "CloseTask": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Task"] }
       },
+      "BlockTask": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Task"] }
+      },
+      "ReadTaskDefinition": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Task"] }
+      },
+      "ManageTaskDefinitions": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Task"] }
+      },
       "ReadEvent": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Event"] }
       },

@@ -52,7 +52,13 @@ function apiKeyGet(
 const TASK_SHAPE =
   '{id, orderId, taskType, title, description, priority, dueDate, assigneeCode, status: "open"|"closed", reason, ' +
   'createdByApi, active, completedAt, completedBy, actualDate, createdAt, closedAt, ' +
-  'store: "legacy"|"cloud", role, assigneeUnresolved: null|"NO_DISPATCHER"|"DISPATCHER_NOT_LINKED"}'
+  'store: "legacy"|"cloud", role, assigneeUnresolved: null|"NO_DISPATCHER"|"DISPATCHER_NOT_LINKED", ' +
+  'outcome: null|"done"|"cancelled" (how a closed task ended; legacy closes only as done), ' +
+  'blockedAt, blockReason (cloud: set while Blocked; a blocked task stays status open), definitionKey, definitionVersion (cloud: the TaskDefinition it came from)}'
+
+/** A task definition (handlers/task-definitions.ts toTaskDefinitionResponse). */
+const TASK_DEFINITION_SHAPE =
+  '{key, version, title, owningRole, description, priority, dueInDays, retired, retiredAt, createdAt, createdByUserId}'
 
 /** One sentence every task route repeats: the two stores (task queue plan TQ-D4). */
 const TASK_STORES_NOTE =
@@ -315,6 +321,28 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
         'stores: {legacy: {idFormat, dueDateRequired: true, acceptsAssigneeCode: true, rejects[], assignment}, cloud: {idFormat: "uuid", dueDateRequired: false, acceptsAssigneeCode: false, rejects: ["assigneeCode"], assignment}}}}. ' +
         'roles lists every valid task role: operations (resolved per move to its dispatcher, sales.operations_id) and the Cedar role groups. ' +
         'A task with no role, or a role with no routing entry, uses legacy. Routing is set per tenant by an admin: tenant-web App Settings → Operations → Task routing (PATCH /api/v1/settings/app, operations.taskRouting).',
+    },
+  ),
+  '/api/v1/pegii/task-definitions': apiKeyGet(
+    'listPegiiTaskDefinitions',
+    "The tenant's task definitions: the latest version of each key (ReadTaskDefinition)",
+    {
+      tags: ['pegII'],
+      query: [{ name: 'includeRetired', description: 'true adds retired keys' }],
+      responseDescription:
+        `{data: [${TASK_DEFINITION_SHAPE}]}. A task definition is a tenant's recurring task as data: ` +
+        'create_task(definition=key) takes its title, owning role, description, priority and due date (dueInDays after creation) from the latest live version. ' +
+        'Versions are immutable; a task keeps the (key, version) it was created from. Cloud tasks only.',
+    },
+  ),
+  '/api/v1/pegii/task-definitions/{key}': apiKeyGet(
+    'getPegiiTaskDefinition',
+    'One task definition: the latest version plus its version list (ReadTaskDefinition)',
+    {
+      tags: ['pegII'],
+      path: ['key'],
+      query: [{ name: 'version', description: 'one specific version instead of the latest' }],
+      responseDescription: `{data: ${TASK_DEFINITION_SHAPE.slice(0, -1)}, versions: [{version, createdAt, createdByUserId}]}} (with ?version=N: that version, no versions list). 404 NOT_FOUND.`,
     },
   ),
   '/api/v1/pegii/tasks/{taskId}': apiKeyGet('getPegiiTask', 'Get a task (ReadTask)', {
@@ -3544,8 +3572,10 @@ export function getOpenApiSpec() {
           operationId: 'createPegiiTask',
           summary: 'Create a task on an order (CreateTask, billable on both stores)',
           description:
-            'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey? }. ' +
+            'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey?, definition? }. ' +
             TASK_STORES_NOTE +
+            'definition (a task definition key, cloud only): taskType, title, role, description, priority and dueDate default from its latest live version (dueDate = today UTC + dueInDays), and the task keeps definitionKey + definitionVersion; explicit fields override. ' +
+            'Unknown or retired: 404 TASK_DEFINITION_NOT_FOUND; a definition whose role routes to legacy: 400 UNSUPPORTED_ON_LEGACY_STORE. With a definition, a dedupKey replay compares the request as sent, so it still matches after the definition changes. ' +
             'role (the owner) chooses the store: no role, or a role with no routing entry, is legacy, exactly as before; unknown role: 400 UNKNOWN_ROLE. ' +
             'On legacy, MoveManager shows it as a user-defined (USRDEF) task on the order: the coordinator sees, edits and completes it like their own; its grid text is the title uppercased and cut to 50; taskType must be a type the site registers (today: Pulse Follow-Up). ' +
             'title up to 200; description (the task note) up to 1000; priority low | normal | high (default normal). ' +
@@ -3563,7 +3593,7 @@ export function getOpenApiSpec() {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['orderId', 'taskType', 'title'],
+                  required: ['orderId'],
                   example: {
                     orderId: '490317',
                     taskType: 'Pulse Follow-Up',
@@ -3586,7 +3616,7 @@ export function getOpenApiSpec() {
                 "VALIDATION_ERROR, UNKNOWN_ROLE, DUE_DATE_REQUIRED, UNSUPPORTED_ON_CLOUD_STORE, UNSUPPORTED_ON_LEGACY_STORE, or the site's UNKNOWN_TASK_TYPE / INVALID_TITLE / INVALID_DUE_DATE / INVALID_PRIORITY / INVALID_DESCRIPTION / UNKNOWN_ASSIGNEE",
             },
             '403': { description: 'Missing CreateTask' },
-            '404': { description: 'ORDER_NOT_FOUND' },
+            '404': { description: 'ORDER_NOT_FOUND, or TASK_DEFINITION_NOT_FOUND' },
             '409': {
               description:
                 "IDEMPOTENCY_KEY_REUSED (same dedupKey, different request), IDEMPOTENT_TASK_DELETED (the key's task was deleted in MoveManager), or ASSIGNEE_UNRESOLVED (legacy operations task, no dispatcher on the order); nothing written",
@@ -3638,6 +3668,110 @@ export function getOpenApiSpec() {
                 'TASK_AMBIGUOUS {candidateIds[]}: two or more open tasks of that type; nothing closed',
             },
             '503': { description: 'PEGII_CAPABILITY_MISSING / PEGII_SOURCE_UNAVAILABLE' },
+          },
+        },
+      },
+      '/api/v1/pegii/task-definitions/{key}': {
+        ...OPERATIONAL_READ_PATHS['/api/v1/pegii/task-definitions/{key}'],
+        put: {
+          operationId: 'putPegiiTaskDefinition',
+          summary: 'Write a new version of a task definition (ManageTaskDefinitions, not billable)',
+          description:
+            'Body: {title, owningRole, description?, priority? (low|normal|high, default normal), dueInDays? (0-365, null = no due date)}. ' +
+            'key: 1-64 lowercase letters, digits, - or _, starting with a letter or digit; it is also the taskType of the tasks it creates. ' +
+            'Writes version + 1 (201, created: true) when the content differs from the latest live version, else answers that version unchanged (200, created: false). ' +
+            'A PUT on a retired key revives it as a new live version. Open tasks keep the version they were created from. owningRole: operations or a Cedar role group. ' +
+            'Predicates (appliesWhen / satisfiedWhen) are not accepted yet: 400 VALIDATION_ERROR (an unknown field).',
+          tags: ['pegII'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { type: 'object', required: ['title', 'owningRole'] },
+                example: {
+                  title: 'Confirm OA services',
+                  owningRole: 'coordinator',
+                  priority: 'high',
+                  dueInDays: 2,
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: `{data: {...${TASK_DEFINITION_SHAPE.slice(1, -1)}, created: true}}`,
+            },
+            '200': {
+              description:
+                '{data: {..., created: false}}: the content matched the latest live version',
+            },
+            '400': { description: 'VALIDATION_ERROR' },
+            '403': { description: 'Missing ManageTaskDefinitions' },
+          },
+        },
+      },
+      '/api/v1/pegii/task-definitions/{key}/retire': {
+        post: {
+          operationId: 'retirePegiiTaskDefinition',
+          summary: 'Retire every version of a task definition (ManageTaskDefinitions)',
+          description:
+            'A retired key cannot create new tasks (404 TASK_DEFINITION_NOT_FOUND on create); its open tasks are unaffected. Idempotent: alreadyRetired: true on a repeat. A later PUT revives it.',
+          tags: ['pegII'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: '{data: {key, retired: true, alreadyRetired}}' },
+            '403': { description: 'Missing ManageTaskDefinitions' },
+            '404': { description: 'NOT_FOUND (no such key)' },
+          },
+        },
+      },
+      '/api/v1/pegii/tasks/{taskId}/block': {
+        post: {
+          operationId: 'blockPegiiTask',
+          summary: 'Mark a cloud task Blocked, with a reason (BlockTask, not billable)',
+          description:
+            'Body: {reason} (1-500). Andon: the task stays status open, with blockedAt and blockReason set. The first block notifies the task assignee, else its owning role (operations: the operations roles), never the caller; ' +
+            'a repeat keeps blockedAt, takes the new reason and notifies nobody (alreadyBlocked: true). Blocking does not wake a Workflow awaiting the task. ' +
+            'A legacy (digits) id: 400 UNSUPPORTED_ON_LEGACY_STORE. A closed task: 409 TASK_CLOSED.',
+          tags: ['pegII'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'taskId', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { type: 'object', required: ['reason'] },
+                example: { reason: 'Customer unreachable since Monday' },
+              },
+            },
+          },
+          responses: {
+            '200': { description: '{data: {...task, alreadyBlocked, notified}}' },
+            '400': { description: 'VALIDATION_ERROR, or UNSUPPORTED_ON_LEGACY_STORE' },
+            '403': { description: 'Missing BlockTask' },
+            '404': { description: 'TASK_NOT_FOUND' },
+            '409': { description: 'TASK_CLOSED' },
+          },
+        },
+      },
+      '/api/v1/pegii/tasks/{taskId}/unblock': {
+        post: {
+          operationId: 'unblockPegiiTask',
+          summary: "Clear a cloud task's Blocked state (BlockTask, not billable)",
+          description:
+            'Clears blockedAt and blockReason. wasBlocked: false when it was not blocked. A legacy id: 400 UNSUPPORTED_ON_LEGACY_STORE. A closed task: 409 TASK_CLOSED.',
+          tags: ['pegII'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'taskId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: '{data: {...task, wasBlocked}}' },
+            '400': { description: 'UNSUPPORTED_ON_LEGACY_STORE' },
+            '403': { description: 'Missing BlockTask' },
+            '404': { description: 'TASK_NOT_FOUND' },
+            '409': { description: 'TASK_CLOSED' },
           },
         },
       },
