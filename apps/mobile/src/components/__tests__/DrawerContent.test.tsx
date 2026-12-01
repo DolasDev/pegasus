@@ -55,10 +55,12 @@ describe('DrawerContent', () => {
     expect(navigate).toHaveBeenCalledWith('todo')
   })
 
-  it('shows My Itinerary, My Trips, Messages and Labor to a driver', () => {
+  it('shows My Itinerary, My Trips, Account, Messages and Labor to a driver', () => {
     const { getByText } = renderDrawer({ isDriver: true, canSeeLabor: true })
     fireEvent.press(getByText('My Itinerary'))
     expect(navigate).toHaveBeenCalledWith('itinerary')
+    fireEvent.press(getByText('Account'))
+    expect(navigate).toHaveBeenCalledWith('account')
     expect(getByText('My Trips')).toBeTruthy()
     expect(getByText('Messages')).toBeTruthy()
     fireEvent.press(getByText('Labor'))
@@ -73,6 +75,7 @@ describe('DrawerContent', () => {
     })
     expect(queryByText('My Trips')).toBeNull()
     expect(queryByText('My Itinerary')).toBeNull()
+    expect(queryByText('Account')).toBeNull()
     expect(getByText('Messages')).toBeTruthy()
     expect(getByText('Labor')).toBeTruthy()
   })
@@ -92,6 +95,6 @@ describe('DrawerContent', () => {
 
   it('renders pressable rows', () => {
     const { UNSAFE_getAllByType } = renderDrawer({ isDriver: true, canSeeLabor: true })
-    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(4)
+    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(5)
   })
 })

@@ -25,6 +25,10 @@ A production-ready React Native app built with Expo for truck drivers to manage 
   `task.blocked`; tapping it opens the order's chat), or every operations user when the move has no
   dispatcher with a Pegasus login (the API's `notifiedVia` says which). A blocked task stays on the
   list, marked, even if snoozed, until it's done or unblocked. If nobody could be told, the app says so.
+- **Account** (`app/(drawer)/account.tsx`): the driver's current balance and pending settlements, from
+  `GET /api/v1/me/driver/metrics` (the Dashboard's source). It reloads on focus and on pull-to-refresh.
+  Never add the two figures: the current balance already includes this month's settlements. Hidden for
+  Operations-only users.
 - **Activity** (`app/(drawer)/activity.tsx`, header bell): what happened that concerns you, from
   `GET /api/v1/me/activity`: trip and move assignments, @mentions in a move chat, and messages from
   the office, blocked drivers (their dispatcher, else operations users), and messages from the company's automations (SDK
