@@ -94,6 +94,11 @@ describe('DrawerLayout', () => {
     expect(replace).toHaveBeenCalledWith('/labor')
   })
 
+  it('sends an Operations-only user from Account to Labor', () => {
+    setup(OPS_ONLY, ['(drawer)', 'account'])
+    expect(replace).toHaveBeenCalledWith('/labor')
+  })
+
   it('leaves an Operations-only user on Labor and Messages, and on pushed screens', () => {
     setup(OPS_ONLY, ['(drawer)', 'labor'])
     setup(OPS_ONLY, ['(drawer)', 'messages'])

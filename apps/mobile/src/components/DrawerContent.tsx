@@ -67,6 +67,12 @@ export function DrawerContent(props: DrawerContentComponentProps) {
             onPress={() => props.navigation.navigate('trips')}
           />
         )}
+        {operationsOnly ? null : (
+          <DrawerItem
+            label={() => <Text style={styles.itemLabel}>Account</Text>}
+            onPress={() => props.navigation.navigate('account')}
+          />
+        )}
         <DrawerItem
           label={() => (
             <View style={styles.itemRow}>
