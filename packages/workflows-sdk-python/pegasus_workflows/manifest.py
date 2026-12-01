@@ -136,8 +136,10 @@ class Manifest:
         source_dir: Directory (relative to the manifest) holding the
             workflow's Python source. Defaults to ``name``.
         description: Optional human-readable description.
-        required_actions: Cedar action ids the workflow needs at runtime.
-            Defaults to an empty list.
+        required_actions: Cedar action ids the workflow calls, shown to the
+            tenant. A declaration, not a grant: upload refuses unknown ids,
+            but nothing enforces the list at run time. Defaults to an empty
+            list.
         required_secrets: Secret keys the workflow reads at runtime
             (:class:`Requirement`), so the tenant can see and provision them up
             front. Informational — the runtime read still resolves lazily.
