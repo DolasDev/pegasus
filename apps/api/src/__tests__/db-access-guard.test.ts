@@ -163,6 +163,10 @@ const ALLOWED_BASE_CLIENT_HANDLERS: ReadonlySet<string> = new Set([
   // tenants (PLATFORM_ADMIN only); every write takes tenantId from the thread
   // row, never the request.
   'admin/support.ts',
+  // stripe-webhook.ts is pre-tenant (Stripe's delivery has no session). It
+  // finds the tenant's row by the Stripe-SIGNED event's `account` id and writes
+  // only that row plus the platform StripeEvent ledger.
+  'stripe-webhook.ts',
   'admin/vpn-diagnose.ts',
   'admin/vpn.ts',
   'admin/workflows.ts',

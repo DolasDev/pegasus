@@ -2236,6 +2236,53 @@ describe('ApiStack — custom events (customEventsEnabled)', () => {
 // ---------------------------------------------------------------------------
 // Support channel (plans/*/support-channel.md, Phase 1a)
 // ---------------------------------------------------------------------------
+describe('ApiStack — online payments (paymentsEnabled)', () => {
+  type Props = NonNullable<ConstructorParameters<typeof ApiStack>[2]>
+  const synth = (props: Partial<Props> = {}) => {
+    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], env: 'staging' } })
+    const stack = new ApiStack(app, 'TestApiPayments', {
+      env: { account: '111111111111', region: 'us-east-1' },
+      ...props,
+    })
+    return Template.fromStack(stack)
+  }
+  const stripeRead = Match.objectLike({
+    Action: 'secretsmanager:GetSecretValue',
+    Resource: 'arn:aws:secretsmanager:us-east-1:111111111111:secret:pegasus/staging/stripe/*',
+  })
+
+  it('is OFF by default: no flag, no Stripe secret grant', () => {
+    const t = synth()
+    const fns = JSON.stringify(t.findResources('AWS::Lambda::Function'))
+    expect(fns).not.toContain('PAYMENTS_ENABLED')
+    expect(fns).not.toContain('STRIPE_SECRET_PREFIX')
+    expect(JSON.stringify(t.findResources('AWS::IAM::Policy'))).not.toContain('/stripe/')
+  })
+
+  it('when enabled: sets the flag, prefix and web URL, and grants READ-ONLY on the prefix', () => {
+    const t = synth({ paymentsEnabled: true, paymentsWebUrl: 'https://pegasus-qa.dolas.dev' })
+    t.hasResourceProperties('AWS::Lambda::Function', {
+      Timeout: 29,
+      Environment: {
+        Variables: Match.objectLike({
+          PAYMENTS_ENABLED: 'true',
+          STRIPE_SECRET_PREFIX: 'pegasus/staging/stripe',
+          PAYMENTS_WEB_URL: 'https://pegasus-qa.dolas.dev',
+        }),
+      },
+    })
+    t.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: Match.objectLike({ Statement: Match.arrayWith([stripeRead]) }),
+    })
+    // No write actions on Stripe secrets.
+    const policies = JSON.stringify(t.findResources('AWS::IAM::Policy'))
+    const stripeStatements = policies.split('{"Action"').filter((s) => s.includes('/stripe/'))
+    for (const s of stripeStatements) {
+      expect(s).not.toMatch(/PutSecretValue|CreateSecret|DeleteSecret/)
+    }
+  })
+})
+
 describe('ApiStack — support channel (supportEnabled)', () => {
   type Props = NonNullable<ConstructorParameters<typeof ApiStack>[2]>
   const synth = (props: Partial<Props> = {}) => {

@@ -125,6 +125,8 @@ import { workflowExecutionsHandler } from './handlers/workflow-executions'
 import { usageHandler } from './handlers/usage'
 import { ringcentralOauthHandler } from './handlers/integrations/ringcentral-oauth'
 import { ringcentralWebhookHandler } from './handlers/integrations/ringcentral-webhook'
+import { stripeWebhookHandler } from './handlers/stripe-webhook'
+import { paymentsSetupHandler } from './handlers/payments-setup'
 import { ringcentralAttachmentsHandler } from './handlers/integrations/ringcentral-attachments'
 import { ingressHandler, ingressManagementHandler } from './handlers/ingress'
 import { feedbackFormsHandler } from './handlers/feedback-forms'
@@ -257,6 +259,13 @@ app.route('/api/admin', adminRouter)
 // subscriptionId. Mounted BEFORE the tenant-protected /api/v1 block.
 // ---------------------------------------------------------------------------
 app.route('/api/integrations/ringcentral', ringcentralWebhookHandler)
+
+// ---------------------------------------------------------------------------
+// Stripe Connect webhook — pre-tenant; Stripe's delivery carries no session.
+// The tenant is resolved from the Stripe-signed event's `account`. Gated by
+// PAYMENTS_ENABLED. Mounted BEFORE the tenant-protected /api/v1 block.
+// ---------------------------------------------------------------------------
+app.route('/api/integrations/stripe', stripeWebhookHandler)
 
 // ---------------------------------------------------------------------------
 // Inbound integration ingress — pre-tenant (sdk-feedback 0021). A partner POSTs
@@ -512,6 +521,9 @@ v1.route('/chat', chatHandler)
 // Support: a user's own threads with the platform operator (support-channel
 // plan). Cognito-only for the same reason; gated by SUPPORT_ENABLED.
 v1.route('/support', supportHandler)
+// A tenant's Stripe connected account (online-payments plan, Phase 1a).
+// Tenant admins only; gated by PAYMENTS_ENABLED.
+v1.route('/payments', paymentsSetupHandler)
 // Labor: a driver's private book of cash-labor crews (mobile Labor module).
 // Cognito-only for the same reason; access is the caller's own crew links.
 v1.route('/labor', laborHandler)

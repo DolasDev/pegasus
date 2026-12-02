@@ -1,10 +1,36 @@
 # Online payments for tenants: card, ACH and wallet payments through Stripe Connect
 
-> **Status 2026-12-02: PROPOSED, not approved.** Nothing implemented. Answer Q1-Q6
-> below before Phase 0 can finish.
+> **Status 2026-12-02: Phase 1a IN PROGRESS** on `feat/online-payments`
+> (worktree `../pegasus-online-payments`). Plan merged as #1013.
 >
-> Branch for this plan: `docs/online-payments-plan`. Each implementation phase gets its
-> own `feat/` worktree and PR (`scripts/new-worktree.sh feat <slug>`).
+> **Decisions 2026-12-02 (Steve):**
+>
+> - **D8 (Q1) Payments attach to legacy order numbers only.** A tenant user requests
+>   an amount against an order; the Postgres `Invoice`/`Payment` tables are not
+>   used for online payments. Phase 2 is reshaped around a `PaymentRequest`; the
+>   `Payment` model changes are dropped from Phase 1.
+> - **D9 (Q2) Platform fee is per-tenant data, default 0** (basis points + flat
+>   cents). The tenant pays Stripe's processing fees. Only platform admins can set
+>   it; tenant routes never accept fee fields.
+> - **D10 No Stripe keys yet.** Build against a `StripeClient` interface with a
+>   fake in tests. The real client is a small `fetch` client (no `stripe` npm
+>   package: no lockfile change, no Lambda bundling risk) and is **untested
+>   against Stripe** until keys are stored (Phase 0).
+> - **Q0 proceeding on "tenant carries losses", NOT yet confirmed by Stripe.**
+>   Steve's intent (2026-12-02): money lands in the tenant's own account, the tenant
+>   does Stripe's hosted bank/business setup, Pegasus never holds funds. The account
+>   configuration lives in one function (`connectedAccountParams`) so it's cheap to
+>   change. Verified in Stripe's docs: controller values `fees.payer=account`,
+>   `losses.payments=stripe`, `requirement_collection=stripe`,
+>   `stripe_dashboard.type=full` (the Standard-equivalent); `full` dashboards can't
+>   use login links (Express only) or `account_update` links, and the dashboard type
+>   can't change after creation.
+> - **Q3 deferred:** connecting an EXISTING Stripe account (OAuth) is out of Phase 1.
+>   Stripe still documents OAuth, but whether a new platform may use it is
+>   unconfirmed.
+> - **D11 Phase 1 lands in two PRs.** 1a: API + data model + webhook + infra, with
+>   `PAYMENTS_ENABLED` wired but **off everywhere** until test keys exist. 1b: the
+>   tenant-web Payments card.
 
 **Goal:** a tenant's customer can pay a Pegasus invoice online (card, ACH bank debit,
 Apple Pay or Google Pay). The money settles to the tenant's bank account, Pegasus can
@@ -150,61 +176,78 @@ anyone typing it in.
 
 - [ ] Open a Stripe platform account and enable Connect. Get answers on Q0 and
       Q2-Q4 from Stripe sales.
-- [ ] Store test-mode keys in Secrets Manager: `pegasus/staging/stripe/secret-key`
-      and `pegasus/staging/stripe/webhook-secret`. Never in `.env` files committed
-      to the repo, and never read into an agent's context (use `asm-exec` /
-      `{{resolve:secretsmanager:...}}`).
-- [ ] Spike in a scratch worktree, not merged: onboarding link for a Stripe-losses connected account (Q0),
-      a direct charge with an application fee, a webhook delivered to a local tunnel. The spike must confirm two things
-      before we build on them: (1) Hono on Lambda gives us the exact raw bytes
-      Stripe's signature check needs; (2) the `stripe` npm package bundles under
-      `NodejsFunction` CJS (see the memory note on ESM-only deps crashing at INIT).
-- [ ] Settle Q1 and write it into this plan.
+- [ ] Store test-mode keys in Secrets Manager as ONE JSON secret
+      `pegasus/staging/stripe/platform` = `{ "secretKey": "sk_test_…",
+  "webhookSecret": "whsec_…" }` (the shape `lib/stripe/config.ts` reads). Never in
+      `.env` files committed to the repo, and never read into an agent's context.
+- [ ] Register a **Connect** webhook endpoint (events from connected accounts) at
+      `https://<staging api>/api/integrations/stripe/webhook`, event `account.updated`;
+      its signing secret is the `webhookSecret` above.
+- [ ] Exercise the real `HttpStripeClient` against test mode (it is untested against
+      Stripe): create an account, onboard with test data, confirm `account.updated`
+      reaches the webhook and the raw-body signature check passes on Lambda. Then
+      flip `paymentsEnabled` for staging in `packages/infra/bin/app.ts`.
+- [ ] Add a CloudWatch alarm on Stripe webhook 4xx/5xx when the flag flips.
+- [x] Settle Q1 and write it into this plan.
 
-### Phase 1: Tenant onboarding and the data model (API, dark)
+### Phase 1a: Tenant onboarding, data model and webhook (API, dark)
 
-One PR. Deployed with `PAYMENTS_ENABLED` on staging only.
+- [x] Domain (`packages/domain/src/payments/`, new): `PaymentAccountStatus`
+      (`NOT_STARTED|ONBOARDING|RESTRICTED|ACTIVE`) derived from Stripe's
+      `charges_enabled` / `payouts_enabled` / `details_submitted` /
+      `requirements.currently_due`; platform-fee validation and
+      `applicationFeeCents(amountCents, feeBps, feeFlatCents)`. Unit tests first.
+- [x] Prisma migration:
+  - `TenantPaymentAccount` (tenant-scoped, `tenantId @unique`): `stripeAccountId
+@unique`, `chargesEnabled`, `payoutsEnabled`, `detailsSubmitted`,
+    `requirementsDue` (json), `livemode`, `feeBps` + `feeFlatCents` (default 0,
+    admin-managed), `stripeSyncedAt`, timestamps.
+  - `StripeEvent` (platform-wide, base client): Stripe event id `@id`, type,
+    `account`, `receivedAt`, `processedAt?`, `error?`. A retry is skipped only
+    when `processedAt` is set.
+- [x] `apps/api/src/lib/stripe/`: `StripeClient` interface (`createConnectedAccount`,
+      `retrieveAccount`, `createOnboardingLink`), `fetch` implementation (pinned
+      `Stripe-Version`, `Idempotency-Key` on account create), a fake for tests,
+      `verifyStripeSignature` (HMAC-SHA256 over `${t}.${rawBody}`, v1 only, 5 min
+      tolerance), lazy secret loading from Secrets Manager (missing key → 503).
+- [x] API (`handlers/payments-setup.ts`, mounted at `/api/v1/payments`, 404 when
+      `PAYMENTS_ENABLED` is off): `GET /account` (status + what Stripe still needs),
+      `POST /account/onboarding-link` (creates the connected account on first call,
+      idempotent per tenant, then returns a fresh single-use onboarding URL).
+      Dashboard access is a plain link to dashboard.stripe.com (no login links for
+      `full` dashboards).
+- [x] Webhook (`handlers/stripe-webhook.ts`, `POST /api/integrations/stripe/webhook`,
+      pre-tenant): fail closed when no signing secret; verify over the raw text body
+      before parsing; reject `livemode` mismatching the environment; `StripeEvent`
+      dedupe that never drops a retry of a failed handling; on `account.updated`
+      re-fetch the account through the client (events arrive out of order); unknown
+      `event.account` → 200 + log.
+- [x] Authz: `ManagePaymentAccount` on resource `PaymentAccount` (tenant admin only;
+      `10-tenant-admin.cedar` already grants everything). `actions.ts`,
+      `cedar.schema.json`. **Merge-magnet files.**
+- [x] Capability: `payments` boolean on `/me` capabilities (like `support`).
+- [x] Infra (`api-stack.ts`, `bin/app.ts`): `paymentsEnabled` prop (false
+      everywhere for now), IAM read on `pegasus/${envName}/stripe/*` by prefix (no
+      secret lookup at synth, so deploys don't need the secret to exist),
+      `STRIPE_SECRET_PREFIX` env var. Snapshot + assertion tests.
+- [x] Tests: domain unit tests; handler + webhook integration tests with the fake;
+      tenant-isolation test (tenant A can never read or change tenant B's account).
 
-- [ ] Domain (`packages/domain/src/billing/`): a `PaymentStatus` value object
-      (`PENDING|SUCCEEDED|FAILED|REFUNDED|PARTIALLY_REFUNDED|DISPUTED`). The balance
-      counts only `SUCCEEDED` payments plus the un-refunded part of refunded ones.
-      Add `ACH_DEBIT` and `WALLET` to `PaymentMethod`, or keep `CARD` and add
-      `instrument` detail (decide in TDD). Unit tests first.
-- [ ] Prisma migration:
-  - `TenantPaymentAccount` (tenant-scoped): `stripeAccountId`, `origin`
-    (`CREATED|CONNECTED_EXISTING`), `chargesEnabled`, `payoutsEnabled`,
-    `detailsSubmitted`, `requirementsDue` (json), `feeBps`, `feeFlatCents`,
-    timestamps.
-  - Add to `Payment`: `status`, `processor` (`MANUAL|STRIPE`),
-    `processorPaymentId` (`@unique`, nullable), `processorChargeId`,
-    `feeAmount`, `applicationFeeAmount`, `failureReason`. Existing rows backfill
-    to `SUCCEEDED` + `MANUAL`.
-  - `ProcessorEvent` (platform schema): the Stripe event id `@id`, type, received
-    and processed timestamps, error. Webhook idempotency lives here.
-- [ ] API (`apps/api/src/handlers/payments-setup.ts`, new):
-      `POST /api/v1/payments/account`, which creates the connected account (D2) and returns
-      an onboarding link; `GET /api/v1/payments/account`, which returns status and
-      whatever requirements Stripe still has outstanding;
-      `POST /api/v1/payments/account/dashboard-link` (the full Stripe dashboard login link, or
-      embedded Connect components).
-- [ ] Webhook (`apps/api/src/handlers/stripe-webhook.ts`, new; public, mounted outside
-      `/api/v1` like the RingCentral webhook): verify the signature, insert into
-      `ProcessorEvent` (a duplicate means no-op), handle `account.updated`. Payment
-      events are added in Phase 2. Direct charges mean events arrive as **Connect**
-      webhooks (`event.account` = the tenant's account): one Connect endpoint, and
-      `tenantId` resolved from `event.account`, never from metadata alone.
-- [ ] Authz: `ManagePaymentAccount` (tenant admin only). Touches `cedar.schema.json`,
-      `actions.ts` and persona `.cedar` files. **These are merge-magnet files: land
-      this PR before any other stream that edits them.**
-- [ ] Infra (`api-stack.ts`): IAM read on `pegasus/${envName}/stripe/*`,
-      `PAYMENTS_ENABLED` on staging, and an alarm on webhook 4xx/5xx.
-- [ ] tenant-web: a "Payments" card on `settings.app.billing.tsx`: Connect, current
-      status, the information Stripe still needs, and a link to the Stripe dashboard.
-- [ ] Tests: integration tests for the handlers (Stripe client behind an interface,
-      faked in tests); API e2e for onboarding-link creation against Stripe test mode,
-      skip-guarded when the key is absent.
+### Phase 1b: tenant-web Payments card
 
-### Phase 2: Pay an invoice online (hosted Checkout)
+- [ ] A "Payments" card on `settings.app.billing.tsx` (currently an
+      `EmptySectionCard`), shown when the `payments` capability is on: Connect /
+      Continue setup, current status, what Stripe still needs, a link to the Stripe
+      dashboard.
+- [ ] Platform admin: set a tenant's `feeBps` / `feeFlatCents` (admin-web).
+
+### Phase 2: Pay against a legacy order (hosted Checkout)
+
+> **Reshaped by D8:** the `PaymentRequest` names a legacy order number + amount, not
+> a Postgres `Invoice`. Recording the payment back into the legacy system goes through
+> an event (`payment.succeeded` with the order number) that a workflow/integration
+> consumes. Items below that mention `Invoice` / `record-payment` need rewriting
+> before Phase 2 starts.
 
 - [ ] Refactor: move the record-payment transaction and the balance-boundary
       `invoice.paid` emit out of `billing.ts` into

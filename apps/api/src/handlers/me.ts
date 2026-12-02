@@ -37,6 +37,7 @@ import { listAllowedPermissions } from '../lib/authz'
 import { isReportingEnabled } from '../lib/reporting-feature'
 import { assistantEnabled } from '../lib/assistant-feature'
 import { supportEnabled } from '../lib/support-alert'
+import { paymentsEnabled } from '../lib/stripe/config'
 import { executeSql } from '../lib/mssql-executor-client'
 import { logger } from '../lib/logger'
 import { driverWeekFor } from '../lib/driver-week'
@@ -75,6 +76,12 @@ export interface Capabilities {
    * Help entry off this instead.
    */
   support: boolean
+  /**
+   * Online payments are enabled on this deployment (PAYMENTS_ENABLED, set by
+   * CDK). The SPA shows the Payments settings card when this is on AND the user
+   * holds `payment_account:manage`.
+   */
+  payments: boolean
 }
 
 // Resolve tenant capability flags. Defensive: an M2M / service-account
@@ -87,13 +94,20 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   const reporting = isReportingEnabled()
   const assistant = assistantEnabled()
   const support = supportEnabled()
-  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support }
+  const payments = paymentsEnabled()
+  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support, payments }
 
   const tenant = await db.tenant.findUnique({
     where: { id: tenantId },
     select: { mssqlConnectionString: true },
   })
-  return { longhaul: tenant?.mssqlConnectionString != null, reporting, assistant, support }
+  return {
+    longhaul: tenant?.mssqlConnectionString != null,
+    reporting,
+    assistant,
+    support,
+    payments,
+  }
 }
 
 // No requirePermission gate — every authenticated principal may read their

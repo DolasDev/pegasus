@@ -337,6 +337,9 @@ model Tenant {
   supportMessages       SupportMessage[]
   supportWorkItemDrafts SupportWorkItemDraft[]
 
+  // Online payments (Stripe Connect) — at most one connected account per tenant
+  paymentAccount TenantPaymentAccount?
+
   // Labor on longhaul activities
   activityLaborCrews   ActivityLaborCrew[]
   activityLaborPackers ActivityLaborPacker[]
@@ -4760,4 +4763,61 @@ model AssistantPromptVersion {
   @@index([tenantId, status])
   @@map("assistant_prompt_versions")
   @@schema("public")
+}
+
+// ---------------------------------------------------------------------------
+// Online payments — Stripe Connect (plans/in-progress/online-payments.md, Phase 1a)
+// ---------------------------------------------------------------------------
+
+/// A tenant's Stripe connected account. The tenant is the merchant of record:
+/// customer payments settle to this account and Stripe pays out to the tenant's
+/// bank. Pegasus stores Stripe ids and status flags only, never card or bank data.
+/// The flags are a cache of Stripe's account, refreshed from Stripe (never from a
+/// webhook payload) on `account.updated` and when the tenant returns from onboarding.
+model TenantPaymentAccount {
+  id               String    @id @default(uuid())
+  tenantId         String    @unique @map("tenant_id")
+  stripeAccountId  String    @unique @map("stripe_account_id") @db.VarChar(255)
+  /// Test-mode (false) or live-mode (true) account; must match the platform key.
+  livemode         Boolean   @default(false)
+  chargesEnabled   Boolean   @default(false) @map("charges_enabled")
+  payoutsEnabled   Boolean   @default(false) @map("payouts_enabled")
+  detailsSubmitted Boolean   @default(false) @map("details_submitted")
+  /// Stripe's `requirements.currently_due` field names (what the tenant still owes).
+  requirementsDue  Json      @default("[]") @map("requirements_due")
+  /// Stripe's `requirements.disabled_reason`, when Stripe has disabled the account.
+  disabledReason   String?   @map("disabled_reason") @db.VarChar(255)
+  /// Pegasus's platform fee on each charge. Admin-managed only: tenant routes never
+  /// accept these. Default 0 + 0 (Steve, 2026-12-02).
+  feeBps           Int       @default(0) @map("fee_bps")
+  feeFlatCents     Int       @default(0) @map("fee_flat_cents")
+  stripeSyncedAt   DateTime? @map("stripe_synced_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("tenant_payment_accounts")
+  @@schema("public")
+}
+
+/// Stripe webhook events received (idempotency ledger). Platform-wide: the
+/// webhook is pre-tenant and resolves the tenant from `account`. A redelivery is
+/// skipped only once `processedAt` is set, so a failed handling is retried.
+model StripeEvent {
+  /// Stripe's event id (`evt_…`).
+  id          String    @id @db.VarChar(255)
+  type        String    @db.VarChar(100)
+  /// The connected account the event is about (`acct_…`), when it has one.
+  account     String?   @db.VarChar(255)
+  livemode    Boolean
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  /// The last handling error (truncated), cleared on success.
+  error       String?   @db.VarChar(1000)
+  attempts    Int       @default(0)
+
+  @@index([account])
+  @@map("stripe_events")
+  @@schema("platform")
 }

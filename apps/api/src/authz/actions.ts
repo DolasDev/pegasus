@@ -44,6 +44,7 @@ export type ResourceType =
   | 'Document'
   | 'ChatRoom'
   | 'SupportThread'
+  | 'PaymentAccount'
   | 'LaborCrew'
   | 'Feedback'
   | 'Report'
@@ -535,6 +536,15 @@ export const Actions = {
     id: 'PostSupport',
     resourceType: 'SupportThread',
     permission: 'support:post',
+  },
+  // ── Online payments (the tenant's Stripe connected account) ──────────────
+  // Tenant admins only: granted by 10-tenant-admin.cedar's blanket permit and
+  // no persona. Connecting a bank account to receive payments is an owner's act.
+  // The SPA also needs the `payments` capability (PAYMENTS_ENABLED).
+  ManagePaymentAccount: {
+    id: 'ManagePaymentAccount',
+    resourceType: 'PaymentAccount',
+    permission: 'payment_account:manage',
   },
   // ── Labor (a driver's private book of cash-labor crews) ──────────────────
   // Granted to every authenticated user (56-labor-shared.cedar). The handler
