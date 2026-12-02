@@ -4,7 +4,7 @@ import { apiFetch } from './client'
 // Tenant custom event types — mirror apps/api/src/handlers/event-types.ts.
 //
 // A tenant-defined event name a workflow EVENT trigger can subscribe to, beyond
-// the five built-in DOMAIN_EVENT_TYPES. Optional payloadSchema (validated on
+// the built-in event catalog (api/event-catalog.ts). Optional payloadSchema (validated on
 // emit) and domainCondition (auto-derive from a built-in event).
 // ---------------------------------------------------------------------------
 

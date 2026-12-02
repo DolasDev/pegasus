@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
+import { checkEventPayload } from '../../lib/event-catalog'
 import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../../types'
@@ -120,6 +121,12 @@ describe('PATCH /driver/shipments/:orderNum/weight', () => {
         },
       },
     })
+    expect(
+      checkEventPayload(
+        'shipment.actual_weight_entered',
+        eventCreate.mock.calls[0]![0].data.payload,
+      ),
+    ).toEqual({ ok: true })
     expect(recomputeMock.mock.calls).toEqual([
       ['Server=a,1433', 100],
       ['Server=a,1433', 101],

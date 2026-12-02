@@ -53,6 +53,7 @@ import {
 import { canDispatch, canTransition } from '@pegasus/domain'
 import { _clearAuthzCache } from '../lib/authz'
 import { emitDomainEvent } from '../lib/domain-events'
+import { checkEventPayload } from '../lib/event-catalog'
 import { enqueueCrewAssignmentPush } from '../lib/push-triggers'
 
 // ---------------------------------------------------------------------------
@@ -275,6 +276,14 @@ describe('moves handler', () => {
         tenantId: 'test-tenant-id',
         eventType: 'move.status_changed',
         payload: { moveId: 'move-1', previousStatus: 'PENDING', newStatus: 'SCHEDULED' },
+      })
+      expect(
+        checkEventPayload(
+          'move.status_changed',
+          vi.mocked(emitDomainEvent).mock.calls[0]![1].payload,
+        ),
+      ).toEqual({
+        ok: true,
       })
     })
 

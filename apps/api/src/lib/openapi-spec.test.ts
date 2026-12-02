@@ -111,6 +111,8 @@ describe('getOpenApiSpec', () => {
     expect(spec.components.securitySchemes).toHaveProperty('ApiKeyAuth')
     // Public discovery routes carry no security; authoring routes do.
     expect(spec.paths['/api/v1/integrations/floors']?.get?.security).toBeUndefined()
+    expect(spec.paths['/api/v1/event-catalog']?.get?.security).toBeUndefined()
+    expect(spec.paths['/api/v1/event-catalog/{name}']?.get?.security).toBeUndefined()
     expect(
       spec.paths['/api/v1/integrations/{integrationId}/map-from-external']?.post?.security,
     ).toEqual([{ ApiKeyAuth: [] }])

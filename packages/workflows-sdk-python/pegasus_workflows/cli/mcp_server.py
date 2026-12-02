@@ -27,6 +27,9 @@ Resources
 ``pegasus://reference/floors``
     Live list of built-in floors (canonicalFields + factCatalog + inputFieldRoots)
     to author against.
+``pegasus://reference/events``
+    Live catalog of the events an EVENT trigger can subscribe to: when each fires
+    and the JSON Schema of its payload.
 ``pegasus://reference/openapi``
     The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint.
 
@@ -635,37 +638,17 @@ The dispatcher injects the full event envelope:
         "payload": {"quoteId": "<id>", "moveId": "<id>"}
     }
 
-Read ids from ``arg["payload"]["quoteId"]`` etc. The payload is a pointer,
-not a snapshot — always re-fetch authoritative state from the Pegasus API.
+Read fields from ``arg["payload"]``. Most payloads are pointers, not snapshots:
+re-fetch authoritative state from the Pegasus API. A few carry data you can't
+re-read later (``sms.received`` carries the text; ``shipment.actual_weight_entered``
+carries a weight ``get_order`` doesn't have yet).
 
-Built-in event types: ``quote.accepted``, ``move.status_changed``,
-``invoice.paid``, ``customer.created``, ``pegasus_event.received``,
-``feedback.submitted``, ``sms.received``, ``trip.accepted``,
-``shipment.actual_weight_entered``; plus ``pegii.shipment.opened``,
-``pegii.shipment.closed``, ``pegii.sale.saved`` and the tenant's registered
+Which events exist, when each fires, what its payload holds and any tenant
+setting it needs: read the live ``pegasus://reference/events`` resource (also
+``client.list_event_catalog()`` and ``pegasus-workflows events list`` / ``events
+show NAME``). It lists Pegasus domain events and pegII integration events;
+``client.list_event_catalog(include_custom=True)`` adds the tenant's registered
 custom event types.
-
-``sms.received`` fires once per NEW inbound text on the tenant's RingCentral
-number (never for outbound, never for a connect-time backfill). Unlike the
-pointer payloads, it carries the text so the Automation can parse it directly:
-``{messageId, fromNumber, toNumber, body, rcCreationTime, threadId, source,
-externalId, connectionId}``. Reply with ``client.send_sms(to=payload["fromNumber"], ...)``.
-
-``trip.accepted`` fires when a longhaul trip is confirmed for its driver in Pegasus
-(Pending/Offered -> Accepted/In-Progress; not for changes made in the desktop app):
-``{tripId, driverId, fromStatusId, toStatusId, assigned: [{activityId, memberIds}]}``,
-``assigned`` being the driver's "Every job" crew members just put on the trip's
-labor activities (``[]`` plus ``assignFailed: true`` when that step failed).
-
-``shipment.actual_weight_entered`` fires each time a driver saves a shipment's actual
-weight in the mobile app (not for weights entered by dispatch or in the desktop app; the
-tenant must turn on Settings -> App -> Operations -> Driver weights):
-``{orderNum, weight, previousWeight, driverId, localDriverEmployeeId}``. Weights are
-whole pounds; ``previousWeight`` is ``null`` when none was recorded. ``driverId`` (longhaul)
-and ``localDriverEmployeeId`` (local crew) are separate id spaces and either may be
-``null``. It fires on every save, so ``previousWeight == weight`` is a repeat entry.
-Use the payload's ``weight``: ``get_order`` reads a snapshot written by the order's last
-desktop save, which does not have it yet.
 
 ## Shape 2 — Manual run
 
@@ -1164,6 +1147,30 @@ def resource_reference_floors() -> str:
     )
 
 
+def resource_reference_events() -> str:
+    """Live catalog of the events an EVENT trigger can subscribe to. Fetched from the API."""
+    body = _fetch_public("/api/v1/event-catalog")
+    header = (
+        "# Event catalog (live)\n\n"
+        "Every built-in event an EVENT trigger can name in ``event_type``. Each entry: "
+        "``name``; ``source`` (``domain`` = emitted by Pegasus, ``integration`` = pegII); "
+        "``description`` (when it fires and when it does not); ``payloadSchema`` (JSON Schema "
+        'for ``arg["payload"]`` — closed for domain events, open for pegII events, whose '
+        "contract the pegII catalog owns); ``requires`` (when present) a tenant setting that "
+        "must be on before the event can fire; ``notes`` (when present) dedupe keys, purge "
+        "rules and pitfalls. A run receives "
+        "``{domainEventId, eventType, occurredAt, payload}``. The tenant's custom event types "
+        "are not listed here: ``client.list_event_catalog(include_custom=True)``.\n\n"
+        f"Source: ``GET {_public_base_url()}/api/v1/event-catalog``\n\n"
+    )
+    if body:
+        return header + "```json\n" + body + "\n```\n"
+    return header + (
+        "_(Unreachable from this server — set ``PEGASUS_BASE_URL`` or call "
+        "``client.list_event_catalog()`` directly.)_\n"
+    )
+
+
 def resource_reference_openapi() -> str:
     """The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint."""
     body = _fetch_public("/openapi.json")
@@ -1473,6 +1480,10 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
     @server.resource("pegasus://reference/floors")
     def _res_reference_floors() -> str:
         return resource_reference_floors()
+
+    @server.resource("pegasus://reference/events")
+    def _res_reference_events() -> str:
+        return resource_reference_events()
 
     @server.resource("pegasus://reference/openapi")
     def _res_reference_openapi() -> str:

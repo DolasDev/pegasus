@@ -3987,6 +3987,55 @@ export function getOpenApiSpec() {
           },
         },
       },
+      '/api/v1/event-catalog': {
+        get: {
+          operationId: 'listEventCatalog',
+          summary: 'List every built-in event a trigger can subscribe to (public)',
+          description:
+            'The built-in events an EVENT trigger can name: Pegasus domain events (source "domain") and pegII integration events (source "integration"). Each entry has name, source, description, payloadSchema (JSON Schema for the run envelope\'s `payload`; closed for domain events, open for pegII events, whose contract the pegII catalog owns), and optional requires (a tenant setting that must be on) and notes (dedupe keys, purge rules). A run receives {domainEventId, eventType, occurredAt, payload}. Tenant custom events are not listed here; see GET /event-types. SDK: PegasusClient.list_event_catalog; CLI: pegasus-workflows events list; MCP: pegasus://reference/events.',
+          tags: ['Workflows'],
+          responses: {
+            '200': {
+              description: 'data: array of event catalog entries, sorted by name',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/EventCatalogEntry' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/event-catalog/{name}': {
+        get: {
+          operationId: 'getEventCatalogEntry',
+          summary: 'One built-in event: description and payload schema (public)',
+          tags: ['Workflows'],
+          parameters: [{ name: 'name', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': {
+              description: 'The entry',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: { data: { $ref: '#/components/schemas/EventCatalogEntry' } },
+                  },
+                },
+              },
+            },
+            '404': { description: 'Unknown event type (NOT_FOUND)' },
+          },
+        },
+      },
       '/api/v1/integrations/floors': {
         get: {
           operationId: 'listFloors',
@@ -4441,6 +4490,29 @@ export function getOpenApiSpec() {
         },
       },
       schemas: {
+        EventCatalogEntry: {
+          type: 'object',
+          required: ['name', 'source', 'description', 'payloadSchema'],
+          properties: {
+            name: { type: 'string', example: 'shipment.actual_weight_entered' },
+            source: {
+              type: 'string',
+              enum: ['domain', 'integration'],
+              description: 'domain = emitted by Pegasus; integration = arrives from on-prem pegII.',
+            },
+            description: { type: 'string', description: 'When it fires, and when it does not.' },
+            payloadSchema: {
+              type: 'object',
+              description:
+                "JSON Schema for the envelope's payload, in the subset custom event types use (type, properties, required, additionalProperties, items, enum, min/max…).",
+            },
+            requires: {
+              type: 'string',
+              description: 'A tenant setting that must be on before the event can fire.',
+            },
+            notes: { type: 'array', items: { type: 'string' } },
+          },
+        },
         ChatMessage: {
           type: 'object',
           required: [

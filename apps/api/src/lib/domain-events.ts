@@ -9,7 +9,9 @@
 //
 // The five launch event names are a PUBLIC CONTRACT (Phase 3 Resolved #4):
 // additions are easy, renames are breaking. Add new event types here so this
-// file stays the single source of truth for the taxonomy.
+// file stays the single source of truth for the taxonomy, and document each one
+// in lib/event-catalog.ts (description + payload schema; the build fails until
+// you do). That catalog is what authors read, via GET /api/v1/event-catalog.
 // ---------------------------------------------------------------------------
 
 import type { Prisma } from '@prisma/client'

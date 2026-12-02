@@ -46,6 +46,7 @@ import {
 } from '../repositories'
 import { canFinalizeQuote } from '@pegasus/domain'
 import { emitDomainEvent } from '../lib/domain-events'
+import { checkEventPayload } from '../lib/event-catalog'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -149,7 +150,9 @@ describe('quotes handler', () => {
     })
 
     it('returns 422 with DomainError code when repository throws DomainError', async () => {
-      vi.mocked(createQuote).mockRejectedValue(new DomainError('Quote exceeds limit', 'QUOTE_LIMIT_EXCEEDED'))
+      vi.mocked(createQuote).mockRejectedValue(
+        new DomainError('Quote exceeds limit', 'QUOTE_LIMIT_EXCEEDED'),
+      )
       const res = await buildApp().request('/', post(validCreateBody))
       expect(res.status).toBe(422)
       const body = await json(res)
@@ -278,6 +281,11 @@ describe('quotes handler', () => {
         tenantId: 'test-tenant-id',
         eventType: 'quote.accepted',
         payload: { quoteId: 'quote-1', moveId: 'move-1' },
+      })
+      expect(
+        checkEventPayload('quote.accepted', vi.mocked(emitDomainEvent).mock.calls[0]![1].payload),
+      ).toEqual({
+        ok: true,
       })
     })
 

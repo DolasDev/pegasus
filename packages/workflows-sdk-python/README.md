@@ -163,20 +163,23 @@ was started:
 }
 ```
 
-Read entity ids from `arg["payload"]["quoteId"]` etc. The `payload` is a pointer, not a full snapshot
-— always re-fetch authoritative state from the Pegasus API using those ids rather than relying on the
-payload alone.
+Read fields from `arg["payload"]`. Most payloads are pointers, not snapshots: re-fetch authoritative
+state from the Pegasus API using those ids. A few carry data you can't re-read later
+(see [Receiving an SMS](#receiving-an-sms-smsreceived)).
 
-Built-in event types: `quote.accepted`, `move.status_changed`, `invoice.paid`, `customer.created`,
-`pegasus_event.received`, `feedback.submitted` (see [Soliciting feedback](#soliciting-feedback-magic-link-surveys)),
-and `sms.received` (see [Receiving an SMS](#receiving-an-sms-smsreceived) — its payload carries the
-message text), and `trip.accepted` — a longhaul trip confirmed for its driver (Pending/Offered →
-Accepted/In-Progress) in Pegasus; payload `{tripId, driverId, fromStatusId, toStatusId, assigned}`, where
-`assigned` lists the driver's "Every job" crew members put on the trip's labor activities, and
-`shipment.actual_weight_entered` — a driver saved a shipment's actual weight in the mobile app; payload
-`{orderNum, weight, previousWeight, driverId, localDriverEmployeeId}` (pounds; use this `weight`, because
-`get_order`'s snapshot keeps the old one until the order's next desktop save). Integration events `pegii.shipment.opened`, `pegii.shipment.closed`, `pegii.sale.saved`
-and your tenant's registered custom event types are also triggerable.
+**Which events exist.** The event catalog lists every built-in event a trigger can subscribe to: when
+it fires (and when it doesn't), the JSON Schema of its `payload`, any tenant setting it needs, and
+delivery notes such as dedupe keys. It is served live by the API, so it is never behind it:
+
+```python
+for e in client.list_event_catalog():           # Pegasus domain events + pegII integration events
+    print(e["name"], e["source"], e["description"])
+client.get_event_catalog_entry("shipment.actual_weight_entered")["payloadSchema"]
+client.list_event_catalog(include_custom=True)  # also your tenant's custom event types
+```
+
+The same list is `pegasus-workflows events list` (`--custom`, `--json`) and `events show NAME` on
+the CLI, the MCP resource `pegasus://reference/events`, and `GET /api/v1/event-catalog` (public).
 
 **2. Manual run** — `POST /api/v1/workflows/:id/run` passes:
 
@@ -2635,7 +2638,8 @@ in platform code keeps resolving to that code baseline (it stays listed with
 
 An AI coding agent can do all of this **without platform source**: the MCP
 resources `pegasus://reference/integration-config` (the full guide),
-`pegasus://reference/floors` (live floors), and `pegasus://reference/openapi` (the
+`pegasus://reference/floors` (live floors), `pegasus://reference/events` (live event
+catalog), and `pegasus://reference/openapi` (the
 API's OpenAPI 3.1 spec, also at `GET /openapi.json` / Swagger UI `/docs`) carry the
 complete contract.
 

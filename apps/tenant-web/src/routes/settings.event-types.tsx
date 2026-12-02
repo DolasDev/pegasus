@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ApiError } from '@/api/client'
 import { usePermissions } from '@/auth/permissions'
-import { DOMAIN_EVENT_TYPES } from '@/api/workflows'
+import { EventTypeSelect } from '@/components/EventTypeSelect'
 import type { TenantEventType, CreateEventTypeInput } from '@/api/event-types'
 import {
   eventTypesQueryOptions,
@@ -38,7 +38,8 @@ function CreateEventTypeDialog({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState('')
   const [schemaText, setSchemaText] = useState('')
   const [conditionEnabled, setConditionEnabled] = useState(false)
-  const [sourceEventType, setSourceEventType] = useState<string>(DOMAIN_EVENT_TYPES[0])
+  // Empty until the event catalog loads; EventTypeSelect then picks the first.
+  const [sourceEventType, setSourceEventType] = useState('')
   const [conditionFilterText, setConditionFilterText] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const createMutation = useCreateEventType()
@@ -74,6 +75,10 @@ function CreateEventTypeDialog({ onClose }: { onClose: () => void }) {
     }
 
     if (conditionEnabled) {
+      if (!sourceEventType) {
+        setFormError('Pick the built-in event this one derives from.')
+        return
+      }
       const validation = parseTriggerFilter(conditionFilterText)
       if (!validation.ok) {
         setFormError(`Condition filter: ${validation.error}`)
@@ -166,18 +171,13 @@ function CreateEventTypeDialog({ onClose }: { onClose: () => void }) {
             <label htmlFor="et-source" className="block text-xs font-medium text-foreground">
               When this built-in event fires
             </label>
-            <select
+            <EventTypeSelect
               id="et-source"
               className={selectClass}
               value={sourceEventType}
-              onChange={(e) => setSourceEventType(e.target.value)}
-            >
-              {DOMAIN_EVENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              onChange={setSourceEventType}
+              sources={['domain']}
+            />
             <label
               htmlFor="et-cond-filter"
               className="mt-3 block text-xs font-medium text-foreground"

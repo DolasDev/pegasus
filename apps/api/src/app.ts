@@ -33,6 +33,7 @@ import { servicesFiltersHandler } from './handlers/services-filters'
 import { workflowsHandler } from './handlers/workflows'
 import { workflowInternalHandler } from './handlers/workflow-internal'
 import { eventsHandler } from './handlers/events'
+import { eventCatalogHandler } from './handlers/event-catalog'
 import { eventTypesHandler } from './handlers/event-types'
 import { ordersHandler } from './handlers/orders'
 import { pegiiRuntimeHandler } from './handlers/pegii-runtime'
@@ -333,6 +334,10 @@ const m2mV1 = new Hono<AppEnv>()
 // one line above this mount) and crash-looped every tenant runner for a week.
 // Keeping /internal first makes the broker routes immune to catch-all order.
 m2mV1.route('/internal', workflowInternalHandler)
+// Public (no auth): the built-in event catalog. Must stay ahead of the root
+// handlers whose `use('*', dualAuthMiddleware)` would demand a token.
+// See handlers/event-catalog.ts.
+m2mV1.route('/event-catalog', eventCatalogHandler)
 m2mV1.route('/events', eventsHandler)
 m2mV1.route('/event-types', eventTypesHandler)
 m2mV1.route('/orders', ordersHandler)

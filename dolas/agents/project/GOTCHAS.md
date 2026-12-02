@@ -4291,3 +4291,18 @@ every field. After a refetch the row DISPLAYS the new rating, but the next edit 
 etc. PATCHes the old one back. So `PUT /driver-ratings` values can be reverted by a screen opened
 before the feed ran. Accepted, not a pending fix (2026-11-30). A fix would need the PATCH to preserve an absent `rating` and
 the screen to send `rating` only when edited.
+
+## `beforeEach(() => mock.mockReset())` calls the mock again after every test
+
+Vitest runs a function returned from `beforeEach` as that test's teardown. `mockReset()` returns the
+mock, so an expression-bodied arrow hands the mock back and Vitest calls it after the test. A mock
+that rejects then fails the test with its own error ("Error: down", pointing at the
+`mockImplementation`), and one returning a never-settling promise times out the hook. Use braces:
+`beforeEach(() => { mock.mockReset() })`. Found writing `EventTypeSelect`'s tests (2026-12-02).
+
+## A new built-in event needs an entry in `lib/event-catalog.ts`
+
+`DOMAIN_EVENT_TYPES` / `INTEGRATION_EVENT_TYPES` name the events; `lib/event-catalog.ts` documents
+them (description + payload schema) for `GET /api/v1/event-catalog`, the SDK, MCP and tenant-web.
+A name without an entry fails typecheck (`satisfies`). Add a `checkEventPayload` assertion to the
+emit site's test so a later payload change without a schema change fails a test.

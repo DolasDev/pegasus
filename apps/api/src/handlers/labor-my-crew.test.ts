@@ -23,6 +23,7 @@ import { createTenantDb } from '../lib/prisma'
 import { registerTestErrorHandler } from '../test-helpers'
 import { executeSql } from '../lib/mssql-executor-client'
 import { autoAssignOnTripAccepted } from '../lib/labor-auto-assign'
+import { checkEventPayload } from '../lib/event-catalog'
 import { laborHandler } from './labor'
 
 const hasDb = Boolean(process.env['DATABASE_URL'])
@@ -455,6 +456,7 @@ describe.skipIf(!hasDb)('/labor My Crew (integration)', () => {
         { activityId: 5, memberIds: [diaz.id] },
       ],
     })
+    expect(checkEventPayload('trip.accepted', events[0]!.payload)).toEqual({ ok: true })
   })
 
   it('is additive and idempotent — an unticked member stays off until the next accept', async () => {
@@ -502,6 +504,7 @@ describe.skipIf(!hasDb)('/labor My Crew (integration)', () => {
     expect(events.map((e) => e.payload)).toEqual([
       expect.objectContaining({ tripId: 50, assigned: [], assignFailed: true }),
     ])
+    expect(checkEventPayload('trip.accepted', events[0]!.payload)).toEqual({ ok: true })
   })
 
   it("hides another driver's member's phone and flag from Operations", async () => {

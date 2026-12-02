@@ -36,6 +36,7 @@ import {
   hardDeleteForwarded,
 } from '../messaging.repository'
 import { toPhoneNumber, type NormalizedMessage } from '@pegasus/domain'
+import { checkEventPayload } from '../../lib/event-catalog'
 
 const hasDb = Boolean(process.env['DATABASE_URL'])
 
@@ -389,6 +390,7 @@ describe.skipIf(!hasDb)('messaging.repository (integration)', () => {
           body: 'YES confirm Tuesday',
           rcCreationTime: '2026-06-02T10:00:00.000Z',
         })
+        expect(checkEventPayload('sms.received', events[0]!.payload)).toEqual({ ok: true })
       })
 
       it('reports an emission to the caller after commit, only when it emitted', async () => {
