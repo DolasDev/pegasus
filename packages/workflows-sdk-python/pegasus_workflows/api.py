@@ -1754,6 +1754,50 @@ class PegasusClient:
         _raise_for_status(response)
         return response.json()["data"]
 
+    def list_event_catalog(self, include_custom: bool = False) -> list[dict[str, Any]]:
+        """Every built-in event an EVENT trigger can subscribe to (0.72.0+). Public read.
+
+        Each entry is ``{name, source, description, payloadSchema, requires?, notes?}``:
+        ``source`` is ``"domain"`` (emitted by Pegasus) or ``"integration"`` (pegII);
+        ``payloadSchema`` is JSON Schema for the run envelope's ``payload`` (the
+        envelope is ``{domainEventId, eventType, occurredAt, payload}``); ``requires``
+        names a tenant setting that must be on before the event can fire.
+
+        With ``include_custom=True`` the tenant's registered custom event types
+        (:meth:`list_event_types`, needs ``ManageEventTypes``) are appended as
+        ``source="custom"`` entries. Where custom events are switched off for the
+        environment (404) there are none to add, and that is not an error.
+        """
+        entries: list[dict[str, Any]] = self._get_json("/api/v1/event-catalog")["data"]
+        if not include_custom:
+            return entries
+        try:
+            custom = self.list_event_types()
+        except PegasusApiError as exc:
+            if exc.status_code == 404:
+                return entries
+            raise
+        for row in custom:
+            entry: dict[str, Any] = {
+                "name": row["name"],
+                "source": "custom",
+                "description": row.get("description") or "",
+                "payloadSchema": row.get("payloadSchema") or {"type": "object"},
+            }
+            if row.get("enabled") is False:
+                entry["notes"] = ["Disabled: emits are refused until it is enabled."]
+            entries.append(entry)
+        return entries
+
+    def get_event_catalog_entry(self, name: str) -> dict[str, Any]:
+        """One built-in event's catalog entry (0.72.0+). Public read.
+
+        Raises:
+            PegasusApiError: 404 ``NOT_FOUND`` when ``name`` is not a built-in event
+                (a tenant custom event is read with :meth:`get_event_type`).
+        """
+        return self._get_json(f"/api/v1/event-catalog/{_seg(name)}")["data"]
+
     def list_event_types(self) -> list[dict[str, Any]]:
         """List the tenant's custom event types (0.67.1+). Requires ``ManageEventTypes``."""
         return self._get_json("/api/v1/event-types")["data"]

@@ -68,6 +68,7 @@ import {
 } from '../repositories'
 import { hasPrimaryContact } from '@pegasus/domain'
 import { emitDomainEvent } from '../lib/domain-events'
+import { checkEventPayload } from '../lib/event-catalog'
 import { resolveCustomerGateway } from '../gateways/customer-gateway.factory'
 
 // ---------------------------------------------------------------------------
@@ -172,6 +173,11 @@ describe('customers handler', () => {
         tenantId: 'test-tenant-id',
         eventType: 'customer.created',
         payload: { customerId: 'cust-1' },
+      })
+      expect(
+        checkEventPayload('customer.created', vi.mocked(emitDomainEvent).mock.calls[0]![1].payload),
+      ).toEqual({
+        ok: true,
       })
     })
 

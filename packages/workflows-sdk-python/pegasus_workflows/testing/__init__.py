@@ -135,6 +135,8 @@ _READS: dict[str, Callable[[tuple, dict], Any] | None] = {
     "list_integration_config_versions": None,
     "list_floors": None,
     "get_floor": None,
+    "list_event_catalog": None,
+    "get_event_catalog_entry": None,
     "list_integrations": None,
     "get_mapping_schema": None,
     "get_inbound_schema": None,

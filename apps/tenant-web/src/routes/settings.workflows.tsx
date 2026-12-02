@@ -40,8 +40,6 @@ import {
   workflowsQueryOptions,
 } from '@/api/queries/workflows'
 import {
-  DOMAIN_EVENT_TYPES,
-  INTEGRATION_EVENT_TYPES,
   getWorkflowDownloadUrl,
   isAutomation,
   type CreateWorkflowTriggerInput,
@@ -57,6 +55,7 @@ import { formatFireTimeUtc, parseCronExpression, previewNextFires } from '@/lib/
 import { parseTriggerFilter } from '@/lib/trigger-filter'
 import { groupWorkflowsByName, type WorkflowVersionGroup } from '@/lib/workflow-grouping'
 import { eventTypesQueryOptions } from '@/api/queries/event-types'
+import { EventTypeSelect } from '@/components/EventTypeSelect'
 
 // Triggers are gated by this Cedar permission (underscore, not hyphen — the
 // /me/permissions contract only allows [a-z_]+:[a-z_]+ strings).
@@ -408,7 +407,8 @@ function CronPreview({ expression }: { expression: string }) {
 
 function CreateTriggerDialog({ workflow, onClose }: { workflow: Workflow; onClose: () => void }) {
   const [kind, setKind] = useState<WorkflowTriggerKind>('EVENT')
-  const [eventType, setEventType] = useState<string>(DOMAIN_EVENT_TYPES[0])
+  // Empty until the event catalog loads; EventTypeSelect then picks the first.
+  const [eventType, setEventType] = useState('')
   const [filterText, setFilterText] = useState('')
   const [cronExpression, setCronExpression] = useState('')
   const [dryRun, setDryRun] = useState(false)
@@ -431,6 +431,10 @@ function CreateTriggerDialog({ workflow, onClose }: { workflow: Workflow; onClos
     setFormError(null)
     let input: CreateWorkflowTriggerInput
     if (kind === 'EVENT') {
+      if (!eventType) {
+        setFormError('Pick an event type.')
+        return
+      }
       const validation = parseTriggerFilter(filterText)
       if (!validation.ok) {
         setFormError(validation.error)
@@ -498,36 +502,14 @@ function CreateTriggerDialog({ workflow, onClose }: { workflow: Workflow; onClos
             >
               Event type
             </label>
-            <select
+            <EventTypeSelect
               id="trigger-event-type"
               className={selectClass}
               value={eventType}
-              onChange={(e) => setEventType(e.target.value)}
-            >
-              <optgroup label="Built-in">
-                {DOMAIN_EVENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Integration (pegII)">
-                {INTEGRATION_EVENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </optgroup>
-              {enabledCustomTypes.length > 0 && (
-                <optgroup label="Custom">
-                  {enabledCustomTypes.map((t) => (
-                    <option key={t.id} value={t.name}>
-                      {t.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              onChange={setEventType}
+              sources={['domain', 'integration']}
+              customNames={enabledCustomTypes.map((t) => t.name)}
+            />
 
             <label
               htmlFor="trigger-filter"

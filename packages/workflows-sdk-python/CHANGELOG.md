@@ -3,6 +3,27 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.72.0
+
+### Added — event catalog
+
+- `list_event_catalog(include_custom=False)` and `get_event_catalog_entry(name)`: every
+  built-in event an EVENT trigger can subscribe to, read live from the API
+  (`GET /api/v1/event-catalog`, public). Each entry has `name`, `source` (`domain` for
+  Pegasus events, `integration` for pegII), `description`, `payloadSchema` (JSON Schema
+  for the envelope's `payload`) and, when relevant, `requires` (a tenant setting that
+  must be on) and `notes` (dedupe keys, purge rules). `include_custom=True` appends the
+  tenant's custom event types as `source="custom"` (needs `ManageEventTypes`; none where
+  custom events are switched off).
+- CLI: `pegasus-workflows events list` (`--custom`, `--json`) and `events show NAME`.
+- MCP resource `pegasus://reference/events` (live).
+
+### Changed
+
+- The MCP input-contract guide and the README no longer keep their own list of event
+  types and payloads; they point at the catalog, which the API keeps in step with the
+  events it emits.
+
 ## 0.71.0
 
 ### Added — task definitions and blocking (task queue 3c-1, cloud tasks)

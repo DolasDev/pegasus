@@ -10,6 +10,8 @@ A Typer application wiring together the Automation developer flow:
 * ``run`` — trigger a server-side execution of a curated Automation.
 * ``executions`` — inspect executions (list / show); list open durable Workflows (open) and
   signal / query / cancel / terminate one.
+* ``events`` — list the events an EVENT trigger can subscribe to, with payload
+  schemas (list / show), from the live catalog.
 * ``test`` — start local Temporal and run an Automation with stubbed inputs.
 * ``integration-config`` — author the integration-validator config (mapping +
   rules) for an integration (publish / pull / versions / rollback).
@@ -30,6 +32,7 @@ import typer
 
 from .diagram import diagram_command
 from .event_types import event_types_app
+from .events import events_app
 from .executions import executions_app
 from .feedback_form import feedback_form_app
 from .ingress import ingress_app
@@ -95,6 +98,7 @@ app.command("requirements")(requirements_command)
 app.add_typer(integration_config_app)
 app.add_typer(executions_app)
 app.add_typer(event_types_app)
+app.add_typer(events_app)
 app.add_typer(task_definitions_app)
 app.add_typer(schedule_app)
 app.add_typer(ingress_app)

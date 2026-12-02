@@ -26,6 +26,7 @@ vi.mock('../repositories/feedback-form.repository', () => ({
   createFeedbackFormRepository: vi.fn(() => mockFormRepo),
 }))
 vi.mock('../lib/domain-events', () => ({ emitDomainEvent: mockEmit }))
+import { checkEventPayload } from '../lib/event-catalog'
 
 import { feedbackPublicHandler } from './feedback-public'
 
@@ -131,6 +132,9 @@ describe('POST /feedback/:token', () => {
     expect(mockReqRepo.recordSubmission).toHaveBeenCalledWith('req-1', { rating: 5 })
     expect(mockEmit).toHaveBeenCalledTimes(1)
     const emitted = mockEmit.mock.calls[0]![1]
+    expect(checkEventPayload('feedback.submitted', mockEmit.mock.calls[0]![1].payload)).toEqual({
+      ok: true,
+    })
     expect(emitted).toMatchObject({
       tenantId: 'tenant-a',
       eventType: 'feedback.submitted',

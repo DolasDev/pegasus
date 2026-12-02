@@ -49,6 +49,7 @@ import {
 } from '../repositories'
 import { calculateInvoiceBalance } from '@pegasus/domain'
 import { emitDomainEvent } from '../lib/domain-events'
+import { checkEventPayload } from '../lib/event-catalog'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -151,7 +152,9 @@ describe('billing handler', () => {
       vi.mocked(findMoveById).mockResolvedValue(mockMove as never)
       vi.mocked(findInvoiceByMoveId).mockResolvedValue(null)
       vi.mocked(findAcceptedQuoteByMoveId).mockResolvedValue(mockAcceptedQuote as never)
-      vi.mocked(createInvoice).mockRejectedValue(new DomainError('Invoice total mismatch', 'TOTAL_MISMATCH'))
+      vi.mocked(createInvoice).mockRejectedValue(
+        new DomainError('Invoice total mismatch', 'TOTAL_MISMATCH'),
+      )
       const res = await buildApp().request('/', post({ moveId: 'move-1' }))
       expect(res.status).toBe(422)
       const body = await json(res)
@@ -285,6 +288,11 @@ describe('billing handler', () => {
           totalAmount: 1000,
           totalCurrency: 'USD',
         },
+      })
+      expect(
+        checkEventPayload('invoice.paid', vi.mocked(emitDomainEvent).mock.calls[0]![1].payload),
+      ).toEqual({
+        ok: true,
       })
     })
 

@@ -73,6 +73,7 @@ vi.mock('../lib/domain-events', () => ({
 }))
 
 import { emitDomainEvent } from '../lib/domain-events'
+import { checkEventPayload } from '../lib/event-catalog'
 
 import { eventsHandler } from './events'
 import { m2mAppAuthMiddleware } from '../middleware/m2m-app-auth'
@@ -280,6 +281,14 @@ describe('events handler', () => {
           eventType: 'LEAD_CREATED',
           eventPublisher: 'legacy-system',
         },
+      })
+      expect(
+        checkEventPayload(
+          'pegasus_event.received',
+          vi.mocked(emitDomainEvent).mock.calls[0]![1].payload,
+        ),
+      ).toEqual({
+        ok: true,
       })
     })
 

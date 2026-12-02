@@ -232,41 +232,8 @@ export function asDryRunResult(result: unknown): DryRunResult | null {
 
 export type WorkflowTriggerKind = 'EVENT' | 'SCHEDULE'
 
-/**
- * The built-in domain-event types an EVENT trigger can subscribe to.
- * KEEP IN SYNC with `DOMAIN_EVENT_TYPES` in `apps/api/src/lib/domain-events.ts`
- * — tenant-web cannot import from apps/api, so the taxonomy is duplicated
- * here. The names are a public contract (renames are breaking), so drift
- * should be rare; additions land in both places.
- */
-export const DOMAIN_EVENT_TYPES = [
-  'quote.accepted',
-  'move.status_changed',
-  'invoice.paid',
-  'customer.created',
-  'pegasus_event.received',
-  'feedback.submitted',
-  'sms.received',
-  'trip.accepted',
-  'shipment.actual_weight_entered',
-] as const
-
-export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number]
-
-/**
- * Platform-provided integration event types (legacy pegII / MoveManager) an
- * EVENT trigger can subscribe to, globally available to every tenant. KEEP IN
- * SYNC with `INTEGRATION_EVENT_TYPES` in `apps/api/src/lib/domain-events.ts`
- * (tenant-web cannot import from apps/api). Names are the lowercased pegII
- * catalog DetailTypes under the `pegii.` namespace.
- */
-export const INTEGRATION_EVENT_TYPES = [
-  'pegii.shipment.opened',
-  'pegii.shipment.closed',
-  'pegii.sale.saved',
-] as const
-
-export type IntegrationEventType = (typeof INTEGRATION_EVENT_TYPES)[number]
+// The event types a trigger can subscribe to come from the live catalog
+// (api/event-catalog.ts, GET /api/v1/event-catalog), not a copy kept here.
 
 export interface WorkflowTrigger {
   id: string
