@@ -1680,3 +1680,36 @@ describe('POST /api/admin/tenants/:id/offboard', () => {
     expect(body['code']).toBe('INVALID_STATE')
   })
 })
+
+// ---------------------------------------------------------------------------
+// Online payments — mount points (online-payments plan, Phase 1a)
+// ---------------------------------------------------------------------------
+
+describe('online payments mounts', () => {
+  afterEach(() => {
+    delete process.env['PAYMENTS_ENABLED']
+  })
+
+  it('the Stripe webhook is pre-tenant: reached with no session (404 while off)', async () => {
+    const res = await app.request('/api/integrations/stripe/webhook', {
+      method: 'POST',
+      body: '{}',
+    })
+    expect(res.status).toBe(404)
+  })
+
+  it('the Stripe webhook answers 503 (not 401) with the flag on and no keys', async () => {
+    process.env['PAYMENTS_ENABLED'] = 'true'
+    const res = await app.request('/api/integrations/stripe/webhook', {
+      method: 'POST',
+      body: '{}',
+    })
+    expect(res.status).toBe(503)
+  })
+
+  it('/api/v1/payments is mounted and 404s while the flag is off', async () => {
+    const res = await app.request('/api/v1/payments/account')
+    expect(res.status).toBe(404)
+    expect(((await res.json()) as { code?: string }).code).toBe('NOT_FOUND')
+  })
+})

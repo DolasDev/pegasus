@@ -98,7 +98,8 @@ anyone typing it in.
   controller properties (`losses_collector = stripe`, dashboard `full`), not the
   legacy "Express" type. Express puts losses on the platform
   ([controller-properties mapping](https://docs.stripe.com/connect/migrate-to-controller-properties)).
-  Tenants who already use Stripe can connect their existing account (Q3). See Q0.
+  Linking a tenant's EXISTING Stripe account (OAuth) is unconfirmed for a new
+  platform and out of Phase 1 (Q3). See Q0.
 - **D3 Direct charges with `application_fee_amount`, not destination charges.**
   Stripe charges the **platform's** balance for refunds, disputes and negative
   balances on destination charges, **even with `on_behalf_of`**
@@ -178,7 +179,7 @@ anyone typing it in.
       Q2-Q4 from Stripe sales.
 - [ ] Store test-mode keys in Secrets Manager as ONE JSON secret
       `pegasus/staging/stripe/platform` = `{ "secretKey": "sk_test_…",
-  "webhookSecret": "whsec_…" }` (the shape `lib/stripe/config.ts` reads). Never in
+"webhookSecret": "whsec_…" }` (the shape `lib/stripe/config.ts` reads). Never in
       `.env` files committed to the repo, and never read into an agent's context.
 - [ ] Register a **Connect** webhook endpoint (events from connected accounts) at
       `https://<staging api>/api/integrations/stripe/webhook`, event `account.updated`;
@@ -188,6 +189,11 @@ anyone typing it in.
       reaches the webhook and the raw-body signature check passes on Lambda. Then
       flip `paymentsEnabled` for staging in `packages/infra/bin/app.ts`.
 - [ ] Add a CloudWatch alarm on Stripe webhook 4xx/5xx when the flag flips.
+- [ ] Spike checks: (a) whether these controller-property accounts need capabilities
+      (`card_payments`, `us_bank_account_ach_payments`) requested explicitly before
+      `charges_enabled` can turn on; (b) confirm the pinned `STRIPE_API_VERSION`
+      (`2026-11-18.endive`, taken from doc examples) against the account's API
+      version in the Dashboard.
 - [x] Settle Q1 and write it into this plan.
 
 ### Phase 1a: Tenant onboarding, data model and webhook (API, dark)
