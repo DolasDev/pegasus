@@ -1,5 +1,10 @@
 # Online payments for tenants: card, ACH and wallet payments through Stripe Connect
 
+> **Amended 2026-12-03:** the standalone `/p/$token` pay page below is superseded by the
+> customer portal (`plans/todo/customer-portal.md`, D5). Payment becomes a `pay` task on
+> `portal.$token`, using the portal's link, code and session. Read every `/p/$token`
+> mention below as "the portal's pay task". The Stripe design is unchanged.
+>
 > **Status 2026-12-02: Phase 1a IN PROGRESS** on `feat/online-payments`
 > (worktree `../pegasus-online-payments`). Plan merged as #1013.
 >
