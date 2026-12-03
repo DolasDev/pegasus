@@ -57,12 +57,16 @@ export default function ShipmentDetailScreen() {
   // it fails (the API refuses the write either way).
   const [weightEnabled, setWeightEnabled] = useState(false)
   const [enteringWeight, setEnteringWeight] = useState(false)
+  // Same for "paperwork submitted" (also needs the site's MoveManager update).
+  const [paperworkEnabled, setPaperworkEnabled] = useState(false)
 
   useEffect(() => {
     let active = true
     TripService.getDriverMapping()
       .then((m) => {
-        if (active) setWeightEnabled(m.driverWeightEnabled)
+        if (!active) return
+        setWeightEnabled(m.driverWeightEnabled)
+        setPaperworkEnabled(m.driverPaperworkEnabled)
       })
       .catch(() => {})
     return () => {
@@ -224,7 +228,7 @@ export default function ShipmentDetailScreen() {
         ) : tab === 'labor' ? (
           <ActivityLaborTab orderNum={s.order_num} />
         ) : (
-          <DocumentsTab orderNum={s.order_num} />
+          <DocumentsTab orderNum={s.order_num} paperworkEnabled={paperworkEnabled} />
         )}
       </ScrollView>
       <WeightEntryModal

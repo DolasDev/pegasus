@@ -17,6 +17,7 @@ import {
   mergeAppSettings,
   isDriverEtaEnabled,
   isDriverWeightEnabled,
+  isDriverPaperworkEnabled,
   type AppSettings,
 } from './app-settings'
 
@@ -204,5 +205,32 @@ describe('operations.driverWeightEntry', () => {
     expect(
       isDriverWeightEnabled(AppSettingsSchema.parse({ operations: { driverWeightEntry: true } })),
     ).toBe(true)
+  })
+})
+
+describe('operations.driverPaperworkSubmit', () => {
+  it.each([undefined, null, false])(
+    'is OFF when %s — a tenant opts in',
+    (driverPaperworkSubmit) => {
+      expect(
+        isDriverPaperworkEnabled(
+          AppSettingsSchema.parse({ operations: { driverPaperworkSubmit } }),
+        ),
+      ).toBe(false)
+    },
+  )
+
+  it('is ON only when explicitly true', () => {
+    expect(
+      isDriverPaperworkEnabled(
+        AppSettingsSchema.parse({ operations: { driverPaperworkSubmit: true } }),
+      ),
+    ).toBe(true)
+  })
+
+  it('is patchable on its own', () => {
+    const current = AppSettingsSchema.parse({ operations: { driverWeightEntry: true } })
+    const next = mergeAppSettings(current, { operations: { driverPaperworkSubmit: true } })
+    expect(next.operations).toEqual({ driverWeightEntry: true, driverPaperworkSubmit: true })
   })
 })

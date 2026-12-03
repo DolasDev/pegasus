@@ -230,6 +230,23 @@ describe.skipIf(!hasDb)('Activity feed (integration)', () => {
     }
   })
 
+  it('lists the paperwork.received preference only where driver paperwork is on', async () => {
+    const types = async () =>
+      (
+        await call<{ data: Array<{ type: string }> }>('driver', '/me/notification-preferences')
+      ).body.data.map((p) => p.type)
+    try {
+      expect(await types()).not.toContain('paperwork.received')
+      await db.tenant.update({
+        where: { id: tenantA },
+        data: { appSettings: { operations: { driverPaperworkSubmit: true } } },
+      })
+      expect(await types()).toContain('paperwork.received')
+    } finally {
+      await db.tenant.update({ where: { id: tenantA }, data: { appSettings: {} } })
+    }
+  })
+
   it('pushes to a crew member with no login and writes no feed row', async () => {
     const crew = await db.crewMember.create({
       data: { tenantId: tenantA, name: 'Pat Crew', role: 'DRIVER', licenceClasses: [] },

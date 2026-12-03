@@ -134,6 +134,11 @@ const OperationsSchema = z
     /// Opt-in: unset, null or false ⇒ off, and the write answers 403
     /// DRIVER_WEIGHT_DISABLED. Read it through isDriverWeightEnabled.
     driverWeightEntry: z.boolean().nullable().optional(),
+    /// Whether drivers may say a shipment's paperwork was submitted from the
+    /// mobile app (a MoveManager task for the move's financial coordinator).
+    /// Opt-in: unset, null or false ⇒ off, and the write answers 403
+    /// DRIVER_PAPERWORK_DISABLED. Read it through isDriverPaperworkEnabled.
+    driverPaperworkSubmit: z.boolean().nullable().optional(),
   })
   .partial()
   .default({})
@@ -166,6 +171,11 @@ export function isDriverEtaEnabled(settings: AppSettings): boolean {
 /** Driver actual-weight entry is opt-in: only an explicit `true` turns it on. */
 export function isDriverWeightEnabled(settings: AppSettings): boolean {
   return settings.operations.driverWeightEntry === true
+}
+
+/** Driver "paperwork submitted" is opt-in: only an explicit `true` turns it on. */
+export function isDriverPaperworkEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverPaperworkSubmit === true
 }
 
 /** Partial-update payload accepted by PATCH /settings/app. Same shape as the

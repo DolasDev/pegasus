@@ -375,6 +375,26 @@ export {
   evaluateDriverTasks,
 } from './tasks/index'
 
+// Driver "paperwork submitted" (plans/*-driver-paperwork-submitted.md)
+export type {
+  PaperworkMethod,
+  PaperworkStatus,
+  PaperworkAssigneeKind,
+  PaperworkAssignee,
+  PaperworkOrderPeople,
+  PaperworkSubmissionSummary,
+} from './paperwork/index'
+export {
+  PAPERWORK_METHODS,
+  PAPERWORK_STATUSES,
+  PAPERWORK_RESUBMIT_AFTER_MS,
+  PAPERWORK_PENDING_STALE_MS,
+  isPaperworkMethod,
+  toSalesmanCode,
+  choosePaperworkAssignees,
+  paperworkSubmitBlocker,
+} from './paperwork/index'
+
 // Notifications (Activity feed type registry — plans/todo/task-queue-and-activity-feed.md)
 export type {
   NotificationChannel,

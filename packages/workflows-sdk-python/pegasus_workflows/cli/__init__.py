@@ -4,7 +4,8 @@ A Typer application wiring together the Automation developer flow:
 
 * ``init`` — scaffold a new Automation project.
 * ``diagram`` — emit a prompt for your own coding agent to draw the Mermaid
-  Automation diagram (no LLM/API key needed — bring your own agent).
+  diagram of each Automation or durable Workflow (no LLM/API key needed — bring
+  your own agent).
 * ``package`` — zip each declared Automation into ``dist/``.
 * ``push`` — package, then upload + finalize against the Pegasus API.
 * ``run`` — trigger a server-side execution of a curated Automation.

@@ -54,3 +54,17 @@ def test_artifact_excludes_pycache(workflow_project: Path) -> None:
 def test_package_writes_into_dist(workflow_project: Path) -> None:
     package_project(workflow_project)
     assert (workflow_project / "dist").is_dir()
+
+
+def test_missing_diagram_error_names_the_kind(workflow_project: Path) -> None:
+    from pegasus_workflows.cli.package import package_project
+    from pegasus_workflows.manifest import ManifestError
+
+    (workflow_project / "demo" / "workflow.mmd").unlink()
+    with pytest.raises(ManifestError, match=r"^Automation demo: demo/workflow\.mmd not found"):
+        package_project(workflow_project)
+
+    toml = workflow_project / "pegasus-workflows.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + 'kind = "workflow"\n', encoding="utf-8")
+    with pytest.raises(ManifestError, match=r"^Workflow demo: demo/workflow\.mmd not found"):
+        package_project(workflow_project)

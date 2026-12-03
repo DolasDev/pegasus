@@ -30,6 +30,7 @@ import type { SQSEvent, SQSBatchResponse, SQSRecord } from 'aws-lambda'
 import { Prisma } from '@prisma/client'
 import { db } from './db'
 import { emitTenantEvent } from './lib/domain-events'
+import { applyPaperworkTaskCompleted } from './lib/paperwork-received'
 import { createLogger } from './lib/logger'
 
 const logger = createLogger('pegasus-integration-event-map')
@@ -132,6 +133,11 @@ async function processRecord(record: SQSRecord): Promise<void> {
       return
     }
     await emitTenantEvent(tx, { tenantId, eventType, payload })
+    // A driver's paperwork task: mark it received and notify, in the claim's
+    // transaction, so a redelivery can neither skip nor repeat it.
+    if (eventType === 'pegii.task.completed') {
+      await applyPaperworkTaskCompleted(tx, tenantId, payload)
+    }
     logger.info('integration event mapped to domain event', {
       eventId,
       tenantId,

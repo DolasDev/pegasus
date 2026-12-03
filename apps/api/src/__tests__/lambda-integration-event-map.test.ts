@@ -39,6 +39,9 @@ vi.mock('../db', () => ({
   },
 }))
 
+const { mockApplyPaperwork } = vi.hoisted(() => ({ mockApplyPaperwork: vi.fn() }))
+vi.mock('../lib/paperwork-received', () => ({ applyPaperworkTaskCompleted: mockApplyPaperwork }))
+
 import { handler, deriveEventType } from '../lambda-integration-event-map'
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -133,5 +136,30 @@ describe('integration-event mapper', () => {
     const res = await handler(sqsEvent([bad, good]))
     expect(res.batchItemFailures).toEqual([{ itemIdentifier: 'bad' }])
     expect(mockDomainEventCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies a Task.Completed to paperwork in the claim transaction', async () => {
+    const payload = { taskId: 9001, orderNum: 5150, completedByCode: 21 }
+    const res = await handler(
+      sqsEvent([ebRecord({ detailType: 'Task.Completed', detail: { payload } })]),
+    )
+    expect(res.batchItemFailures).toEqual([])
+    expect(mockDomainEventCreate).toHaveBeenCalledWith({
+      data: { tenantId: 'tenant-1', eventType: 'pegii.task.completed', payload },
+    })
+    expect(mockApplyPaperwork).toHaveBeenCalledWith(mockTx, 'tenant-1', payload)
+  })
+
+  it('does not apply a repeat Task.Completed, nor any other event', async () => {
+    mockInboxUpdateMany.mockResolvedValueOnce({ count: 0 })
+    await handler(sqsEvent([ebRecord({ detailType: 'Task.Completed' })]))
+    await handler(sqsEvent([ebRecord()]))
+    expect(mockApplyPaperwork).not.toHaveBeenCalled()
+  })
+
+  it('retries the record when the paperwork update fails', async () => {
+    mockApplyPaperwork.mockRejectedValueOnce(new Error('db down'))
+    const res = await handler(sqsEvent([ebRecord({ detailType: 'Task.Completed' })]))
+    expect(res.batchItemFailures).toEqual([{ itemIdentifier: 'sqs-msg-1' }])
   })
 })
