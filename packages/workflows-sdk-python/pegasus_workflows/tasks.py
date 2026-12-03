@@ -218,8 +218,12 @@ async def await_task(task_id: str | int, *, timeout: timedelta | None = None) ->
 
     Returns:
         The closed task, the same shape as ``PegasusClient.get_task``:
-        ``status == "closed"``, with ``reason``, ``closedAt`` / ``completedAt``
-        and ``store``.
+        ``status == "closed"``, with ``outcome`` (``"done"`` or
+        ``"cancelled"``), ``reason``, ``closedAt`` / ``completedAt`` and
+        ``store``. A cloud task with predicates can be closed by the platform
+        itself (0.75.0+): ``outcome "done"`` with reason ``"auto: satisfied"``,
+        or ``outcome "cancelled"`` with reason ``"auto: no longer applies"``.
+        Check ``outcome`` before treating the work as done.
 
     Raises:
         TaskAwaitTimeout: ``timeout`` ran out before the task closed.

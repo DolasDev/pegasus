@@ -245,6 +245,8 @@ def test_cli_put_maps_options_to_the_call(cli: None) -> None:
             "description": None,
             "priority": None,
             "due_in_days": 2,
+            "applies_when": None,
+            "satisfied_when": None,
         },
     )
     assert "wrote confirm-oa v3" in result.output
