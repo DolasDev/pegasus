@@ -309,3 +309,24 @@ may still edit the rating, and the last write wins; the fix for stale screens re
 was declined. A request that changes at least one rating is one
 billable action whatever the batch size (the `WriteOrder` precedent). Rating timestamps are not
 exposed: `updated_at` is the whole row's, in the site's local time.
+
+## Document generation: Typst, rendered in a no-network Lambda (2026-12-03)
+
+Pegasus generates its own customer documents (estimates, the rights-booklet
+receipt, later the bill of lading) with **Typst**, not JasperReports. Jasper's
+JRXML expressions compile to Java/Groovy, so a tenant-authored template would be
+code running on our servers, and the format is poor for AI authoring. Typst is
+plain text, compiles in tens of milliseconds, and can report where each e-sign
+field landed (`metadata` + `query`). Design and phases are in
+`plans/todo/document-generation-typst.md`; Phase 1 is `plans/in-progress/typst-render.md`.
+
+The renderer (`DocumentsStack` `DocumentRenderFunction`) is pure compute over
+untrusted templates:
+
+- **no network:** isolated subnets, no NAT, no endpoints, a security group with
+  no egress; the child process also gets a blackholed `*_PROXY`;
+- **a disposable child process per render,** SIGKILLed at 10 s;
+- **no secrets or grants.**
+
+A stored render is never re-rendered: the result carries the SHA-256, the Typst
+version and the binding version, and the caller fixes `creationTimestamp`.

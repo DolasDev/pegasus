@@ -1,0 +1,30 @@
+{
+  "carrier": { "name": "Example Van Lines, Inc.", "usdot": "1234567", "mc": "654321" },
+  "shipper": { "name": "Jane Q. Customer", "phone": "(217) 555-0142" },
+  "order": {
+    "number": "NW-2026-004211",
+    "origin": "Springfield, IL 62704",
+    "destination": "Austin, TX 78704",
+    "pickupDate": "2026-12-14"
+  },
+  "estimate": {
+    "number": "EST-2026-0911",
+    "date": "2026-12-03",
+    "type": "non-binding",
+    "basis": "volume",
+    "surveyWaived": false,
+    "surveyDate": "2026-12-01",
+    "estimatedCubicFeet": 1050,
+    "conversion": { "lbsPerCubicFoot": 7 },
+    "estimatedWeightLbs": 7350,
+    "articles": ["Upright piano", "King bed", "Sectional sofa", "Dining table (6 chairs)"],
+    "lines": [
+      { "description": "Linehaul transportation, 7,350 lbs, 1,012 miles", "amountCents": 421000 },
+      { "description": "Packing and materials", "amountCents": 98000 },
+      { "description": "Piano handling (origin and destination)", "amountCents": 27500 },
+      { "description": "Fuel surcharge", "amountCents": 31575 }
+    ],
+    "totalCents": 578075,
+    "paymentForms": ["cashier's check", "money order", "Visa", "Mastercard"]
+  }
+}

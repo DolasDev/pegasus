@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import * as cdk from 'aws-cdk-lib'
 import { Template, Match } from 'aws-cdk-lib/assertions'
 import { DocumentsStack } from '../documents-stack'
@@ -156,5 +156,83 @@ describe('DocumentsStack — converter Lambda', () => {
     synth().hasResourceProperties('AWS::Logs::LogGroup', {
       RetentionInDays: 30,
     })
+  })
+})
+
+// The render Lambda compiles UNTRUSTED Typst templates. Its sandbox rests on
+// having no network at all (a computed `@preview` import dodges any lint), so
+// these assertions are the CI-visible proof of that — CI itself has network.
+describe('DocumentsStack — document render Lambda sandbox', () => {
+  type Res = { Type: string; Properties: Record<string, unknown> }
+  const resources = () => synth().toJSON()['Resources'] as Record<string, Res>
+  const ofType = (type: string) => Object.entries(resources()).filter(([, r]) => r.Type === type)
+
+  const renderFn = () => {
+    const fns = ofType('AWS::Lambda::Function').filter(
+      ([, r]) =>
+        (r.Properties['Environment'] as { Variables?: Record<string, string> } | undefined)
+          ?.Variables?.['DOCUMENT_RENDER_ASSETS_DIR'] !== undefined,
+    )
+    if (fns.length !== 1)
+      throw new Error(`expected exactly one render function, found ${fns.length}`)
+    return fns[0]!
+  }
+
+  it('runs on Node 24, x86_64 (matches the vendored linux-x64-gnu binary)', () => {
+    const [, fn] = renderFn()
+    expect(fn.Properties['Runtime']).toBe('nodejs24.x')
+    expect(fn.Properties['Architectures']).toEqual(['x86_64'])
+    expect(fn.Properties['Timeout']).toBe(30)
+  })
+
+  it('has no secret, no database URL and no bucket name in its environment', () => {
+    const [, fn] = renderFn()
+    const vars = (fn.Properties['Environment'] as { Variables: Record<string, unknown> }).Variables
+    expect(Object.keys(vars).sort()).toEqual([
+      'DOCUMENT_RENDER_ASSETS_DIR',
+      'LOG_LEVEL',
+      'NODE_ENV',
+    ])
+  })
+
+  it('its role grants nothing beyond logs + VPC ENIs (no S3, no Secrets Manager)', () => {
+    const [, fn] = renderFn()
+    const roleId = (fn.Properties['Role'] as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0]
+    const policies = ofType('AWS::IAM::Policy').filter(([, p]) =>
+      (p.Properties['Roles'] as { Ref: string }[]).some((r) => r.Ref === roleId),
+    )
+    expect(policies).toEqual([])
+    const managed = JSON.stringify(resources()[roleId]!.Properties['ManagedPolicyArns'])
+    expect(managed).toContain('AWSLambdaBasicExecutionRole')
+    expect(managed).toContain('AWSLambdaVPCAccessExecutionRole')
+  })
+
+  it('sits in isolated subnets of a VPC with no NAT, no IGW, no endpoints and no routes', () => {
+    expect(ofType('AWS::EC2::NatGateway')).toEqual([])
+    expect(ofType('AWS::EC2::InternetGateway')).toEqual([])
+    expect(ofType('AWS::EC2::VPCEndpoint')).toEqual([])
+    expect(ofType('AWS::EC2::Route')).toEqual([])
+    const [, fn] = renderFn()
+    expect(fn.Properties['VpcConfig']).toBeDefined()
+  })
+
+  it("its security group allows no outbound traffic (only CDK's disallow-all placeholder)", () => {
+    const [, fn] = renderFn()
+    const sgIds = (
+      fn.Properties['VpcConfig'] as { SecurityGroupIds: { 'Fn::GetAtt': [string, string] }[] }
+    ).SecurityGroupIds.map((g) => g['Fn::GetAtt'][0])
+    expect(sgIds).toHaveLength(1)
+    const sg = resources()[sgIds[0]!]!
+    expect(sg.Properties['SecurityGroupIngress']).toBeUndefined()
+    expect(sg.Properties['SecurityGroupEgress']).toEqual([
+      {
+        CidrIp: '255.255.255.255/32',
+        Description: 'Disallow all traffic',
+        FromPort: 252,
+        IpProtocol: 'icmp',
+        ToPort: 86,
+      },
+    ])
+    expect(ofType('AWS::EC2::SecurityGroupEgress')).toEqual([])
   })
 })

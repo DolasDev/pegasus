@@ -7,10 +7,17 @@
 // The converter Lambda is triggered by S3 ObjectCreated events. It filters
 // for keys containing `/original/` (mid-key segment — S3 prefix filters
 // can't match this, so the filter runs in the Lambda itself).
+//
+// It also owns the document RENDER Lambda (Typst → PDF; apps/api/src/
+// lambda-document-render.ts). That one is pure compute over untrusted
+// templates, so it runs with NO network (isolated subnets, no NAT, no VPC
+// endpoints, a security group with no egress), no DB secret and no S3 grant.
+// See plans/in-progress/typst-render.md K3.
 // ---------------------------------------------------------------------------
 
 import * as path from 'path'
 import * as cdk from 'aws-cdk-lib'
+import * as ec2 from 'aws-cdk-lib/aws-ec2'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
@@ -21,6 +28,8 @@ import { type Construct } from 'constructs'
 
 export class DocumentsStack extends cdk.Stack {
   public readonly bucket: s3.IBucket
+  /** Synchronously invoked by the API's document generation (Phase 2). */
+  public readonly renderFunction: lambda.IFunction
 
   constructor(scope: Construct, id: string, props: cdk.StackProps = {}) {
     super(scope, id, props)
@@ -115,6 +124,85 @@ export class DocumentsStack extends cdk.Stack {
     // filter on the mid-key `/original/` segment. The Lambda handler itself
     // skips non-original keys (see lambda-document-converter.ts).
     bucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.LambdaDestination(converterFn))
+
+    // ---------------------------------------------------------------------------
+    // Render Lambda — Typst templates → PDF, sandboxed (no network at all)
+    // ---------------------------------------------------------------------------
+
+    // A VPC whose only purpose is to have NO route anywhere. Isolated subnets
+    // only: no IGW, no NAT, no endpoints. Lambda logs still reach CloudWatch
+    // (the Lambda service ships them, not the function's ENI). The cost is the
+    // ENIs only. This is the control that stops a template's `@preview`
+    // package import from reaching packages.typst.org — a text lint cannot,
+    // because a computed import string dodges it.
+    const renderVpc = new ec2.Vpc(this, 'RenderVpc', {
+      vpcName: 'pegasus-document-render-vpc',
+      ipAddresses: ec2.IpAddresses.cidr('10.30.0.0/16'),
+      maxAzs: 2,
+      natGateways: 0,
+      subnetConfiguration: [
+        { name: 'render-isolated', subnetType: ec2.SubnetType.PRIVATE_ISOLATED, cidrMask: 24 },
+      ],
+      // Nothing uses the default SG (the function gets renderSg below), and
+      // restricting it needs a custom-resource Lambda this stack can do without.
+      restrictDefaultSecurityGroup: false,
+    })
+
+    const renderSg = new ec2.SecurityGroup(this, 'RenderSecurityGroup', {
+      vpc: renderVpc,
+      description: 'Document render Lambda - no inbound, no outbound',
+      // CDK then writes its placeholder "disallow all" egress rule
+      // (255.255.255.255/32, ICMP 252/86) instead of 0.0.0.0/0.
+      allowAllOutbound: false,
+      allowAllIpv6Outbound: false,
+    })
+
+    const renderLogGroup = new logs.LogGroup(this, 'RenderLogGroup', {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    })
+
+    const renderAssetsSrc = path.join(__dirname, '../../../../apps/api/src/document-render/assets')
+
+    const renderFn = new nodejs.NodejsFunction(this, 'DocumentRenderFunction', {
+      runtime: lambda.Runtime.NODEJS_24_X,
+      // The napi binary in nodeModules is the linux-x64-gnu build.
+      architecture: lambda.Architecture.X86_64,
+      entry: path.join(__dirname, '../../../../apps/api/src/lambda-document-render.ts'),
+      handler: 'handler',
+      environment: {
+        NODE_ENV: 'production',
+        LOG_LEVEL: 'INFO',
+        DOCUMENT_RENDER_ASSETS_DIR: '/var/task/document-render-assets',
+      },
+      bundling: {
+        minify: true,
+        sourceMap: true,
+        externalModules: ['@aws-sdk/*', '@myriaddreamin/typst-ts-node-compiler'],
+        // napi `.node` binary — esbuild cannot bundle it. Root-resolvable by
+        // declaration (root package.json devDependencies + its note).
+        nodeModules: ['@myriaddreamin/typst-ts-node-compiler'],
+        // Fonts, the `pegasus/` stdlib and the platform templates are read
+        // from disk at runtime (document-render/assets.ts); esbuild can't see
+        // those reads, so copy them next to index.js.
+        commandHooks: {
+          beforeBundling: () => [],
+          beforeInstall: () => [],
+          afterBundling: (_inputDir, outputDir) => [
+            `cp -R ${renderAssetsSrc} ${outputDir}/document-render-assets`,
+          ],
+        },
+      },
+      vpc: renderVpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+      securityGroups: [renderSg],
+      // One compile is ~10-100 ms; the child is SIGKILLed at 10 s
+      // (RENDER_LIMITS.timeoutMs). 30 s leaves room for a cold start + spawn.
+      memorySize: 1024,
+      timeout: cdk.Duration.seconds(30),
+      logGroup: renderLogGroup,
+    })
+    this.renderFunction = renderFn
 
     // ---------------------------------------------------------------------------
     // Outputs

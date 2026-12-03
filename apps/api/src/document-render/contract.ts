@@ -1,0 +1,136 @@
+// ---------------------------------------------------------------------------
+// Document render contract — what the render Lambda accepts and returns.
+//
+// The render Lambda is PURE COMPUTE: template files + data in, PDF bytes +
+// e-sign field metadata out. It holds no DB secret, no S3 grant and has no
+// network (plans/in-progress/typst-render.md K3). Callers (the Phase 2
+// generation API) store the bytes; a stored record is never re-rendered, so
+// `typstVersion` and `rendererPackageVersion` travel with every result.
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod'
+
+/**
+ * Hard caps. The response must fit a synchronous Lambda invoke payload (6 MB
+ * per the Lambda quotas page — re-check if this is raised), and the PDF is
+ * base64 in JSON (4/3 inflation), so the PDF cap sits well under 6/(4/3).
+ */
+export const RENDER_LIMITS = {
+  /** Sum of all template file bytes plus the JSON-encoded data. */
+  maxInputBytes: 2 * 1024 * 1024,
+  maxFiles: 64,
+  maxPages: 200,
+  maxPdfBytes: 4 * 1024 * 1024,
+  /** Wall-clock budget for one compile; the child process is SIGKILLed after. */
+  timeoutMs: 10_000,
+} as const
+
+/** Template-relative path, e.g. `main.typ`, `img/logo.png`. */
+const TemplatePath = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/, 'path may contain letters, digits, _ . / - only')
+
+export const TemplateFile = z.union([
+  z.object({ text: z.string() }).strict(),
+  z.object({ base64: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'invalid base64') }).strict(),
+])
+export type TemplateFile = z.infer<typeof TemplateFile>
+
+export const RenderRequest = z
+  .object({
+    /** Entry file within `files`. */
+    entry: TemplatePath.default('main.typ'),
+    files: z.record(TemplatePath, TemplateFile),
+    /** Any JSON value; the template reads it as `json(bytes(sys.inputs.data))`. */
+    data: z.unknown(),
+    /**
+     * PDF creation time, unix SECONDS. Required so the same request always
+     * yields the same bytes (and hash): the caller decides the timestamp.
+     */
+    creationTimestamp: z.number().int().nonnegative(),
+  })
+  .strict()
+export type RenderRequest = z.infer<typeof RenderRequest>
+
+/**
+ * One e-sign field as the stdlib `field()` records it
+ * (`assets/stdlib/pegasus/esign.typ`). Coordinates: PostScript points, origin
+ * at the page's TOP-LEFT, y grows down, page 1-based; (x, y) is the box's
+ * top-left corner. PDF user space is bottom-left: `yPdf = pageHeight - y - h`.
+ */
+export const EsignField = z
+  .object({
+    id: z.string().min(1).max(120),
+    kind: z.union([
+      z.enum(['signature', 'initials', 'date', 'text']),
+      z.string().regex(/^choice:[A-Za-z0-9_.-]+$/),
+    ]),
+    label: z.string(),
+    required: z.boolean(),
+    /** Who completes it; the customer portal shows only `shipper` fields. */
+    signer: z.enum(['shipper', 'carrier']),
+    page: z.number().int().positive(),
+    x: z.number().nonnegative(),
+    y: z.number().nonnegative(),
+    w: z.number().positive(),
+    h: z.number().positive(),
+    pageWidth: z.number().positive(),
+    pageHeight: z.number().positive(),
+  })
+  .strict()
+export type EsignField = z.infer<typeof EsignField>
+
+export interface RenderDiagnostic {
+  severity: 'error' | 'warning'
+  message: string
+  /** Template-relative path, when the compiler attributes one. */
+  path?: string
+  /** 1-based, when the compiler has a source span. */
+  line?: number
+  column?: number
+}
+
+export type RenderErrorCode =
+  | 'INVALID_REQUEST'
+  | 'LINT_FAILED'
+  | 'INPUT_TOO_LARGE'
+  | 'COMPILE_FAILED'
+  | 'FONT_NOT_AVAILABLE'
+  | 'FIELDS_INVALID'
+  | 'TOO_MANY_PAGES'
+  | 'PDF_TOO_LARGE'
+  | 'TIMEOUT'
+  | 'RENDERER_CRASHED'
+
+export interface RenderSuccess {
+  ok: true
+  pdfBase64: string
+  /** Hex SHA-256 of the PDF bytes. */
+  sha256: string
+  pageCount: number
+  fields: EsignField[]
+  /** `sys.version` as Typst reports it, e.g. "0.14.0". */
+  typstVersion: string
+  /** The exact npm version of the compiler binding. */
+  rendererPackageVersion: string
+  warnings: RenderDiagnostic[]
+}
+
+export interface RenderFailure {
+  ok: false
+  code: RenderErrorCode
+  message: string
+  diagnostics: RenderDiagnostic[]
+}
+
+export type RenderResult = RenderSuccess | RenderFailure
+
+export function failure(
+  code: RenderErrorCode,
+  message: string,
+  diagnostics: RenderDiagnostic[] = [],
+): RenderFailure {
+  return { ok: false, code, message, diagnostics }
+}

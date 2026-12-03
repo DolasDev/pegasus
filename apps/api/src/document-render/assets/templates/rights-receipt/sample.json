@@ -1,0 +1,10 @@
+{
+  "carrier": { "name": "Example Van Lines, Inc.", "usdot": "1234567" },
+  "shipper": { "name": "Jane Q. Customer" },
+  "order": { "number": "NW-2026-004211" },
+  "publications": { "readyToMove": true, "yourRights": true },
+  "links": {
+    "readyToMove": "https://www.fmcsa.dot.gov/protect-your-move/ready-move-tips-successful-interstate-move",
+    "yourRights": "https://www.fmcsa.dot.gov/protect-your-move/your-rights-and-responsibilities-when-you-move"
+  }
+}
