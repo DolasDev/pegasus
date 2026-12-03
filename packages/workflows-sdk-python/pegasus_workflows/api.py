@@ -3800,9 +3800,10 @@ class PegasusClient:
 
         Args:
             order_id: The order (pegII order number, digits).
-            task_type: On legacy, a type the site lets the cloud create — today
-                only ``"Pulse Follow-Up"`` (anything else is a 400
-                ``UNKNOWN_TASK_TYPE``). Free text on cloud.
+            task_type: On legacy, a type the site lets the cloud create —
+                ``"Pulse Follow-Up"``, plus ``"Paperwork Submitted"`` (the
+                driver app's) on a site advertising ``pegii.tasks.paperwork.v1``
+                (anything else is a 400 ``UNKNOWN_TASK_TYPE``). Free text on cloud.
             title: Up to 200 characters.
             due_date: A ``date`` or ``"YYYY-MM-DD"`` (a ``datetime``'s time is
                 dropped). **Required on legacy** — a task with no due date would

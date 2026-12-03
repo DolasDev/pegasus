@@ -28,6 +28,17 @@ follows [Semantic Versioning](https://semver.org/).
   fails `package`/`push` with `Workflow <name>: … not found` instead of
   `Automation <name>: …`. The diagram has always been required for both kinds.
 
+## 0.72.1
+
+### Changed — docs only
+
+- `create_task` on legacy: a site whose build advertises `pegii.tasks.paperwork.v1` also
+  accepts the task type `"Paperwork Submitted"` (the Pegasus driver app creates it when a
+  driver says a shipment's paperwork was submitted; a Workflow normally shouldn't). On such
+  a site, completing any task the cloud created fires the integration event
+  `pegii.task.completed` (in the live event catalog). README, MCP guide and the
+  `create_task` docstring no longer say `"Pulse Follow-Up"` is the only type.
+
 ## 0.72.0
 
 ### Added — event catalog

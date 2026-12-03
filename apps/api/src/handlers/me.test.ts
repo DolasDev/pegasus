@@ -10,6 +10,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../types'
+
+const { mockSiteReady } = vi.hoisted(() => ({ mockSiteReady: vi.fn() }))
+vi.mock('../lib/driver-paperwork', () => ({ sitePaperworkReady: mockSiteReady }))
+
 import { meHandler } from './me'
 import { ALL_ACTIONS, Actions } from '../authz/actions'
 import { _clearAuthzCache } from '../lib/authz'
@@ -205,6 +209,7 @@ describe('GET /driver', () => {
         userId: 'user-1',
         driverEtaEnabled: false,
         driverWeightEnabled: false,
+        driverPaperworkEnabled: false,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -223,6 +228,7 @@ describe('GET /driver', () => {
         userId: 'user-1',
         driverEtaEnabled: false,
         driverWeightEnabled: false,
+        driverPaperworkEnabled: false,
       },
     })
   })
@@ -256,6 +262,30 @@ describe('GET /driver', () => {
     expect(body.data).toMatchObject({ driverEtaEnabled: false, driverWeightEnabled: true })
   })
 
+  it('turns paperwork on only with the opt-in AND a site that has the paperwork build', async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const paperwork = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data[
+        'driverPaperworkEnabled'
+      ]
+    }
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    mockSiteReady.mockResolvedValue(true)
+    expect(await paperwork()).toBe(false)
+    expect(mockSiteReady).not.toHaveBeenCalled()
+
+    mockTenantFind.mockResolvedValue({
+      appSettings: { operations: { driverPaperworkSubmit: true } },
+    })
+    expect(await paperwork()).toBe(true)
+    expect(mockSiteReady).toHaveBeenCalledWith(expect.anything(), 'tenant-1', undefined)
+
+    mockSiteReady.mockResolvedValue(false)
+    expect(await paperwork()).toBe(false)
+  })
+
   it('returns null without a DB lookup for an unresolved user (M2M / service account)', async () => {
     const res = await buildDriverApp(undefined).request('/driver')
     expect(res.status).toBe(200)
@@ -266,6 +296,7 @@ describe('GET /driver', () => {
         userId: null,
         driverEtaEnabled: false,
         driverWeightEnabled: false,
+        driverPaperworkEnabled: false,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()

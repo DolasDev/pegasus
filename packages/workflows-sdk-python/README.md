@@ -1255,8 +1255,11 @@ the store the id belongs to.
     coordinator sees it like one they added: they can edit and complete it there,
     and MoveManager never re-dates it. Its grid text is the title, uppercased and
     cut to 50; the full title is kept. `task_type` must be one the site lets the
-    cloud create: today only `"Pulse Follow-Up"`; anything else is 400
-    `UNKNOWN_TASK_TYPE`.
+    cloud create: `"Pulse Follow-Up"`, plus `"Paperwork Submitted"` on a site
+    whose build advertises `pegii.tasks.paperwork.v1` (the driver app creates
+    those; a Workflow normally shouldn't). Anything else is 400
+    `UNKNOWN_TASK_TYPE`. On such a site, completing a task the cloud created
+    also fires the `pegii.task.completed` event (see the event catalog).
   - `due_date` is **required on legacy** (no role and no `due_date` is a
     `ValueError`; a role routed to legacy is 400 `DUE_DATE_REQUIRED`) and optional
     on cloud.

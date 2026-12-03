@@ -26,6 +26,7 @@ export const NOTIFICATION_TYPES = [
   'task.blocked',
   'workflow.message',
   'support.reply',
+  'paperwork.received',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
@@ -46,6 +47,11 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
   'workflow.message': { label: 'Updates from your company’s automations', defaultChannel: 'feed' },
   // The operator answered the user's own support thread.
   'support.reply': { label: 'Pegasus support replies to you', defaultChannel: 'feed' },
+  // The office confirmed a shipment's paperwork that the driver said was submitted.
+  'paperwork.received': {
+    label: 'The office confirms your paperwork was received',
+    defaultChannel: 'push',
+  },
 }
 
 export function isNotificationType(v: unknown): v is NotificationType {
