@@ -290,6 +290,18 @@ export {
   redactContactDetails,
 } from './support/index'
 
+// Payments context (online payments through Stripe Connect)
+export type { PaymentAccountStatus, PaymentAccountFlags, PlatformFee } from './payments/index'
+export {
+  PAYMENT_ACCOUNT_STATUSES,
+  MAX_PLATFORM_FEE_BPS,
+  MAX_PLATFORM_FEE_FLAT_CENTS,
+  paymentAccountStatus,
+  validatePlatformFee,
+  applicationFeeCents,
+  isStripeAccountId,
+} from './payments/index'
+
 // Labor context (driver-private cash-labor crews)
 export type {
   CrewInput,

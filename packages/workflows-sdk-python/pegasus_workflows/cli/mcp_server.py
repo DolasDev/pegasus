@@ -42,6 +42,7 @@ Tools
 ``diagram_prompt(project_dir, workflow=None)``
     Build the bring-your-own-agent prompt(s) for drawing each ``workflow.mmd`` —
     the calling agent produces the Mermaid diagram itself (read-only, no network).
+    Durable Workflows get the shape and label conventions in their prompt.
 ``package_project(project_dir)``
     Package declared Automations into ``dist/`` (wraps ``pegasus-workflows package``).
 ``validate_integration_config(integration_id, mapping, rules, corpus, base_url, token)``
@@ -80,7 +81,7 @@ from ..manifest import (
     ManifestError,
     load_manifest,
 )
-from .diagram import build_diagram_prompt, gather_source
+from .diagram import WORKFLOW_DIAGRAM_CONVENTIONS, build_diagram_prompt, gather_source
 from .init import render_project
 from .package import package_project as _pkg_project
 
@@ -476,17 +477,20 @@ scheduled runs and retried activities are normal. Keys match
 ``list_workflow_state(ns, prefix=...)``. In dry-run, writes are captured and
 not visible to later reads.
 
-## Automation diagram (required to publish)
+## Diagram (required to publish, Automations and Workflows alike)
 
-Every Automation must ship a Mermaid diagram at ``<source_dir>/workflow.mmd``. The
-tenant UI renders it so business users can confirm the Automation matches their
-rules, and ``package`` / ``push`` fail without it. There is no AI service that
-draws it for you — **you, the coding agent, draw it.** Call the ``diagram_prompt``
-tool to get each Automation's source plus the exact output path and formatting
-rules, produce a Mermaid ``flowchart TD`` that faithfully reflects the control
-flow (no invented steps), and write it to the path the tool names.
+Every Automation and every durable Workflow must ship a Mermaid diagram at
+``<source_dir>/workflow.mmd``. The tenant UI renders it so business users can
+confirm it matches their rules, and ``package`` / ``push`` fail without it. There
+is no AI service that draws it for you — **you, the coding agent, draw it.** Call
+the ``diagram_prompt`` tool to get each one's source plus the exact output path
+and formatting rules, produce a Mermaid ``flowchart TD`` that faithfully reflects
+the control flow (no invented steps), and write it to the path the tool names.
 ``scaffold_workflow`` seeds a starter ``workflow.mmd`` so a fresh project already
-publishes; refine it before publishing for real.
+publishes; refine it before publishing for real. For a durable Workflow
+(``kind = "workflow"``) the prompt includes these conventions:
+
+""" + WORKFLOW_DIAGRAM_CONVENTIONS + """
 
 ## Durable Workflows (``kind = "workflow"``)
 
@@ -863,13 +867,16 @@ def resource_reference_manifest() -> str:
         "(SDK 0.69.0+); nothing in the manifest declares either. Signal and query\n"
         "names starting ``pegasus.`` are reserved for the platform and refused.\n"
         "Each kind's fields are refused on the other kind.\n\n"
-        "## Packaging requirement — Automation diagram\n\n"
-        f"Every Automation must ship a Mermaid diagram at ``<source_dir>/{DIAGRAM_FILENAME}``.\n"
-        "``package`` (and ``push``) hard-fail without it. Through MCP, call the\n"
-        "``diagram_prompt`` tool to get each Automation's source + exact output path,\n"
-        "draw the ``flowchart TD`` yourself, and write it to that path before\n"
-        "``package_project``. ``scaffold_workflow`` seeds a starter diagram so a\n"
-        "fresh project already packages.\n\n"
+        "## Packaging requirement — diagram (both kinds)\n\n"
+        "Every Automation and every durable Workflow must ship a Mermaid diagram at\n"
+        f"``<source_dir>/{DIAGRAM_FILENAME}``. ``package`` (and ``push``) hard-fail\n"
+        "without it. Through MCP, call the ``diagram_prompt`` tool to get each one's\n"
+        "source + exact output path, draw the ``flowchart TD`` yourself, and write it\n"
+        "to that path before ``package_project``. ``scaffold_workflow`` seeds a\n"
+        "starter diagram so a fresh project already packages. A durable Workflow's\n"
+        "diagram follows these conventions (the prompt repeats them):\n\n"
+        + WORKFLOW_DIAGRAM_CONVENTIONS
+        + "\n"
         "## Manifest fields (``Manifest`` dataclass)\n\n"
         + "\n".join(field_lines)
         + "\n\n"
@@ -1277,14 +1284,16 @@ def _manifest_to_dict(m: Manifest) -> dict[str, Any]:
 
 
 def tool_diagram_prompt(project_dir: str, workflow: str | None = None) -> dict[str, Any]:
-    """Build the bring-your-own-agent diagram prompt(s) for a project's Automations.
+    """Build the bring-your-own-agent diagram prompt(s) for a project's
+    Automations and durable Workflows.
 
     Returns the same prompt the ``pegasus-workflows diagram`` CLI prints — each
-    Automation's Python source plus the exact ``<source_dir>/workflow.mmd`` output
-    path and Mermaid formatting rules — so the calling agent draws the
+    one's Python source plus the exact ``<source_dir>/workflow.mmd`` output path
+    and Mermaid formatting rules (and, for ``kind = "workflow"``, the durable
+    Workflow shape and label conventions) — so the calling agent draws the
     ``flowchart TD`` itself and writes it to that path. A ``workflow.mmd`` is
     required to package/publish. Read-only: gathers source and returns text, no
-    network and no write. Pass *workflow* to scope to a single Automation name.
+    network and no write. Pass *workflow* to scope to a single name.
 
     Returns:
         ``{"ok": True, "prompts": [{"workflow", "out_path", "exists", "prompt"}, ...]}``
@@ -1299,7 +1308,10 @@ def tool_diagram_prompt(project_dir: str, workflow: str | None = None) -> dict[s
     if workflow is not None:
         manifests = [m for m in manifests if m.name == workflow]
         if not manifests:
-            return {"ok": False, "error": f"no Automation named {workflow!r} in this project"}
+            return {
+                "ok": False,
+                "error": f"no Automation or Workflow named {workflow!r} in this project",
+            }
 
     prompts: list[dict[str, Any]] = []
     for m in manifests:
@@ -1307,7 +1319,7 @@ def tool_diagram_prompt(project_dir: str, workflow: str | None = None) -> dict[s
         if not source_dir.is_dir():
             return {
                 "ok": False,
-                "error": f"Automation {m.name}: source_dir '{m.source_dir}' not found",
+                "error": f"{m.kind_label} {m.name}: source_dir '{m.source_dir}' not found",
             }
         out_path = f"{m.source_dir}/{DIAGRAM_FILENAME}"
         prompts.append(
@@ -1315,7 +1327,9 @@ def tool_diagram_prompt(project_dir: str, workflow: str | None = None) -> dict[s
                 "workflow": m.name,
                 "out_path": out_path,
                 "exists": (source_dir / DIAGRAM_FILENAME).is_file(),
-                "prompt": build_diagram_prompt(m.name, out_path, gather_source(source_dir)),
+                "prompt": build_diagram_prompt(
+                    m.name, out_path, gather_source(source_dir), kind=m.kind
+                ),
             }
         )
     return {"ok": True, "prompts": prompts}
@@ -1343,8 +1357,9 @@ def tool_package_project(project_dir: str) -> dict[str, Any]:
                 "ok": False,
                 "error": message,
                 "remedy": (
-                    f"An Automation diagram ({DIAGRAM_FILENAME}) is required to package. "
-                    "Call the `diagram_prompt` tool to get each Automation's source and "
+                    f"A diagram ({DIAGRAM_FILENAME}) is required to package an Automation "
+                    "or durable Workflow. Call the `diagram_prompt` tool to get each one's "
+                    "source and "
                     "output path, draw the Mermaid `flowchart TD` yourself, write it to "
                     "the path the tool names, then call `package_project` again."
                 ),
@@ -1503,7 +1518,11 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
 
     @server.tool()
     def diagram_prompt(project_dir: str, workflow: str | None = None) -> dict:  # type: ignore[type-arg]
-        """Build the BYO-agent prompt(s) for drawing each workflow.mmd (read-only, no network)."""
+        """Build the BYO-agent prompt(s) for drawing each workflow.mmd (read-only, no network).
+
+        A durable Workflow's prompt (kind = "workflow") includes the shape and label
+        conventions for timers, waits, signals, events, steps and tasks.
+        """
         return tool_diagram_prompt(project_dir, workflow)
 
     @server.tool()

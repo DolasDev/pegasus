@@ -127,6 +127,19 @@ describe('GET /permissions', () => {
     })
   })
 
+  describe('capabilities.payments', () => {
+    afterEach(() => {
+      delete process.env['PAYMENTS_ENABLED']
+    })
+
+    it('follows PAYMENTS_ENABLED', async () => {
+      process.env['PAYMENTS_ENABLED'] = 'true'
+      const res = await buildApp(['tenant_admin'], null).app.request('/permissions')
+      const body = (await res.json()) as { capabilities: { payments: boolean } }
+      expect(body.capabilities.payments).toBe(true)
+    })
+  })
+
   describe('capabilities.longhaul', () => {
     it('is true when the tenant has a mssqlConnectionString', async () => {
       const { app, tenantFindUnique } = buildApp(['tenant_admin'], 'Server=legacy;Database=lh;')
@@ -137,6 +150,7 @@ describe('GET /permissions', () => {
         reporting: false,
         assistant: false,
         support: false,
+        payments: false,
       })
       expect(tenantFindUnique).toHaveBeenCalledWith({
         where: { id: 'test-tenant-id' },
@@ -152,6 +166,7 @@ describe('GET /permissions', () => {
         reporting: false,
         assistant: false,
         support: false,
+        payments: false,
       })
     })
 
@@ -168,6 +183,7 @@ describe('GET /permissions', () => {
         reporting: false,
         assistant: false,
         support: false,
+        payments: false,
       })
     })
   })

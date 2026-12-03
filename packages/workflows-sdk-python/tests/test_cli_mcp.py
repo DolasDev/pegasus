@@ -471,3 +471,39 @@ def test_registered_tools_are_only_safe_actions() -> None:
         "list_profiles",
     }
     assert tool_names == expected
+
+
+# ── durable-Workflow diagram conventions ────────────────────────────────────
+
+
+def test_diagram_prompt_passes_kind_for_durable_workflow(tmp_path: Path) -> None:
+    """The MCP path (what agents use) must get the Workflow conventions too."""
+    from pegasus_workflows.cli.diagram import WORKFLOW_DIAGRAM_CONVENTIONS
+    from pegasus_workflows.cli.init import render_project
+
+    project_dir = render_project("dgflow", tmp_path)
+    toml = project_dir / "pegasus-workflows.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + 'kind = "workflow"\n', encoding="utf-8")
+
+    result = tool_diagram_prompt(str(project_dir))
+    assert result["ok"] is True, result
+    prompt = result["prompts"][0]["prompt"]
+    assert WORKFLOW_DIAGRAM_CONVENTIONS in prompt
+    assert prompt.startswith("# Workflow: dgflow\n")
+
+
+def test_diagram_prompt_automation_has_no_workflow_conventions(tmp_path: Path) -> None:
+    from pegasus_workflows.cli.diagram import WORKFLOW_DIAGRAM_CONVENTIONS
+    from pegasus_workflows.cli.init import render_project
+
+    project_dir = render_project("dgauto", tmp_path)
+    prompt = tool_diagram_prompt(str(project_dir))["prompts"][0]["prompt"]
+    assert WORKFLOW_DIAGRAM_CONVENTIONS not in prompt
+
+
+def test_reference_texts_carry_the_one_conventions_constant() -> None:
+    """Guide + manifest reference reuse the same legend the prompt uses."""
+    from pegasus_workflows.cli.diagram import WORKFLOW_DIAGRAM_CONVENTIONS
+
+    assert WORKFLOW_DIAGRAM_CONVENTIONS in resource_guide_authoring()
+    assert WORKFLOW_DIAGRAM_CONVENTIONS in resource_reference_manifest()

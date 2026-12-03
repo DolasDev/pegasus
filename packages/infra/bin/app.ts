@@ -247,6 +247,13 @@ const SUPPORT_ADMIN_URL: Record<Exclude<EnvName, 'dev'>, string> = {
 }
 const supportAdminUrl = envName === 'dev' ? undefined : SUPPORT_ADMIN_URL[envName]
 
+// ── Online payments (plans/in-progress/online-payments.md, Phase 1a) ─────────
+// Ungates /api/v1/payments + the Stripe Connect webhook and grants the api Lambda
+// read on `pegasus/<env>/stripe/*`. OFF EVERYWHERE until Stripe test keys are
+// stored as `pegasus/staging/stripe/platform` (plan D11): flip staging first.
+const paymentsEnabled = false
+const paymentsWebUrl = feedbackPublicWebUrl
+
 // ── AI assistant models (plans/*/assistant-converse.md D8) ───────────────────
 // The Bedrock models the assistant may call. The IAM grant covers exactly this
 // list; the Lab's eval runner can pick any of them; chat uses the default.
@@ -545,6 +552,8 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   supportEnabled,
   ...(supportAdminUrl ? { supportAdminUrl } : {}),
   ...(alarmEmail ? { supportAlertEmail: alarmEmail } : {}),
+  paymentsEnabled,
+  ...(paymentsWebUrl ? { paymentsWebUrl } : {}),
 })
 apiStack.addDependency(cognitoStack)
 
