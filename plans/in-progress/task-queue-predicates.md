@@ -9,6 +9,22 @@
 **Goal:** A definition (or one task) says when its task **applies** and when it is **done**. The platform then completes or cancels cloud tasks on its own, from facts about the order, without polling legacy any more than the plan allows.
 **Status:** DRAFT 2026-12-03, building on the approved 3c design. Two refinements are noted under "Deviations".
 
+## Resume here (2026-12-03, mid-build)
+
+- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates` (off main `e2bfec54`). Nothing is pushed and no PR exists.
+- **Done and committed (steps 1–5):**
+  - `43a28946` plan;
+  - `7033c5e4` domain predicate + fact catalog (82 tests);
+  - `1dec2e68` API (migration `*_task_predicates`, definition predicates, `GET /pegii/tasks/facts`, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask` / `findByIdempotencyKey`, `lib/task-facts.ts`; 15 + 23 tests);
+  - `03055bc7` sweeper lane (d) + `lib/task-sweeper-account.ts` + infra metric names (sweeper 35 tests; infra bundle guard 11/11 after `npm run build -w @pegasus/domain`).
+- **Next (steps 6–9):**
+  - SDK, next free version: `git show origin/main:packages/workflows-sdk-python/pyproject.toml`; main was 0.72.0, so 0.73.0. Add `put_task_definition(applies_when=, satisfied_when=)`, `create_task(satisfied_when=)`, `get_task_facts()` (a `_READS` entry), the CLI `task-definitions facts` + put options (JSON via `--applies-when`/`--satisfied-when`), the MCP text, README, CHANGELOG, OpenAPI (already done), and harness parity.
+  - Then docs (GOTCHAS: the `api-stack.bundle` test needs a domain build), the full gate, a security pass on the REAL worktree diff (it touches `prisma/migrations` and `packages/infra`), `/workstream-finish`, publish, the authoring repo, and the staging check (step 9).
+- **Gotchas this session:**
+  - Test runs rewrite the coverage floors: `git checkout -- apps/api/vitest.config.ts packages/domain/vitest.config.ts`.
+  - `npm run build -w @pegasus/domain` touches `package-lock.json`: `git checkout -- package-lock.json`.
+  - Never commit `apps/e2e/.env.test`.
+
 ## Scope
 
 - **Cloud tasks only.** The sweeper never closes or cancels a legacy (MoveManager) task: closing one can fire `TriggerTasksUpdate` order writes.
