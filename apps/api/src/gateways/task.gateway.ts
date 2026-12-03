@@ -93,6 +93,12 @@ export interface TaskCreateInput {
   /** Cloud only: the TaskDefinition version the task is created from (3c). */
   definition?: { key: string; version: number }
   /**
+   * Cloud only (3c-2): the predicates in force for this task, already validated
+   * (the definition's, with the request's own satisfiedWhen winning). Any
+   * predicate schedules the task for the sweeper's re-evaluation lane.
+   */
+  predicates?: { appliesWhen: unknown | null; satisfiedWhen: unknown | null }
+  /**
    * What "the same request" means for idempotency, when the resolved fields
    * can drift between retries (a definition's due date is relative to today,
    * and its version can change). Absent = the resolved fields.

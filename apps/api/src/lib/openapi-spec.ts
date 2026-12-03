@@ -58,7 +58,7 @@ const TASK_SHAPE =
 
 /** A task definition (handlers/task-definitions.ts toTaskDefinitionResponse). */
 const TASK_DEFINITION_SHAPE =
-  '{key, version, title, owningRole, description, priority, dueInDays, retired, retiredAt, createdAt, createdByUserId}'
+  '{key, version, title, owningRole, description, priority, dueInDays, appliesWhen, satisfiedWhen, retired, retiredAt, createdAt, createdByUserId}'
 
 /** One sentence every task route repeats: the two stores (task queue plan TQ-D4). */
 const TASK_STORES_NOTE =
@@ -343,6 +343,18 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
       path: ['key'],
       query: [{ name: 'version', description: 'one specific version instead of the latest' }],
       responseDescription: `{data: ${TASK_DEFINITION_SHAPE.slice(0, -1)}, versions: [{version, createdAt, createdByUserId}]}} (with ?version=N: that version, no versions list). 404 NOT_FOUND.`,
+    },
+  ),
+  '/api/v1/pegii/tasks/facts': apiKeyGet(
+    'getPegiiTaskFacts',
+    'The task fact catalog: what a task predicate may read (ReadTaskDefinition)',
+    {
+      tags: ['pegII'],
+      responseDescription:
+        '{data: {facts: [{pattern, type: "bool"|"number"|"string"|"taskStatus", source: "order"|"cloud", description, values?, example}], operators: {<type>: [op]}, limits: {maxDepth, maxRules, maxInValues}, shape, semantics, evaluation}}. ' +
+        "A predicate is {path, op, value} | {all: [...]} | {any: [...]} over these facts, used by a task definition's appliesWhen / satisfiedWhen and by createPegiiTask's satisfiedWhen. " +
+        'Three-valued: a fact whose source is unavailable (no MoveManager site, a failed read) or that has no value (no planned date yet) is unknown, and so is any rule over it; the platform acts only on a definite answer. ' +
+        'Cloud tasks with a predicate are re-evaluated about every 15 minutes: satisfiedWhen true closes as done; appliesWhen false cancels.',
     },
   ),
   '/api/v1/pegii/tasks/{taskId}': apiKeyGet('getPegiiTask', 'Get a task (ReadTask)', {
@@ -3581,7 +3593,9 @@ export function getOpenApiSpec() {
           operationId: 'createPegiiTask',
           summary: 'Create a task on an order (CreateTask, billable on both stores)',
           description:
-            'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey?, definition? }. ' +
+            'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey?, definition?, satisfiedWhen? }. ' +
+            "satisfiedWhen (cloud only): a task predicate (getPegiiTaskFacts); the platform closes the task as done when it holds. It wins over the definition's; a definition's appliesWhen is copied too. " +
+            'A definition whose appliesWhen is definitely false for the order: 409 TASK_NOT_APPLICABLE, nothing created (a dedupKey replay is answered first; unknown creates the task). ' +
             TASK_STORES_NOTE +
             'definition (a task definition key, cloud only): taskType, title, role, description, priority and dueDate default from its latest live version (dueDate = today UTC + dueInDays), and the task keeps definitionKey + definitionVersion; explicit fields override. ' +
             'Unknown or retired: 404 TASK_DEFINITION_NOT_FOUND; a definition whose role routes to legacy: 400 UNSUPPORTED_ON_LEGACY_STORE. With a definition, a dedupKey replay compares the request as sent, so it still matches after a new version of the definition (a retired definition, or one whose role now routes to legacy, refuses the retry like a new create). ' +
@@ -3628,7 +3642,7 @@ export function getOpenApiSpec() {
             '404': { description: 'ORDER_NOT_FOUND, or TASK_DEFINITION_NOT_FOUND' },
             '409': {
               description:
-                "IDEMPOTENCY_KEY_REUSED (same dedupKey, different request), IDEMPOTENT_TASK_DELETED (the key's task was deleted in MoveManager), or ASSIGNEE_UNRESOLVED (legacy operations task, no dispatcher on the order); nothing written",
+                "IDEMPOTENCY_KEY_REUSED (same dedupKey, different request), IDEMPOTENT_TASK_DELETED (the key's task was deleted in MoveManager), ASSIGNEE_UNRESOLVED (legacy operations task, no dispatcher on the order), or TASK_NOT_APPLICABLE (the definition's appliesWhen is false for the order); nothing written",
             },
             '503': {
               description:
@@ -3690,7 +3704,7 @@ export function getOpenApiSpec() {
             'key: 1-64 lowercase letters, digits, - or _, starting with a letter or digit; it is also the taskType of the tasks it creates. ' +
             'Writes version + 1 (201, created: true) when the content differs from the latest live version, else answers that version unchanged (200, created: false). ' +
             'A PUT on a retired key revives it as a new live version. Open tasks keep the version they were created from. owningRole: operations or a Cedar role group. ' +
-            'Predicates (appliesWhen / satisfiedWhen) are not accepted yet: 400 VALIDATION_ERROR (an unknown field).',
+            'appliesWhen / satisfiedWhen (optional, null = none): task predicates over the task fact catalog (getPegiiTaskFacts), checked on write (400 UNKNOWN_TASK_FACT for an unknown fact, VALIDATION_ERROR for a bad shape, operator or value) and copied onto each task created from this version. A change only to a predicate is a new version; the same predicate with its keys reordered is not.',
           tags: ['pegII'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
