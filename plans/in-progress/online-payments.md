@@ -16,7 +16,8 @@
 >   fake in tests. The real client is a small `fetch` client (no `stripe` npm
 >   package: no lockfile change, no Lambda bundling risk) and is **untested
 >   against Stripe** until keys are stored (Phase 0).
-> - **Q0 proceeding on "tenant carries losses", NOT yet confirmed by Stripe.**
+> - **Q0 confirmed by Steve (2026-12-03): tenant is merchant of record and carries
+>   losses.** Stripe's availability for this platform is still a Phase 0 check.
 >   Steve's intent (2026-12-02): money lands in the tenant's own account, the tenant
 >   does Stripe's hosted bank/business setup, Pegasus never holds funds. The account
 >   configuration lives in one function (`connectedAccountParams`) so it's cheap to
@@ -25,9 +26,18 @@
 >   `stripe_dashboard.type=full` (the Standard-equivalent); `full` dashboards can't
 >   use login links (Express only) or `account_update` links, and the dashboard type
 >   can't change after creation.
-> - **Q3 deferred:** connecting an EXISTING Stripe account (OAuth) is out of Phase 1.
->   Stripe still documents OAuth, but whether a new platform may use it is
->   unconfirmed.
+> - **D12 (Q3) Stripe-recommended onboarding only; no OAuth (Steve, 2026-12-03).**
+>   Every tenant gets a NEW connected account through Stripe-hosted onboarding.
+>   Connecting an existing account needs Connect OAuth, which Stripe says "isn't
+>   recommended for new Connect platforms"
+>   ([OAuth](https://docs.stripe.com/connect/oauth-standard-accounts)) and which
+>   can't connect accounts another platform controls
+>   ([OAuth changes](https://docs.stripe.com/connect/oauth-changes-for-standard-platforms)).
+>   Tenants who already use Stripe get **networked onboarding** instead (on by
+>   default): they sign in with their Stripe login and reuse that account's business,
+>   identity and bank details, but the result is a separate `acct_`
+>   ([networked onboarding](https://docs.stripe.com/connect/networked-onboarding?accounts-namespace=v1)).
+>   Steve: nothing legacy, discouraged or hacky.
 > - **D11 Phase 1 lands in two PRs.** 1a: API + data model + webhook + infra, with
 >   `PAYMENTS_ENABLED` wired but **off everywhere** until test keys exist. 1b: the
 >   tenant-web Payments card.
@@ -98,8 +108,8 @@ anyone typing it in.
   controller properties (`losses_collector = stripe`, dashboard `full`), not the
   legacy "Express" type. Express puts losses on the platform
   ([controller-properties mapping](https://docs.stripe.com/connect/migrate-to-controller-properties)).
-  Linking a tenant's EXISTING Stripe account (OAuth) is unconfirmed for a new
-  platform and out of Phase 1 (Q3). See Q0.
+  Linking a tenant's EXISTING Stripe account (OAuth) is not built: Stripe
+  discourages it for new platforms (D12). See Q0.
 - **D3 Direct charges with `application_fee_amount`, not destination charges.**
   Stripe charges the **platform's** balance for refunds, disputes and negative
   balances on destination charges, **even with `on_behalf_of`**
@@ -161,8 +171,8 @@ anyone typing it in.
 - **Q2 (blocks Phase 1) Platform fee model:** a percentage, a flat fee per
   transaction, both, or none at launch? Who absorbs Stripe's fees: the tenant (fee
   taken from their payout) or Pegasus (out of our application fee)?
-- **Q3 (blocks Phase 1) Do any tenants already use Stripe?** If so, support
-  connecting existing accounts (OAuth) alongside newly created ones from the start.
+- **Q3 RESOLVED (D12):** no OAuth; existing Stripe users go through networked
+  onboarding into a new account.
 - **Q4 (blocks Phase 0) Risk review with Stripe.** Moving and storage (MCC 4214) may be
   treated as higher risk, with reserves or delayed payouts. **Unverified.** Ask Stripe
   sales before promising tenants anything about payout timing.
@@ -193,7 +203,11 @@ anyone typing it in.
       (`card_payments`, `us_bank_account_ach_payments`) requested explicitly before
       `charges_enabled` can turn on; (b) confirm the pinned `STRIPE_API_VERSION`
       (`2026-11-18.endive`, taken from doc examples) against the account's API
-      version in the Dashboard.
+      version in the Dashboard; (c) confirm with Stripe that networked onboarding
+      applies to our flow (account created by `POST /v1/accounts`, then a
+      Stripe-hosted Account Link). Its docs exclude "API-based onboarding" without
+      defining it. If it doesn't apply, existing Stripe users just re-enter their
+      details; no code change.
 - [x] Settle Q1 and write it into this plan.
 
 ### Phase 1a: Tenant onboarding, data model and webhook (API, dark)

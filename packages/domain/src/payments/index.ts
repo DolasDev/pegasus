@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // Payments context (online payments through Stripe Connect)
 //
-// A tenant connects its own Stripe account through Stripe-hosted onboarding;
-// its customers' payments settle to that account and Pegasus may take a
+// Each tenant gets its own connected Stripe account, created through
+// Stripe-hosted onboarding; its customers' payments settle to that account and Pegasus may take a
 // per-tenant platform fee. These are the pure rules: what state a tenant's
 // payment account is in, what a valid platform fee is, and how the fee on a
 // charge is computed. Stripe calls, persistence and the webhook live in the
