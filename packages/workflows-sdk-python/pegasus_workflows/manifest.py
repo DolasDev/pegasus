@@ -64,6 +64,7 @@ def kind_label(kind: str) -> str:
     durable Workflow, ``"Automation"`` otherwise."""
     return "Workflow" if kind == KIND_WORKFLOW else "Automation"
 
+
 #: Lifetime of one durable Workflow execution when ``max_lifetime_days`` is
 #: absent, and the platform maximum. Mirrors the server's ManifestSchema.
 DEFAULT_MAX_LIFETIME_DAYS = 90

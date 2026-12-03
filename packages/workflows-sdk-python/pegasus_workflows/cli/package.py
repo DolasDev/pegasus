@@ -52,7 +52,7 @@ def package_workflow(project_dir: Path, manifest: Manifest, dist_dir: Path) -> P
     source_dir = project_dir / manifest.source_dir
     if not source_dir.is_dir():
         raise ManifestError(
-            f"Automation {manifest.name}: source_dir '{manifest.source_dir}' not found"
+            f"{manifest.kind_label} {manifest.name}: source_dir '{manifest.source_dir}' not found"
         )
 
     # A diagram is required at publish time for both kinds, Automations and
