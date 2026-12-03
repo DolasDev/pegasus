@@ -1,6 +1,6 @@
 /**
  * Integration tests for task queue Phase 3c-2 on the API: predicates on task
- * definitions, GET /pegii/tasks/facts, and POST /pegii/tasks with predicates
+ * definitions and POST /pegii/tasks with predicates
  * (the snapshot, create-time appliesWhen, replay before appliesWhen).
  *
  * Real router, real Cedar RBAC, real cloud gateway and Postgres through
@@ -149,22 +149,6 @@ describe.skipIf(!hasDb)('task queue 3c-2 predicates on /pegii (integration)', ()
       expect(res.status).toBe(400)
       expect(res.body['code']).toBe(code)
       expect(String(res.body['error'])).toMatch(/^satisfiedWhen: /)
-    })
-  })
-
-  describe('GET /tasks/facts', () => {
-    it('serves the catalog and the operators per type', async () => {
-      const res = await call('GET', '/tasks/facts')
-      expect(res.status).toBe(200)
-      const body = data(res.body)
-      expect((body['facts'] as { pattern: string }[]).map((f) => f.pattern)).toContain(
-        'documents.<type>',
-      )
-      expect(body['operators']).toMatchObject({ bool: ['eq', 'neq'] })
-    })
-
-    it('needs ReadTaskDefinition', async () => {
-      expect((await call('GET', '/tasks/facts', undefined, ['viewer'])).status).toBe(403)
     })
   })
 

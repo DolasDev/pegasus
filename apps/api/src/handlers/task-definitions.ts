@@ -15,7 +15,7 @@
 // (Steve, Q4). Not billable: it changes nothing outside the platform.
 // Predicates (3c-2): `appliesWhen` / `satisfiedWhen` are checked against the
 // task fact catalog (@pegasus/domain validateTaskPredicate; GET
-// /pegii/tasks/facts lists it) and copied onto each task at create time.
+// GET /api/v1/task-facts lists it) and copied onto each task at create time.
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'

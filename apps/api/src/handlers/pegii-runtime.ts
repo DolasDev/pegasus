@@ -91,9 +91,6 @@ import { logger } from '../lib/logger'
 import { taskDefinitionsHandler, TASK_DEFINITION_KEY_RE } from './task-definitions'
 import { createTaskDefinitionRepository } from '../repositories/task-definition.repository'
 import {
-  TASK_FACT_CATALOG,
-  TASK_FACT_OPS,
-  TASK_PREDICATE_LIMITS,
   evaluateTaskPredicate,
   needsOrderFacts,
   taskFactResolver,
@@ -201,7 +198,7 @@ const CreateTaskBody = z
       .regex(TASK_DEFINITION_KEY_RE, 'definition must be a task definition key')
       .optional(),
     /**
-     * A task predicate (3c-2; GET /pegii/tasks/facts): the platform closes the
+     * A task predicate (3c-2; GET /api/v1/task-facts): the platform closes the
      * task as done when it holds. Wins over the definition's. Cloud only.
      */
     satisfiedWhen: z.unknown().optional(),
@@ -878,25 +875,6 @@ pegiiRuntimeHandler.get('/tasks/routing', requirePermission(Actions.ReadTask), a
     },
   })
 })
-
-// GET /tasks/facts — the task fact catalog (3c-2): every fact a task predicate
-// (a definition's appliesWhen / satisfiedWhen, or create_task's satisfiedWhen)
-// may read, its type, the operators that type accepts, and the semantics.
-// Registered before /tasks/:taskId, which would otherwise take "facts" as an id.
-pegiiRuntimeHandler.get('/tasks/facts', requirePermission(Actions.ReadTaskDefinition), async (c) =>
-  c.json({
-    data: {
-      facts: TASK_FACT_CATALOG,
-      operators: TASK_FACT_OPS,
-      limits: TASK_PREDICATE_LIMITS,
-      shape: '{path, op, value} | {all: [predicate, ...]} | {any: [predicate, ...]}',
-      semantics:
-        'Three-valued: a fact whose source is unavailable (no MoveManager site, a failed read) or that has no value (e.g. no planned date) is unknown, and so is any rule over it; all is unknown unless a child is false, any unless a child is true. The platform acts only on a definite answer. Booleans and task statuses are never unknown when their source was read.',
-      evaluation:
-        'Cloud tasks only. The task-sweeper re-evaluates each task with a predicate about every 15 minutes: satisfiedWhen true closes it as done (reason "auto: satisfied"); otherwise appliesWhen false cancels it (reason "auto: no longer applies"). create_task with a definition whose appliesWhen is false for the order is 409 TASK_NOT_APPLICABLE.',
-    },
-  }),
-)
 
 // GET /tasks/:taskId — one task, from the store its id belongs to. An id of
 // neither shape (e.g. the retired stub's `task_<order>_<type>`) is not found.

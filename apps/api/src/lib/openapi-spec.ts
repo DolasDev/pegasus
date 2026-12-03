@@ -54,7 +54,7 @@ const TASK_SHAPE =
   'createdByApi, active, completedAt, completedBy, actualDate, createdAt, closedAt, ' +
   'store: "legacy"|"cloud", role, assigneeUnresolved: null|"NO_DISPATCHER"|"DISPATCHER_NOT_LINKED", ' +
   'outcome: null|"done"|"cancelled" (how a closed task ended; legacy closes only as done), ' +
-  'blockedAt, blockReason (cloud: set while Blocked; a blocked task stays status open), definitionKey, definitionVersion (cloud: the TaskDefinition it came from), appliesWhen, satisfiedWhen (cloud: the task predicates it is judged by, snapshotted at create; see GET /pegii/tasks/facts)}'
+  'blockedAt, blockReason (cloud: set while Blocked; a blocked task stays status open), definitionKey, definitionVersion (cloud: the TaskDefinition it came from), appliesWhen, satisfiedWhen (cloud: the task predicates it is judged by, snapshotted at create; see GET /api/v1/task-facts)}'
 
 /** A task definition (handlers/task-definitions.ts toTaskDefinitionResponse). */
 const TASK_DEFINITION_SHAPE =
@@ -343,18 +343,6 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
       path: ['key'],
       query: [{ name: 'version', description: 'one specific version instead of the latest' }],
       responseDescription: `{data: ${TASK_DEFINITION_SHAPE.slice(0, -1)}, versions: [{version, createdAt, createdByUserId}]}} (with ?version=N: that version, no versions list). 404 NOT_FOUND.`,
-    },
-  ),
-  '/api/v1/pegii/tasks/facts': apiKeyGet(
-    'getPegiiTaskFacts',
-    'The task fact catalog: what a task predicate may read (ReadTaskDefinition)',
-    {
-      tags: ['pegII'],
-      responseDescription:
-        '{data: {facts: [{pattern, type: "bool"|"number"|"string"|"taskStatus", source: "order"|"cloud", description, values?, example}], operators: {<type>: [op]}, limits: {maxDepth, maxRules, maxInValues}, shape, semantics, evaluation}}. ' +
-        "A predicate is {path, op, value} | {all: [...]} | {any: [...]} over these facts, used by a task definition's appliesWhen / satisfiedWhen and by createPegiiTask's satisfiedWhen. " +
-        'Three-valued: a fact whose source is unavailable (no MoveManager site, a failed read) or that has no value (no planned date yet) is unknown, and so is any rule over it; the platform acts only on a definite answer. ' +
-        'Cloud tasks with a predicate are re-evaluated about every 15 minutes: satisfiedWhen true closes as done; appliesWhen false cancels.',
     },
   ),
   '/api/v1/pegii/tasks/{taskId}': apiKeyGet('getPegiiTask', 'Get a task (ReadTask)', {
@@ -4086,6 +4074,25 @@ export function getOpenApiSpec() {
             '400': { description: 'Response failed validation' },
             '409': { description: 'Already submitted' },
             '410': { description: 'Link expired' },
+          },
+        },
+      },
+      '/api/v1/task-facts': {
+        get: {
+          operationId: 'getTaskFactCatalog',
+          summary: 'The task fact catalog: what a task predicate may read (public)',
+          description:
+            "Every fact a task predicate may read, for a task definition's appliesWhen / satisfiedWhen (PUT /pegii/task-definitions/{key}) and createPegiiTask's satisfiedWhen. " +
+            'A predicate is {path, op, value} | {all: [...]} | {any: [...]} (depth <= 4, <= 20 rules); the operators allowed depend on the fact type. A path outside the catalog, or a value of the wrong type, is 400 UNKNOWN_TASK_FACT / VALIDATION_ERROR on write. ' +
+            'Three-valued: a fact whose source is unavailable (no MoveManager site, a failed read) or that has no value (no planned date yet) is unknown, and so is any rule over it; the platform acts only on a definite answer. ' +
+            'Cloud tasks with a predicate are re-evaluated about every 15 minutes: satisfiedWhen true closes as done (reason "auto: satisfied"); otherwise appliesWhen false cancels (reason "auto: no longer applies"). ' +
+            'SDK: PegasusClient.get_task_facts; CLI: pegasus-workflows task-definitions facts; MCP: pegasus://reference/task-facts.',
+          tags: ['Workflows'],
+          responses: {
+            '200': {
+              description:
+                '{data: {facts: [{pattern, type: "bool"|"number"|"string"|"taskStatus", source: "order"|"cloud", description, values?, example}], operators: {<type>: [op]}, limits: {maxDepth, maxRules, maxInValues}, shape, semantics, evaluation}}',
+            },
           },
         },
       },
