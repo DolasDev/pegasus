@@ -213,6 +213,10 @@ const ALLOWED_BASE_CLIENT_HANDLERS: ReadonlySet<string> = new Set([
   // before any tenant is known. Every later query names that link's tenantId
   // (activity labor) or its crew phone (the platform-wide crew and packers).
   'crew-link-public.ts',
+  // Public customer portal: pre-tenant like crew links — the tenant comes FROM
+  // the link token (prefix lookup + hash compare); later queries name that
+  // link's id and tenantId (tasks, the tenant's display name).
+  'portal-public.ts',
   // Same rationale as every longhaul-cloud entry below: the handler reads
   // `Tenant.mssqlConnectionString` to reach the tenant's own legacy MSSQL. The
   // Tenant model is not tenant-scoped, and no tenant data flows through Prisma

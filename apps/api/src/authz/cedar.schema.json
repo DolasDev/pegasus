@@ -212,6 +212,13 @@
           "attributes": {}
         }
       },
+      "Portal": {
+        "memberOfTypes": [],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
       "Report": {
         "memberOfTypes": [],
         "shape": {
@@ -531,6 +538,12 @@
       },
       "CreateFeedbackRequest": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Feedback"] }
+      },
+      "ReadPortalLink": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Portal"] }
+      },
+      "ManagePortalLink": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Portal"] }
       },
       "ReadReportingDataset": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Report"] }

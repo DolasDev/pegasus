@@ -462,6 +462,16 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
     'Status of a minted feedback request (poll for the response)',
     { tags: ['Feedback'], path: ['id'], responseDescription: '{data: FeedbackRequestStatus}' },
   ),
+  '/api/v1/portal/links/{orderRef}': apiKeyGet(
+    'getPortalLink',
+    "An order's customer-portal link: status, contact, tasks and audit trail (ReadPortalLink). The url is not repeated; ensure the link to get it",
+    {
+      tags: ['Customer portal'],
+      path: ['orderRef'],
+      responseDescription:
+        '{data: { id, orderRef, url: null, status: active|revoked|locked|expired, channel, contact, expiresAt, revokedAt, createdAt, tasks[], audit[] }}',
+    },
+  ),
 }
 
 // ── Labor (Cognito users only; see handlers/labor.ts) ────────────────────────
@@ -3956,6 +3966,85 @@ export function getOpenApiSpec() {
             '201': { description: '{data: { requestId, url, expiresAt, delivery? }}' },
             '400': { description: 'Invalid body (e.g. bad E.164 when channel is sms)' },
             '404': { description: 'No published form for the key, or feedback not enabled' },
+          },
+        },
+      },
+      '/api/v1/portal/links': {
+        put: {
+          operationId: 'ensurePortalLink',
+          summary: "Ensure an order's customer-portal link (ManagePortalLink)",
+          description:
+            'Idempotent per orderRef: one link per order. Body: { orderRef, contact: { name, email, phone? }, channel?: "email"|"sms" }. orderRef is 1-64 of [A-Za-z0-9._-]; phone is E.164; channel "sms" needs a phone. Returns the link with its url — the platform does NOT send the url; deliver it yourself. A repeat with the same contact returns the same url. A changed contact keeps the url but cancels codes already sent and ends live sessions. A revoked, locked or expired link gets a NEW url (reissued: true). The platform sends only the one-time code, to the contact on file.',
+          tags: ['Customer portal'],
+          security: [{ ApiKeyAuth: [] }],
+          responses: {
+            '201': { description: '{data: { ...link, url, created: true, reissued: false }}' },
+            '200': { description: '{data: { ...link, url, created: false, reissued }}' },
+            '400': { $ref: '#/components/responses/ValidationError' },
+            '404': { description: 'Customer portal not enabled' },
+          },
+        },
+      },
+      '/api/v1/portal/links/{orderRef}/revoke': {
+        post: {
+          operationId: 'revokePortalLink',
+          summary: "Revoke an order's customer-portal link (ManagePortalLink)",
+          description:
+            'The url stops working at once, with live sessions ended. Ensuring the order again issues a new url.',
+          tags: ['Customer portal'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [
+            { name: 'orderRef', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: link}' },
+            '404': { description: 'No portal link for this order' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/otp': {
+        post: {
+          operationId: 'portalSendCode',
+          summary: 'Public: send a one-time code to the contact on file',
+          description:
+            'No auth — the opaque link token in the path. The code goes to the email (or phone, for sms links) the link was ensured with; the page never supplies an address. Limits: 3 per link per hour, 10 per address per day.',
+          tags: ['Customer portal'],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: '{data: { sent, channel, destinationHint, expiresAt }}' },
+            '404': { description: 'Link inactive (unknown, expired, revoked or locked)' },
+            '429': { description: 'Too many codes requested' },
+            '502': { description: 'The code could not be sent' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/verify': {
+        post: {
+          operationId: 'portalVerifyCode',
+          summary: 'Public: trade the code for a session (X-Portal-Session)',
+          description: 'Body: { code } (6 digits). Five wrong codes lock the link.',
+          tags: ['Customer portal'],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: '{data: { session, expiresAt }}' },
+            '400': { description: 'CODE_INCORRECT (with attemptsLeft) or CODE_EXPIRED' },
+            '404': { description: 'Link inactive' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/home': {
+        get: {
+          operationId: 'portalHome',
+          summary: "Public: the customer's home — company, order reference, open tasks",
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: { company, order, customer, tasks[] }}' },
+            '401': { description: 'No or expired session' },
+            '404': { description: 'Link inactive' },
           },
         },
       },

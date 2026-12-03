@@ -365,6 +365,20 @@ export interface ApiStackProps extends cdk.StackProps {
   readonly crewLeaderLinkPublicWebUrl?: string
 
   /**
+   * Master switch for the customer portal (apps/api/src/lib/portal-access.ts).
+   * When true, `CUSTOMER_PORTAL_ENABLED=true` is set on the api Lambda, plus the
+   * SPA origin for `<url>/portal/<token>` and the SES sender for the one-time
+   * code, and the Lambda may `ses:SendEmail` from that identity only. Default off.
+   */
+  readonly customerPortalEnabled?: boolean
+  /** Tenant SPA origin for the portal link. Only consulted when `customerPortalEnabled`. */
+  readonly customerPortalPublicWebUrl?: string
+  /** `no-reply@<verified SES domain>` for the code email. Required for codes to send. */
+  readonly portalEmailFromAddress?: string
+  /** SES configuration set (bounce/complaint feedback) for the code email. */
+  readonly portalEmailConfigurationSet?: string
+
+  /**
    * `iss` of the cloud-issued pegII tokens (apps/api/src/lib/pegii-token.ts) —
    * the branded API origin, so sites fetch `${issuer}/.well-known/jwks.json`.
    * Unset (dev) ⇒ PEGII_TOKEN_ISSUER is not set and minting refuses with
@@ -959,6 +973,45 @@ export class ApiStack extends cdk.Stack {
       addApiEnvironment('CREW_LEADER_LINK_ENABLED', 'true')
       if (props.crewLeaderLinkPublicWebUrl) {
         addApiEnvironment('CREW_LEADER_LINK_PUBLIC_WEB_URL', props.crewLeaderLinkPublicWebUrl)
+      }
+    }
+
+    // Customer portal (lib/portal-access.ts). The link token is sealed with the
+    // workflow-token KMS key the Lambda already holds; the one-time code email
+    // needs SES, scoped to the env's sending identity and configuration set.
+    if (props.customerPortalEnabled) {
+      addApiEnvironment('CUSTOMER_PORTAL_ENABLED', 'true')
+      if (props.customerPortalPublicWebUrl) {
+        addApiEnvironment('CUSTOMER_PORTAL_PUBLIC_WEB_URL', props.customerPortalPublicWebUrl)
+      }
+      if (props.portalEmailFromAddress) {
+        addApiEnvironment('PORTAL_EMAIL_FROM_ADDRESS', props.portalEmailFromAddress)
+        const domain = props.portalEmailFromAddress.split('@')[1]
+        const resources = [
+          `arn:aws:ses:${this.region}:${this.account}:identity/${domain}`,
+          // While the account is in the SES sandbox, SES also authorises the
+          // send against each (verified) RECIPIENT identity, so identity/* is
+          // needed for staging tests to verified addresses. (From SES's
+          // sending-authorization docs as remembered; the AWS docs tools were
+          // unavailable when this was written.) The FromAddress condition still
+          // pins the sender.
+          `arn:aws:ses:${this.region}:${this.account}:identity/*`,
+        ]
+        if (props.portalEmailConfigurationSet) {
+          addApiEnvironment('PORTAL_EMAIL_CONFIGURATION_SET', props.portalEmailConfigurationSet)
+          resources.push(
+            `arn:aws:ses:${this.region}:${this.account}:configuration-set/${props.portalEmailConfigurationSet}`,
+          )
+        }
+        apiFunction.addToRolePolicy(
+          new iam.PolicyStatement({
+            actions: ['ses:SendEmail'],
+            resources,
+            conditions: {
+              StringEquals: { 'ses:FromAddress': props.portalEmailFromAddress },
+            },
+          }),
+        )
       }
     }
 
@@ -2601,13 +2654,15 @@ export class ApiStack extends cdk.Stack {
         // authoritative CORS layer in deployed environments.
         allowOrigins: props.corsAllowedOrigins ?? ['*'],
         allowMethods: [apigwv2.CorsHttpMethod.ANY],
-        // X-Crew-Session: the crew-link page's session bearer (handlers/crew-link-public.ts).
+        // X-Crew-Session / X-Portal-Session: the crew-link and customer-portal pages'
+        // session bearers (handlers/crew-link-public.ts, handlers/portal-public.ts).
         allowHeaders: [
           'Content-Type',
           'Authorization',
           'x-correlation-id',
           'X-Tenant-Slug',
           'X-Crew-Session',
+          'X-Portal-Session',
         ],
         // Retry-After: read by tenant-web on 503 WORKFLOW_WORKER_STARTING.
         exposeHeaders: ['x-correlation-id', 'Retry-After'],

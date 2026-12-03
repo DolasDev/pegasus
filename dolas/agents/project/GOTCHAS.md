@@ -4306,3 +4306,25 @@ that rejects then fails the test with its own error ("Error: down", pointing at 
 them (description + payload schema) for `GET /api/v1/event-catalog`, the SDK, MCP and tenant-web.
 A name without an entry fails typecheck (`satisfies`). Add a `checkEventPayload` assertion to the
 emit site's test so a later payload change without a schema change fails a test.
+
+## A client-supplied IP is not evidence: read API Gateway's `requestContext`
+
+`x-forwarded-for` is whatever the caller sent, prefixed to the real hop. Where an IP is
+evidence (the portal audit trail behind e-sign certificates), read
+`c.env.requestContext.http.sourceIp` (hono/aws-lambda puts the event context on
+`c.env`). Fall back to the header only for local runs; see `clientIp()` in
+`handlers/portal-public.ts`.
+
+## `npm install` here also collapses the split `hono` copies in the lockfile
+
+On `main` (2026-12-03) the lockfile held `hono` 4.13.13 at the root and 4.13.16 under
+`apps/api`: the split the root `package.json` note warns about. Any `npm install` (adding
+`@aws-sdk/client-sesv2` did it) re-resolves both to one current 4.13.x. That is the
+intended state. Expect it in the diff and say so in the PR; don't revert it.
+
+## Pin a new `@aws-sdk/client-*` to the version the others use
+
+`npm install @aws-sdk/client-x` takes the latest 3.x and pulls a second set of
+`@aws-sdk/core` / `@smithy/*` packages beside the ones the other clients use (19 extra
+packages here). Install with the exact version the existing clients resolve to (e.g.
+`@3.1161.0`), then confirm the lockfile adds only the one package.

@@ -276,6 +276,7 @@ describe('listAllowedPermissions — offline', () => {
         Actions.ListMoves.permission,
         Actions.ReadMove.permission,
         Actions.ReadInvoice.permission,
+        Actions.ReadPortalLink.permission,
         Actions.ReadCustomer.permission,
         Actions.ReadWorkflow.permission,
         Actions.ReadIntegrationConfig.permission,

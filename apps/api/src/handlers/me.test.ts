@@ -75,6 +75,7 @@ describe('GET /permissions', () => {
         Actions.ReadMove.permission,
         Actions.ReadInvoice.permission,
         Actions.ReadCustomer.permission,
+        Actions.ReadPortalLink.permission,
         Actions.ReadWorkflow.permission,
         Actions.ReadIntegrationConfig.permission,
         Actions.ReadIntegrationProjection.permission,

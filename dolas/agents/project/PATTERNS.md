@@ -596,3 +596,26 @@ bounded batch of bound parameters in a table variable, NULL-safe change detectio
 insert-if-absent, and a status per item so an unknown id never fails the rest. Check the SQL against
 a real SQL Server (`mcr.microsoft.com/mssql/server`) through the executor's own `execute`: a mocked
 `executeSql` proves none of it.
+
+## A public token page: copy crew links, then add only what differs
+
+The crew-link and customer-portal surfaces (`handlers/crew-link-public.ts`,
+`handlers/portal-public.ts`) share one shape. Copy it for the next one:
+
+- **Mounting and lookup:** mounted pre-tenant; the tenant is resolved FROM the token
+  (prefix lookup + timing-safe hash compare, `lib/opaque-token`). Every inactive state
+  returns one uniform 404.
+- **Codes:** a code goes only to the contact on file. Claim the OTP row first, then
+  count including it, so a burst can't pass the caps. Withdraw the row on any send
+  failure.
+- **Wrong codes:** count before comparing (increment-then-read), and burn the link at
+  the limit.
+- **Sessions:** a session bearer in an `X-…-Session` header, never a cookie, and the
+  header added to **both** CORS lists (API Gateway `corsPreflight` and Hono `cors()`).
+- **Headers:** `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- **Allowlists:** the file goes on the base-client allowlist in
+  `db-access-guard.test.ts`, and the SPA route on the support-capture public-path
+  list (`features/support/context.ts`).
+
+Put AWS side effects behind a small deps object with a test setter
+(`setPortalDepsForTests`), rather than mocking SDK modules in integration tests.

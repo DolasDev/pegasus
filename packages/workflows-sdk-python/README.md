@@ -550,6 +550,44 @@ other than `questions`, fails `validate` and `publish` with an error naming it. 
 Poll a request with `client.get_feedback_request(request_id)`. The whole feature is
 server-gated behind `FEEDBACK_ENABLED`.
 
+### Customer portal links (0.74.0+)
+
+The customer portal is one page per order where the tenant's customer handles
+their move. Signing documents arrives in a later release; today the portal is the
+sign-in and a home page listing open tasks. Your workflow **ensures** the order's
+link and **sends the url itself**. The platform never sends the link. The only
+message it sends is the one-time code, to the contact you gave:
+
+```python
+@activity.defn
+async def portal_link_activity(order: dict) -> str:
+    client = PegasusClient.from_runtime()
+    link = client.ensure_portal_link(
+        str(order["orderNumber"]),
+        name=order["shipperName"],
+        email=order["shipperEmail"],
+        # phone="+14045551212", channel="sms"  # send the code by text instead
+    )
+    client.send_sms(order["shipperPhone"], f"Your move portal: {link['url']}")
+    return link["url"]
+```
+
+- **One link per order.** Calling again with the same contact returns the same
+  `url`.
+- **A changed contact** keeps the `url`, but cancels codes already sent and ends open
+  sessions. Only the new contact can sign in.
+- **A revoked, locked or expired link** (five wrong codes lock it) gets a **new**
+  `url`, with `reissued: True`. Send it again.
+- `client.get_portal_link(order_ref)` returns the status, contact, tasks and audit
+  trail: codes sent and verified, contact changes, with the customer's IP and user
+  agent. Its `url` is always `None`.
+- `client.revoke_portal_link(order_ref)` stops the `url` at once.
+
+`ensure_portal_link` and `revoke_portal_link` need
+`required_actions = ["ManagePortalLink"]`; `get_portal_link` needs `ReadPortalLink`.
+Codes are limited to 3 per link per hour and 10 per address per day. The feature is
+server-gated behind `CUSTOMER_PORTAL_ENABLED`; staging only for now.
+
 ### Delivering a body to a partner endpoint
 
 To POST a mapped body to a partner API, use `client.deliver_to_external` rather than

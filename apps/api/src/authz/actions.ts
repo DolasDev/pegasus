@@ -31,6 +31,7 @@ export type ResourceType =
   | 'Order'
   | 'Salesman'
   | 'DriverRating'
+  | 'Portal'
   | 'Task'
   | 'Event'
   | 'Workflow'
@@ -581,6 +582,18 @@ export const Actions = {
     id: 'CreateFeedbackRequest',
     resourceType: 'Feedback',
     permission: 'feedback:create_request',
+  },
+  // ── Customer portal (plans/todo/customer-portal.md) ──────────────────────
+  // ManagePortalLink ensures / revokes an order's portal link and is granted to
+  // workflow_runtime: workflows create the link and deliver the url themselves
+  // (D6). ReadPortalLink shows the link, its tasks and its audit trail, on the
+  // viewer baseline (staff) and workflow_runtime. The PUBLIC portal endpoint is
+  // token-authenticated (pre-tenant), not Cedar-gated.
+  ReadPortalLink: { id: 'ReadPortalLink', resourceType: 'Portal', permission: 'portal:read' },
+  ManagePortalLink: {
+    id: 'ManagePortalLink',
+    resourceType: 'Portal',
+    permission: 'portal:manage',
   },
 
   // ── Reporting (dashboards) ────────────────────────────────────────────────

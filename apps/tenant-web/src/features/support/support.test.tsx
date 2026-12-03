@@ -98,6 +98,7 @@ describe('context', () => {
     rememberPage('https://app.example/login')
     rememberPage('https://app.example/c/crew-token')
     rememberPage('https://app.example/f/form-token')
+    rememberPage('https://app.example/portal/cpl-token')
     rememberPage('https://app.example/landing')
     expect(supportContext().pageUrl).toBe('https://app.example/dispatch')
   })

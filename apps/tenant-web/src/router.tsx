@@ -49,6 +49,7 @@ import { EventTypesSettingsPage } from '@/routes/settings.event-types'
 import { FeedbackFormsSettingsPage } from '@/routes/settings.feedback-forms'
 import { PublicFeedbackPage } from '@/routes/f.$token'
 import { CrewLinkPage } from '@/routes/c.$token'
+import { CustomerPortalPage } from '@/routes/portal.$token'
 import { RingCentralIntegrationPage } from '@/routes/settings.integrations.ringcentral'
 import { AppSettingsLayout } from '@/features/settings/app/AppSettingsLayout'
 import { AppSettingsIndexPage } from '@/routes/settings.app.index'
@@ -148,6 +149,16 @@ const crewLinkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/c/$token',
   component: CrewLinkPage,
+})
+
+// Customer portal — a tenant's customer (no login) opens the link their moving
+// company sent (`/portal/<token>`). No auth, like `/c`: the API resolves the
+// tenant from the token and a one-time code gates the session. See
+// handlers/portal-public.ts.
+const customerPortalRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/portal/$token',
+  component: CustomerPortalPage,
 })
 
 // ---------------------------------------------------------------------------
@@ -617,6 +628,7 @@ const routeTree = rootRoute.addChildren([
   loginSignedOutRoute,
   publicFeedbackRoute,
   crewLinkRoute,
+  customerPortalRoute,
   authLayout.addChildren([
     indexRoute,
     movesIndexRoute,

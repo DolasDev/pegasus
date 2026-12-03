@@ -14,6 +14,10 @@
 // mutating the platform-global tariff data lives on the PLATFORM_ADMIN surface
 // (POST /api/admin/tariffs), outside every tenant's Cedar store.
 //
+// ReadPortalLink is here so staff see an order's customer-portal link, its
+// tasks and its audit trail. Ensuring or revoking one is workflow_runtime's
+// (and tenant_admin's) only.
+//
 // ReadReportingDataset is here for the same reason, and this is the grant that
 // actually makes the reporting surface reachable for business users. It only
 // opens the catalog + query ROUTES; each dataset independently requires the
@@ -27,6 +31,7 @@ permit (
     Pegasus::Action::"ReadMove",
     Pegasus::Action::"ReadInvoice",
     Pegasus::Action::"ReadCustomer",
+    Pegasus::Action::"ReadPortalLink",
     Pegasus::Action::"ReadWorkflow",
     Pegasus::Action::"ReadIntegrationConfig",
     Pegasus::Action::"ReadIntegrationProjection",

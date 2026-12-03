@@ -1,7 +1,9 @@
 # Customer portal: one link where a customer handles their move (sign, pay, later more)
 
-> **Status 2026-12-03: PROPOSED, not approved.** No code yet.
-> Plan branch: `docs/customer-portal-plans`. Each phase gets its own `feat/` worktree.
+> **Status 2026-12-03: APPROVED; Phase 1 IN PROGRESS** on `feat/customer-portal-access`
+> (`plans/in-progress/customer-portal-access.md`, which records where Phase 1 departs
+> from this plan: K2 contact change, K4 extra tables, K6 no logo/colours yet, K7-K9).
+> Each phase gets its own `feat/` worktree.
 > Depends on: `plans/todo/document-generation-typst.md` Phases 1-2 (before e-sign).
 > Supersedes: the standalone `/p/$token` pay page in `plans/in-progress/online-payments.md`
 > (amended in the same PR). Payments become a portal task.
@@ -49,18 +51,18 @@ household-goods rules **without a third-party signing service**.
 
 ## Legal requirements (read 2026-12-03 on Cornell LII; eCFR blocked automated reads. Re-check on eCFR)
 
-| Source | Requirement | How the portal meets it |
-| --- | --- | --- |
-| 15 USC 7001(c) | Before the first e-record, a clear disclosure covering the right to paper copies (and any fee), the right to withdraw consent and how, the scope of the consent, how to update contact info, and hardware/software requirements. Consent given in a way that "reasonably demonstrates" access | Versioned consent screen. The customer must open the actual PDF before "I agree". Store the consent version, timestamp, IP and user agent |
-| 15 USC 7001(d)/(e) | The record accurately reflects the contract, stays accessible for the retention period, and can be retained and reproduced by all parties | Stored immutable bytes, never re-rendered; the signed copy is emailed to the customer and stays downloadable in the portal |
-| 49 CFR 390.32(b)-(d) | E-signatures and e-documents allowed for chapter III records (includes Part 375); invalid without **proof of 7001(c) consent** | The consent record is linked from every signing record and printed on the completion certificate |
-| 375.505(h) | Bill of lading provided to, signed and dated by the shipper **≥3 days before loading**; 3-day right to cancel | Block sending when less than 3 days remain before load (the only exception found: items or services added on moving day need no new 3-day period); rescission shown in the portal |
-| 375.505(b)(12) | The shipper chooses Full Value Protection **or waives it in writing** for released rates | Required `choice:valuation` group plus initials. "Sign all" cannot skip it. The statement text comes from the STB released-rates order (fixed stdlib block; exact text not yet sourced) |
-| 375.505(g)(3) | No signing of blank documents | The document is rendered, hashed and locked before the link can show it |
-| 375.505(f) | The bill of lading is also signed at origin and destination | **Out of scope (D3).** In-person phase later |
-| 375.213(f) | If the rights booklet is delivered by hyperlink: a signed, dated receipt including agreement to access it online, kept 1 year | The first platform document (`rights-receipt`) |
-| 375.505(d) | Keep bills of lading ≥1 year (estimate-waiver addendum likewise, 375.401(a)(3)) | Object Lock retention; default 3 years, see P5 |
-| 15 USC 7003(a)(3) | ESIGN does not cover UCC records except Arts. 2/2A, so warehouse receipts follow UCC Art. 7 | Non-negotiable storage receipts are fine. **Negotiable electronic receipts are out of scope** (they need UCC 7-106 "control") |
+| Source               | Requirement                                                                                                                                                                                                                                                                                   | How the portal meets it                                                                                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 15 USC 7001(c)       | Before the first e-record, a clear disclosure covering the right to paper copies (and any fee), the right to withdraw consent and how, the scope of the consent, how to update contact info, and hardware/software requirements. Consent given in a way that "reasonably demonstrates" access | Versioned consent screen. The customer must open the actual PDF before "I agree". Store the consent version, timestamp, IP and user agent                                               |
+| 15 USC 7001(d)/(e)   | The record accurately reflects the contract, stays accessible for the retention period, and can be retained and reproduced by all parties                                                                                                                                                     | Stored immutable bytes, never re-rendered; the signed copy is emailed to the customer and stays downloadable in the portal                                                              |
+| 49 CFR 390.32(b)-(d) | E-signatures and e-documents allowed for chapter III records (includes Part 375); invalid without **proof of 7001(c) consent**                                                                                                                                                                | The consent record is linked from every signing record and printed on the completion certificate                                                                                        |
+| 375.505(h)           | Bill of lading provided to, signed and dated by the shipper **≥3 days before loading**; 3-day right to cancel                                                                                                                                                                                 | Block sending when less than 3 days remain before load (the only exception found: items or services added on moving day need no new 3-day period); rescission shown in the portal       |
+| 375.505(b)(12)       | The shipper chooses Full Value Protection **or waives it in writing** for released rates                                                                                                                                                                                                      | Required `choice:valuation` group plus initials. "Sign all" cannot skip it. The statement text comes from the STB released-rates order (fixed stdlib block; exact text not yet sourced) |
+| 375.505(g)(3)        | No signing of blank documents                                                                                                                                                                                                                                                                 | The document is rendered, hashed and locked before the link can show it                                                                                                                 |
+| 375.505(f)           | The bill of lading is also signed at origin and destination                                                                                                                                                                                                                                   | **Out of scope (D3).** In-person phase later                                                                                                                                            |
+| 375.213(f)           | If the rights booklet is delivered by hyperlink: a signed, dated receipt including agreement to access it online, kept 1 year                                                                                                                                                                 | The first platform document (`rights-receipt`)                                                                                                                                          |
+| 375.505(d)           | Keep bills of lading ≥1 year (estimate-waiver addendum likewise, 375.401(a)(3))                                                                                                                                                                                                               | Object Lock retention; default 3 years, see P5                                                                                                                                          |
+| 15 USC 7003(a)(3)    | ESIGN does not cover UCC records except Arts. 2/2A, so warehouse receipts follow UCC Art. 7                                                                                                                                                                                                   | Non-negotiable storage receipts are fine. **Negotiable electronic receipts are out of scope** (they need UCC 7-106 "control")                                                           |
 
 Not checked: state rules for **intrastate** household-goods moves, and New York's ESRA.
 **One-time counsel review** of the consent text and the completion certificate is
@@ -203,8 +205,8 @@ for the reasoning.
   first; tenant custom domains later?
 - **P5** Retention default: the regulatory minimum is 1 year (bills of lading). Claims
   can surface later (Carmack: 9 months to file, 2 years to sue after denial).
-  Recommendation: 3 years by default, tenant-configurable upward. *The Carmack periods
-  are from memory and still need a citation (49 USC 14706(e)).*
+  Recommendation: 3 years by default, tenant-configurable upward. _The Carmack periods
+  are from memory and still need a citation (49 USC 14706(e))._
 
 ## Files (expected)
 

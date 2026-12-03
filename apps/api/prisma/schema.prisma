@@ -348,6 +348,8 @@ model Tenant {
   driverCrewMembers    DriverCrewMember[]
   activityLaborMembers ActivityLaborMember[]
   crewAccessLinks      CrewAccessLink[]
+  portalLinks          PortalLink[]
+  portalTasks          PortalTask[]
 
   // Longhaul — archived (rejected/canceled) trip snapshots
   archivedTrips ArchivedTrip[]
@@ -4592,6 +4594,128 @@ model CrewAccessAudit {
 
   @@index([linkId, at])
   @@map("labor_crew_access_audit")
+  @@schema("public")
+}
+
+/// A customer portal link: one per order (`orderRef`, the caller's reference,
+/// usually the legacy order number). Created by workflow/automation code, which
+/// supplies the customer contact (a snapshot: a later edit elsewhere can't
+/// redirect codes) and delivers the URL itself. The token only lets the holder
+/// ask for a one-time code, sent to the contact ON FILE. Lookup uses the token's
+/// hash; `tokenCiphertext` (KMS, tenant-bound context) lets a repeat ensure
+/// return the same URL. See lib/portal-access.ts.
+model PortalLink {
+  id              String    @id @default(uuid())
+  tenantId        String    @map("tenant_id")
+  orderRef        String    @map("order_ref")
+  contactName     String    @map("contact_name")
+  contactEmail    String    @map("contact_email")
+  contactPhone    String?   @map("contact_phone")
+  /// `email` (SES) or `sms` (the tenant's RingCentral).
+  channel         String    @default("email")
+  tokenPrefix     String    @map("token_prefix")
+  tokenHash       String    @map("token_hash")
+  tokenCiphertext String    @map("token_ciphertext")
+  /// Wrong codes since the last successful verify; MAX_FAILED_ATTEMPTS burns the link.
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  burnedAt        DateTime? @map("burned_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  otps     PortalOtp[]
+  sessions PortalSession[]
+  audit    PortalAudit[]
+  tasks    PortalTask[]
+
+  @@unique([tenantId, orderRef])
+  @@index([tokenPrefix])
+  @@map("portal_links")
+  @@schema("public")
+}
+
+/// A one-time code sent for a portal link. Append-only: the rows are also the
+/// send-rate counters (per link, and per destination across links). Only the
+/// newest unconsumed code of a link is accepted.
+model PortalOtp {
+  id          String    @id @default(uuid())
+  linkId      String    @map("link_id")
+  /// Lower-cased email or E.164 phone the code went to.
+  destination String
+  codeHash    String    @map("code_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  link PortalLink @relation(fields: [linkId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([linkId, createdAt])
+  @@index([destination, createdAt])
+  @@map("portal_otps")
+  @@schema("public")
+}
+
+/// A verified portal session: an opaque bearer (hash only) sent in the
+/// X-Portal-Session header, never a cookie. Dies with its link.
+model PortalSession {
+  id          String   @id @default(uuid())
+  linkId      String   @map("link_id")
+  tokenPrefix String   @map("token_prefix")
+  tokenHash   String   @map("token_hash")
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  link PortalLink @relation(fields: [linkId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([tokenPrefix])
+  @@index([linkId])
+  @@map("portal_sessions")
+  @@schema("public")
+}
+
+/// Append-only trail of everything that happened on a portal link: who
+/// (`customer` / `caller` / `system`), from where (IP, user agent) and what.
+/// The e-sign completion certificate (Phase 2) is printed from these rows.
+model PortalAudit {
+  id        String   @id @default(uuid())
+  linkId    String   @map("link_id")
+  action    String
+  actor     String
+  ip        String?
+  userAgent String?  @map("user_agent")
+  detail    Json?
+  at        DateTime @default(now()) @db.Timestamptz(6)
+
+  link PortalLink @relation(fields: [linkId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([linkId, at])
+  @@map("portal_audit")
+  @@schema("public")
+}
+
+/// Something the customer must do in the portal. Phase 1 reads these, but no
+/// kind can be created yet; `esign` arrives with e-signing (Phase 2).
+model PortalTask {
+  id          String    @id @default(uuid())
+  tenantId    String    @map("tenant_id")
+  linkId      String    @map("link_id")
+  kind        String
+  /// `open` | `completed` | `cancelled`
+  status      String    @default("open")
+  title       String
+  dueAt       DateTime? @map("due_at") @db.Timestamptz(6)
+  payloadRef  String?   @map("payload_ref")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  link   PortalLink @relation(fields: [linkId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([linkId, status])
+  @@index([tenantId, status])
+  @@map("portal_tasks")
   @@schema("public")
 }
 
