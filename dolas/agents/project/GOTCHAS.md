@@ -4387,14 +4387,6 @@ Five master switches that had been on in staging and prod for months were retire
 staging-only switch reaches prod and has stayed on, retire it the same way: delete the
 check, the CDK prop and the env var.
 
-## The infra `api-stack.bundle` test reads `@pegasus/domain`'s BUILT output
-
-`packages/infra`'s bundle guard esbuild-bundles the Lambda entry points, which import
-`@pegasus/domain`. In a worktree whose domain build is older than its source (new exports such as
-the 3c-2 fact catalog), the guard fails until domain is rebuilt. Run
-`npm run build -w @pegasus/domain` first, then `git checkout -- package-lock.json` (the build
-touches it).
-
 ## A task predicate's unknown is never false
 
 Task predicates (`packages/domain/src/tasks/predicate.ts`) are three-valued: a fact whose source
