@@ -47,6 +47,11 @@ export const PegiiCapabilities = {
    */
   Tasks: 'pegii.tasks.v1',
   /**
+   * The `Paperwork Submitted` task type, and the `Task.Completed` outbox event for
+   * tasks Pegasus created (driver "paperwork submitted"). Both ship in one build.
+   */
+  TasksPaperwork: 'pegii.tasks.paperwork.v1',
+  /**
    * `POST /api/v1/pegii/orders/{n}/memos` + `GET /api/v1/pegii/memo-types` — add a
    * desktop order memo; the site's memo-type labels (NW pulse Phase 7).
    */

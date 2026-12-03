@@ -73,6 +73,7 @@ describe('emitDomainEvent', () => {
       'sms.received',
       'trip.accepted',
       'shipment.actual_weight_entered',
+      'shipment.paperwork_submitted',
     ]
     expect([...DOMAIN_EVENT_TYPES]).toEqual([...expected])
   })

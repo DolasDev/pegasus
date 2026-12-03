@@ -185,6 +185,34 @@ const DOMAIN_ENTRIES = {
       'driverId and localDriverEmployeeId are separate id spaces; either may be null.',
     ],
   },
+  'shipment.paperwork_submitted': {
+    description:
+      "A driver said in the mobile app that a shipment's paperwork was submitted to the van line, and Pegasus created a 'Paperwork Submitted' task in MoveManager for the move's financial coordinator (else its dispatcher).",
+    requires: 'Settings -> App -> Operations -> Driver paperwork',
+    payloadSchema: closed({
+      orderNum: int('The shipment (order number).'),
+      submissionId: str('The Pegasus submission id.'),
+      method: {
+        type: 'string',
+        enum: ['portal', 'email', 'other'],
+        description: 'How the driver says they sent it.',
+      },
+      note: nullableStr("The driver's note, if any."),
+      driverId: nullableInt('Longhaul driver id of the caller, if any.'),
+      assigneeKind: {
+        type: 'string',
+        enum: ['fc', 'dispatcher'],
+        description:
+          "fc = the order's financial coordinator; dispatcher = its dispatcher (no usable FC).",
+      },
+      assigneeCode: int('MoveManager employee code the task is assigned to.'),
+      taskId: str('The MoveManager task id. Its completion arrives as pegii.task.completed.'),
+    }),
+    notes: [
+      'Fires once per submission. A driver may submit again after a received one, or after 24 hours of waiting.',
+      'The task is completed in MoveManager, not in Pegasus.',
+    ],
+  },
 } satisfies Record<DomainEventType, EntryBody>
 
 // Field names from the pegII relay design (plans/completed/pegii-eventbridge-
@@ -224,6 +252,31 @@ const INTEGRATION_ENTRIES = {
         'Passed through from the pegII event unchanged; the pegII event catalog owns this contract.',
     },
     notes: ['Delivered at least once; dedupe on domainEventId.'],
+  },
+  'pegii.task.completed': {
+    description:
+      'A task Pegasus created through the task API was completed in MoveManager (Task.Completed): in the desktop app or through the API close. Tasks MoveManager made itself do not fire it.',
+    payloadSchema: {
+      type: 'object',
+      description:
+        'Passed through from the pegII event unchanged; the pegII event catalog owns this contract and may add fields.',
+      properties: {
+        taskId: { description: 'MoveManager task id (the id create_task returned).' },
+        orderNum: { description: 'Order number.' },
+        taskType: { description: "The task type, e.g. 'Paperwork Submitted'." },
+        completedAt: { description: 'When it was completed (ISO 8601, UTC).' },
+        completedByCode: {
+          description: 'MoveManager employee code of whoever completed it; 0 if unknown.',
+        },
+        completedByName: { description: 'Their name, when known.' },
+        source: { description: 'desktop | api.' },
+      },
+    },
+    requires: "The site's MoveManager build must advertise pegii.tasks.paperwork.v1",
+    notes: [
+      'Delivered at least once; dedupe on domainEventId.',
+      'MoveManager has no reopen, so a task completes at most once.',
+    ],
   },
 } satisfies Record<IntegrationEventType, EntryBody>
 

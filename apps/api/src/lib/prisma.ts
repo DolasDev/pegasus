@@ -191,6 +191,9 @@ export const TENANT_SCOPED_MODELS = new Set([
   // sweeper reads and updates them on the root client, naming tenantId on
   // every query (repositories/task-await.repository.ts). Creates set tenantId.
   'TaskAwait',
+  // A driver's "paperwork submitted" (driver-shipment-paperwork.ts). The
+  // integration-event mapper updates it on the root client, naming tenantId.
+  'PaperworkSubmission',
   // Activity feed rows and per-type channel preferences. Served through the
   // scoped client on /me/activity and /me/notification-preferences; lib/notify
   // sets tenantId explicitly on every write (including upserts, which the

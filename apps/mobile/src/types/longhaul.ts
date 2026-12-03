@@ -154,6 +154,11 @@ export interface DriverMapping {
    * and have no such route, so absent = false.
    */
   driverWeightEnabled?: boolean
+  /**
+   * The tenant's opt-in for drivers reporting submitted paperwork, AND its
+   * MoveManager having the update. Older APIs omit it, so absent = false.
+   */
+  driverPaperworkEnabled?: boolean
 }
 
 /** The saved actual weight, in pounds. */
