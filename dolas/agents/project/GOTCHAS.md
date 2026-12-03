@@ -4307,6 +4307,29 @@ them (description + payload schema) for `GET /api/v1/event-catalog`, the SDK, MC
 A name without an entry fails typecheck (`satisfies`). Add a `checkEventPayload` assertion to the
 emit site's test so a later payload change without a schema change fails a test.
 
+## Typst: missing fonts fall back silently, `@preview` imports download, and a compile can't be interrupted
+
+- **Missing font.** It is only an "unknown font family" warning, and the PDF quietly
+  uses Libertinus Serif. Dev machines also see their system fonts, which the Lambda
+  doesn't have. `compile.ts` turns the warning into `FONT_NOT_AVAILABLE` and
+  checks the PDF's embedded fonts against an allowlist.
+- **Package imports.** `#import "@preview/..."` downloads from packages.typst.org,
+  including a computed spec (`"@pre" + "view/..."`), which no lint can see. What stops
+  it is no network plus the blackholed proxy env (`render.ts`). The binding has no
+  cache or registry option.
+- **No compile time limit.** `worker.terminate()` doesn't return while the native
+  compile runs. Only SIGKILL on a child process bounds it.
+- **No memory limit either.** At 1024 MB a content-heavy loop was OOM-killed about 2 s
+  in, before any timeout. `render.ts` polls the child's VmRSS and kills it at
+  512 MB (`MEMORY_LIMIT`). `range(n)` builds the whole array, so a "CPU-only" test
+  loop must use nested small ranges.
+- **Diagnostic spans.** `takeError().shortDiagnostics` has `range: null`. Call
+  `compiler.fetchDiagnostics(err)` for 0-based line and character.
+- **Testing the child.** Tests spawn it from source with
+  `node --import tsx child-entry.ts`. The Lambda re-executes its own bundle with
+  `CHILD_FLAG`. Child code is only covered through the in-process `runChild(io)`
+  tests.
+
 ## A client-supplied IP is not evidence: read API Gateway's `requestContext`
 
 `x-forwarded-for` is whatever the caller sent, prefixed to the real hop. Where an IP is
@@ -4315,12 +4338,13 @@ evidence (the portal audit trail behind e-sign certificates), read
 `c.env`). Fall back to the header only for local runs; see `clientIp()` in
 `handlers/portal-public.ts`.
 
-## `npm install` here also collapses the split `hono` copies in the lockfile
+## A routine `npm install` can quietly re-resolve the split `hono` copies
 
-On `main` (2026-12-03) the lockfile held `hono` 4.13.13 at the root and 4.13.16 under
-`apps/api`: the split the root `package.json` note warns about. Any `npm install` (adding
-`@aws-sdk/client-sesv2` did it) re-resolves both to one current 4.13.x. That is the
-intended state. Expect it in the diff and say so in the PR; don't revert it.
+Until #1020 (2026-12-03) the lockfile held `hono` 4.13.13 at the root and 4.13.16
+under `apps/api`: the split the root `package.json` note warns about. A plain
+`npm install` on that branch re-resolved both to one 4.13.23. That is the intended
+state, but it shipped inside an unrelated PR without being mentioned. When a
+lockfile diff shows a package you didn't touch, name it in the PR.
 
 ## Pin a new `@aws-sdk/client-*` to the version the others use
 

@@ -597,6 +597,22 @@ insert-if-absent, and a status per item so an unknown id never fails the rest. C
 a real SQL Server (`mcr.microsoft.com/mssql/server`) through the executor's own `execute`: a mocked
 `executeSql` proves none of it.
 
+## Rendering a document — `renderDocument` in `apps/api/src/document-render/`
+
+Templates are Typst files rendered with JSON data (`json(bytes(sys.inputs.data))`).
+Import the stdlib as `pegasus/esign.typ` (signable `field(id, kind, signer:)`) and
+`pegasus/doc.typ` (`setup`, `money(cents)`, `pending-text`, `draft-banner`). Never
+use `@preview/...` packages: they are unavailable by design.
+
+Field coordinates are points with a TOP-LEFT origin and a 1-based page. For
+pdf-lib or PDF user space, `y = pageHeight - y - h`.
+
+Amounts are integer cents. Regulated wording from a source we haven't read goes in
+`pending-text`, never from memory.
+
+Platform templates live in `assets/templates/<kind>/` with a `sample.json` that
+documents the data contract. `templates.test.ts` renders each sample.
+
 ## A public token page: copy crew links, then add only what differs
 
 The crew-link and customer-portal surfaces (`handlers/crew-link-public.ts`,

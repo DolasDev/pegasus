@@ -1,0 +1,879 @@
+{
+  "carrier": {
+    "name": "Example Van Lines, Inc.",
+    "usdot": "1234567"
+  },
+  "shipper": {
+    "name": "Jane Q. Customer"
+  },
+  "order": {
+    "number": "NW-2026-004211",
+    "origin": "1200 Elm St, Springfield, IL 62704",
+    "destination": "88 Oak Ave, Austin, TX 78704"
+  },
+  "bol": {
+    "number": "BL-2026-004211",
+    "pickupWindow": "2026-12-14",
+    "deliveryWindow": "2026-12-18 to 2026-12-22"
+  },
+  "valuation": {
+    "declaredValueCents": 4800000,
+    "fvpChargeCents": 52800
+  },
+  "charges": [
+    {
+      "description": "Linehaul transportation",
+      "amountCents": 421000
+    },
+    {
+      "description": "Packing and materials",
+      "amountCents": 98000
+    },
+    {
+      "description": "Fuel surcharge",
+      "amountCents": 31575
+    }
+  ],
+  "inventory": [
+    {
+      "no": 1,
+      "article": "Carton, dishes",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 2,
+      "article": "Carton, books",
+      "room": "Living room",
+      "condition": "SC"
+    },
+    {
+      "no": 3,
+      "article": "Lamp",
+      "room": "Bedroom 1",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 4,
+      "article": "Chair",
+      "room": "Bedroom 2",
+      "condition": "SC front"
+    },
+    {
+      "no": 5,
+      "article": "Carton, linens",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 6,
+      "article": "Mirror",
+      "room": "Kitchen",
+      "condition": "MI"
+    },
+    {
+      "no": 7,
+      "article": "Side table",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 8,
+      "article": "Carton, misc",
+      "room": "Bedroom 1",
+      "condition": "SC"
+    },
+    {
+      "no": 9,
+      "article": "Carton, dishes",
+      "room": "Bedroom 2",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 10,
+      "article": "Carton, books",
+      "room": "Garage",
+      "condition": "SC front"
+    },
+    {
+      "no": 11,
+      "article": "Lamp",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 12,
+      "article": "Chair",
+      "room": "Living room",
+      "condition": "MI"
+    },
+    {
+      "no": 13,
+      "article": "Carton, linens",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 14,
+      "article": "Mirror",
+      "room": "Bedroom 2",
+      "condition": "SC"
+    },
+    {
+      "no": 15,
+      "article": "Side table",
+      "room": "Garage",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 16,
+      "article": "Carton, misc",
+      "room": "Kitchen",
+      "condition": "SC front"
+    },
+    {
+      "no": 17,
+      "article": "Carton, dishes",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 18,
+      "article": "Carton, books",
+      "room": "Bedroom 1",
+      "condition": "MI"
+    },
+    {
+      "no": 19,
+      "article": "Lamp",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 20,
+      "article": "Chair",
+      "room": "Garage",
+      "condition": "SC"
+    },
+    {
+      "no": 21,
+      "article": "Carton, linens",
+      "room": "Kitchen",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 22,
+      "article": "Mirror",
+      "room": "Living room",
+      "condition": "SC front"
+    },
+    {
+      "no": 23,
+      "article": "Side table",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 24,
+      "article": "Carton, misc",
+      "room": "Bedroom 2",
+      "condition": "MI"
+    },
+    {
+      "no": 25,
+      "article": "Carton, dishes",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 26,
+      "article": "Carton, books",
+      "room": "Kitchen",
+      "condition": "SC"
+    },
+    {
+      "no": 27,
+      "article": "Lamp",
+      "room": "Living room",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 28,
+      "article": "Chair",
+      "room": "Bedroom 1",
+      "condition": "SC front"
+    },
+    {
+      "no": 29,
+      "article": "Carton, linens",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 30,
+      "article": "Mirror",
+      "room": "Garage",
+      "condition": "MI"
+    },
+    {
+      "no": 31,
+      "article": "Side table",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 32,
+      "article": "Carton, misc",
+      "room": "Living room",
+      "condition": "SC"
+    },
+    {
+      "no": 33,
+      "article": "Carton, dishes",
+      "room": "Bedroom 1",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 34,
+      "article": "Carton, books",
+      "room": "Bedroom 2",
+      "condition": "SC front"
+    },
+    {
+      "no": 35,
+      "article": "Lamp",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 36,
+      "article": "Chair",
+      "room": "Kitchen",
+      "condition": "MI"
+    },
+    {
+      "no": 37,
+      "article": "Carton, linens",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 38,
+      "article": "Mirror",
+      "room": "Bedroom 1",
+      "condition": "SC"
+    },
+    {
+      "no": 39,
+      "article": "Side table",
+      "room": "Bedroom 2",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 40,
+      "article": "Carton, misc",
+      "room": "Garage",
+      "condition": "SC front"
+    },
+    {
+      "no": 41,
+      "article": "Carton, dishes",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 42,
+      "article": "Carton, books",
+      "room": "Living room",
+      "condition": "MI"
+    },
+    {
+      "no": 43,
+      "article": "Lamp",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 44,
+      "article": "Chair",
+      "room": "Bedroom 2",
+      "condition": "SC"
+    },
+    {
+      "no": 45,
+      "article": "Carton, linens",
+      "room": "Garage",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 46,
+      "article": "Mirror",
+      "room": "Kitchen",
+      "condition": "SC front"
+    },
+    {
+      "no": 47,
+      "article": "Side table",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 48,
+      "article": "Carton, misc",
+      "room": "Bedroom 1",
+      "condition": "MI"
+    },
+    {
+      "no": 49,
+      "article": "Carton, dishes",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 50,
+      "article": "Carton, books",
+      "room": "Garage",
+      "condition": "SC"
+    },
+    {
+      "no": 51,
+      "article": "Lamp",
+      "room": "Kitchen",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 52,
+      "article": "Chair",
+      "room": "Living room",
+      "condition": "SC front"
+    },
+    {
+      "no": 53,
+      "article": "Carton, linens",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 54,
+      "article": "Mirror",
+      "room": "Bedroom 2",
+      "condition": "MI"
+    },
+    {
+      "no": 55,
+      "article": "Side table",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 56,
+      "article": "Carton, misc",
+      "room": "Kitchen",
+      "condition": "SC"
+    },
+    {
+      "no": 57,
+      "article": "Carton, dishes",
+      "room": "Living room",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 58,
+      "article": "Carton, books",
+      "room": "Bedroom 1",
+      "condition": "SC front"
+    },
+    {
+      "no": 59,
+      "article": "Lamp",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 60,
+      "article": "Chair",
+      "room": "Garage",
+      "condition": "MI"
+    },
+    {
+      "no": 61,
+      "article": "Carton, linens",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 62,
+      "article": "Mirror",
+      "room": "Living room",
+      "condition": "SC"
+    },
+    {
+      "no": 63,
+      "article": "Side table",
+      "room": "Bedroom 1",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 64,
+      "article": "Carton, misc",
+      "room": "Bedroom 2",
+      "condition": "SC front"
+    },
+    {
+      "no": 65,
+      "article": "Carton, dishes",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 66,
+      "article": "Carton, books",
+      "room": "Kitchen",
+      "condition": "MI"
+    },
+    {
+      "no": 67,
+      "article": "Lamp",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 68,
+      "article": "Chair",
+      "room": "Bedroom 1",
+      "condition": "SC"
+    },
+    {
+      "no": 69,
+      "article": "Carton, linens",
+      "room": "Bedroom 2",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 70,
+      "article": "Mirror",
+      "room": "Garage",
+      "condition": "SC front"
+    },
+    {
+      "no": 71,
+      "article": "Side table",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 72,
+      "article": "Carton, misc",
+      "room": "Living room",
+      "condition": "MI"
+    },
+    {
+      "no": 73,
+      "article": "Carton, dishes",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 74,
+      "article": "Carton, books",
+      "room": "Bedroom 2",
+      "condition": "SC"
+    },
+    {
+      "no": 75,
+      "article": "Lamp",
+      "room": "Garage",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 76,
+      "article": "Chair",
+      "room": "Kitchen",
+      "condition": "SC front"
+    },
+    {
+      "no": 77,
+      "article": "Carton, linens",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 78,
+      "article": "Mirror",
+      "room": "Bedroom 1",
+      "condition": "MI"
+    },
+    {
+      "no": 79,
+      "article": "Side table",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 80,
+      "article": "Carton, misc",
+      "room": "Garage",
+      "condition": "SC"
+    },
+    {
+      "no": 81,
+      "article": "Carton, dishes",
+      "room": "Kitchen",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 82,
+      "article": "Carton, books",
+      "room": "Living room",
+      "condition": "SC front"
+    },
+    {
+      "no": 83,
+      "article": "Lamp",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 84,
+      "article": "Chair",
+      "room": "Bedroom 2",
+      "condition": "MI"
+    },
+    {
+      "no": 85,
+      "article": "Carton, linens",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 86,
+      "article": "Mirror",
+      "room": "Kitchen",
+      "condition": "SC"
+    },
+    {
+      "no": 87,
+      "article": "Side table",
+      "room": "Living room",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 88,
+      "article": "Carton, misc",
+      "room": "Bedroom 1",
+      "condition": "SC front"
+    },
+    {
+      "no": 89,
+      "article": "Carton, dishes",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 90,
+      "article": "Carton, books",
+      "room": "Garage",
+      "condition": "MI"
+    },
+    {
+      "no": 91,
+      "article": "Lamp",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 92,
+      "article": "Chair",
+      "room": "Living room",
+      "condition": "SC"
+    },
+    {
+      "no": 93,
+      "article": "Carton, linens",
+      "room": "Bedroom 1",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 94,
+      "article": "Mirror",
+      "room": "Bedroom 2",
+      "condition": "SC front"
+    },
+    {
+      "no": 95,
+      "article": "Side table",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 96,
+      "article": "Carton, misc",
+      "room": "Kitchen",
+      "condition": "MI"
+    },
+    {
+      "no": 97,
+      "article": "Carton, dishes",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 98,
+      "article": "Carton, books",
+      "room": "Bedroom 1",
+      "condition": "SC"
+    },
+    {
+      "no": 99,
+      "article": "Lamp",
+      "room": "Bedroom 2",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 100,
+      "article": "Chair",
+      "room": "Garage",
+      "condition": "SC front"
+    },
+    {
+      "no": 101,
+      "article": "Carton, linens",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 102,
+      "article": "Mirror",
+      "room": "Living room",
+      "condition": "MI"
+    },
+    {
+      "no": 103,
+      "article": "Side table",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 104,
+      "article": "Carton, misc",
+      "room": "Bedroom 2",
+      "condition": "SC"
+    },
+    {
+      "no": 105,
+      "article": "Carton, dishes",
+      "room": "Garage",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 106,
+      "article": "Carton, books",
+      "room": "Kitchen",
+      "condition": "SC front"
+    },
+    {
+      "no": 107,
+      "article": "Lamp",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 108,
+      "article": "Chair",
+      "room": "Bedroom 1",
+      "condition": "MI"
+    },
+    {
+      "no": 109,
+      "article": "Carton, linens",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 110,
+      "article": "Mirror",
+      "room": "Garage",
+      "condition": "SC"
+    },
+    {
+      "no": 111,
+      "article": "Side table",
+      "room": "Kitchen",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 112,
+      "article": "Carton, misc",
+      "room": "Living room",
+      "condition": "SC front"
+    },
+    {
+      "no": 113,
+      "article": "Carton, dishes",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 114,
+      "article": "Carton, books",
+      "room": "Bedroom 2",
+      "condition": "MI"
+    },
+    {
+      "no": 115,
+      "article": "Lamp",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 116,
+      "article": "Chair",
+      "room": "Kitchen",
+      "condition": "SC"
+    },
+    {
+      "no": 117,
+      "article": "Carton, linens",
+      "room": "Living room",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 118,
+      "article": "Mirror",
+      "room": "Bedroom 1",
+      "condition": "SC front"
+    },
+    {
+      "no": 119,
+      "article": "Side table",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 120,
+      "article": "Carton, misc",
+      "room": "Garage",
+      "condition": "MI"
+    },
+    {
+      "no": 121,
+      "article": "Carton, dishes",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 122,
+      "article": "Carton, books",
+      "room": "Living room",
+      "condition": "SC"
+    },
+    {
+      "no": 123,
+      "article": "Lamp",
+      "room": "Bedroom 1",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 124,
+      "article": "Chair",
+      "room": "Bedroom 2",
+      "condition": "SC front"
+    },
+    {
+      "no": 125,
+      "article": "Carton, linens",
+      "room": "Garage",
+      "condition": "—"
+    },
+    {
+      "no": 126,
+      "article": "Mirror",
+      "room": "Kitchen",
+      "condition": "MI"
+    },
+    {
+      "no": 127,
+      "article": "Side table",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 128,
+      "article": "Carton, misc",
+      "room": "Bedroom 1",
+      "condition": "SC"
+    },
+    {
+      "no": 129,
+      "article": "Carton, dishes",
+      "room": "Bedroom 2",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 130,
+      "article": "Carton, books",
+      "room": "Garage",
+      "condition": "SC front"
+    },
+    {
+      "no": 131,
+      "article": "Lamp",
+      "room": "Kitchen",
+      "condition": "—"
+    },
+    {
+      "no": 132,
+      "article": "Chair",
+      "room": "Living room",
+      "condition": "MI"
+    },
+    {
+      "no": 133,
+      "article": "Carton, linens",
+      "room": "Bedroom 1",
+      "condition": "—"
+    },
+    {
+      "no": 134,
+      "article": "Mirror",
+      "room": "Bedroom 2",
+      "condition": "SC"
+    },
+    {
+      "no": 135,
+      "article": "Side table",
+      "room": "Garage",
+      "condition": "BR, SC"
+    },
+    {
+      "no": 136,
+      "article": "Carton, misc",
+      "room": "Kitchen",
+      "condition": "SC front"
+    },
+    {
+      "no": 137,
+      "article": "Carton, dishes",
+      "room": "Living room",
+      "condition": "—"
+    },
+    {
+      "no": 138,
+      "article": "Carton, books",
+      "room": "Bedroom 1",
+      "condition": "MI"
+    },
+    {
+      "no": 139,
+      "article": "Lamp",
+      "room": "Bedroom 2",
+      "condition": "—"
+    },
+    {
+      "no": 140,
+      "article": "Chair",
+      "room": "Garage",
+      "condition": "SC"
+    }
+  ]
+}
