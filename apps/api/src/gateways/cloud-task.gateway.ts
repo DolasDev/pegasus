@@ -91,6 +91,8 @@ export function workItemToRecord(row: WorkItem): TaskRecord {
     blockReason: row.blockReason,
     definitionKey: row.definitionKey,
     definitionVersion: row.definitionVersion,
+    appliesWhen: row.appliesWhen ?? null,
+    satisfiedWhen: row.satisfiedWhen ?? null,
     assigneeUserId: row.assigneeUserId,
   }
 }

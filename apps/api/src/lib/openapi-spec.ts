@@ -54,7 +54,7 @@ const TASK_SHAPE =
   'createdByApi, active, completedAt, completedBy, actualDate, createdAt, closedAt, ' +
   'store: "legacy"|"cloud", role, assigneeUnresolved: null|"NO_DISPATCHER"|"DISPATCHER_NOT_LINKED", ' +
   'outcome: null|"done"|"cancelled" (how a closed task ended; legacy closes only as done), ' +
-  'blockedAt, blockReason (cloud: set while Blocked; a blocked task stays status open), definitionKey, definitionVersion (cloud: the TaskDefinition it came from)}'
+  'blockedAt, blockReason (cloud: set while Blocked; a blocked task stays status open), definitionKey, definitionVersion (cloud: the TaskDefinition it came from), appliesWhen, satisfiedWhen (cloud: the task predicates it is judged by, snapshotted at create; see GET /pegii/tasks/facts)}'
 
 /** A task definition (handlers/task-definitions.ts toTaskDefinitionResponse). */
 const TASK_DEFINITION_SHAPE =

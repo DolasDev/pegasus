@@ -43,6 +43,9 @@ export function toTaskResponse(task: TaskRecord) {
     blockReason: task.blockReason ?? null,
     definitionKey: task.definitionKey ?? null,
     definitionVersion: task.definitionVersion ?? null,
+    // 3c-2: what the task-sweeper judges this task by (snapshotted at create).
+    appliesWhen: task.appliesWhen ?? null,
+    satisfiedWhen: task.satisfiedWhen ?? null,
   }
 }
 
