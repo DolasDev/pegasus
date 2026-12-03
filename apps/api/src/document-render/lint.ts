@@ -13,7 +13,9 @@ import path from 'node:path'
 import type { RenderDiagnostic, RenderRequest } from './contract'
 
 export const STDLIB_DIR = 'pegasus'
-const ALLOWED_EXTENSIONS = ['.typ', '.png', '.jpg', '.jpeg', '.svg']
+// No .svg yet: an SVG can reference external resources, and that path is
+// untested. Revisit with tenant authoring (Phase 3).
+const ALLOWED_EXTENSIONS = ['.typ', '.png', '.jpg', '.jpeg']
 /** Any string literal that starts with a Typst package namespace. */
 const PACKAGE_REF = /"@[a-z][a-z0-9-]*\//i
 

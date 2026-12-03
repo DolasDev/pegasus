@@ -4319,6 +4319,10 @@ emit site's test so a later payload change without a schema change fails a test.
   cache or registry option.
 - **No compile time limit.** `worker.terminate()` doesn't return while the native
   compile runs. Only SIGKILL on a child process bounds it.
+- **No memory limit either.** At 1024 MB a content-heavy loop was OOM-killed about 2 s
+  in, before any timeout. `render.ts` polls the child's VmRSS and kills it at
+  512 MB (`MEMORY_LIMIT`). `range(n)` builds the whole array, so a "CPU-only" test
+  loop must use nested small ranges.
 - **Diagnostic spans.** `takeError().shortDiagnostics` has `range: null`. Call
   `compiler.fetchDiagnostics(err)` for 0-based line and character.
 - **Testing the child.** Tests spawn it from source with

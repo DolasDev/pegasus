@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { compileInWorkspace, embeddedFonts, writeWorkspace } from './compile'
+import { compileInWorkspace, disallowedFonts, embeddedFonts, writeWorkspace } from './compile'
 import { defaultAssets } from './assets'
 import type { RenderRequest, RenderResult, RenderSuccess } from './contract'
 
@@ -68,7 +68,11 @@ Shipper: #d.name
     expect(r.sha256).toBe(createHash('sha256').update(pdf).digest('hex'))
     expect(r.typstVersion).toMatch(/^\d+\.\d+\.\d+/)
     expect(r.rendererPackageVersion).toBe('0.7.0')
-    expect(embeddedFonts(pdf).every((f) => f.startsWith('DejaVuSans'))).toBe(true)
+    // Non-empty: the PDF/A-2b output must expose its fonts to the allowlist
+    // scan (an empty list would make the check vacuous).
+    const fonts = embeddedFonts(pdf)
+    expect(fonts.length).toBeGreaterThan(0)
+    expect(fonts.every((f) => f.startsWith('DejaVuSans'))).toBe(true)
   })
 
   it('is deterministic for the same request (same timestamp ⇒ same bytes)', () => {
@@ -128,6 +132,21 @@ Shipper: #d.name
         { 'img/dot.png': { base64: png1x1 } },
       ),
     )
+  })
+})
+
+describe('disallowedFonts', () => {
+  it('keeps shipped families and rejects everything else', () => {
+    expect(
+      disallowedFonts([
+        'DejaVuSans-Bold',
+        'DejaVuSansMono',
+        'LibertinusSerif-Regular',
+        'NewCM10-Regular',
+        'Ubuntu-Regular',
+        'ArialMT',
+      ]),
+    ).toEqual(['Ubuntu-Regular', 'ArialMT'])
   })
 })
 

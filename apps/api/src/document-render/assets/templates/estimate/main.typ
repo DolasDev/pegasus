@@ -96,7 +96,10 @@
   [*Total estimated charges*], align(right, [*#money(e.totalCents)*]),
 )
 #if not binding [
-  #text(8.5pt)[Maximum due at delivery (110%): *#money(calc.quo(e.totalCents * 11, 10))*]
+  // 110% caps collection at delivery for the services estimated here; extra
+  // services requested after the bill of lading may be due in full
+  // (375.405(b)(10)), so this is not labelled a maximum.
+  #text(8.5pt)[110% of this estimate: *#money(calc.quo(e.totalCents * 11, 10))*]
 ]
 
 == Payment at delivery

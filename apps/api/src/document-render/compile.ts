@@ -80,6 +80,11 @@ export function embeddedFonts(pdf: Buffer): string[] {
   return [...new Set(names)]
 }
 
+/** Fonts in `fonts` that the renderer does not ship (see ALLOWED_FONT_PREFIXES). */
+export function disallowedFonts(fonts: string[]): string[] {
+  return fonts.filter((f) => !ALLOWED_FONT_PREFIXES.some((p) => f.startsWith(p)))
+}
+
 /**
  * Compiles `req` in `workspace` (which must already hold the template — see
  * writeWorkspace) and returns the PDF plus its e-sign fields.
@@ -158,9 +163,7 @@ export function compileInWorkspace(
     )
   }
 
-  const disallowed = embeddedFonts(pdf).filter(
-    (f) => !ALLOWED_FONT_PREFIXES.some((p) => f.startsWith(p)),
-  )
+  const disallowed = disallowedFonts(embeddedFonts(pdf))
   if (disallowed.length > 0) {
     return failure(
       'FONT_NOT_AVAILABLE',

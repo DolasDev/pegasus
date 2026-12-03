@@ -23,6 +23,14 @@ export const RENDER_LIMITS = {
   maxPdfBytes: 4 * 1024 * 1024,
   /** Wall-clock budget for one compile; the child process is SIGKILLed after. */
   timeoutMs: 10_000,
+  /**
+   * Resident memory cap for the render child (the function has 1024 MB). A
+   * runaway template can otherwise grow until the kernel OOM-kills it — and on
+   * Lambda an overrun can take the whole sandbox down, so the caller would get
+   * a function error instead of a RenderResult. The parent's /proc watchdog
+   * kills the child first and answers MEMORY_LIMIT.
+   */
+  maxChildRssBytes: 512 * 1024 * 1024,
 } as const
 
 /** Template-relative path, e.g. `main.typ`, `img/logo.png`. */
@@ -102,6 +110,7 @@ export type RenderErrorCode =
   | 'TOO_MANY_PAGES'
   | 'PDF_TOO_LARGE'
   | 'TIMEOUT'
+  | 'MEMORY_LIMIT'
   | 'RENDERER_CRASHED'
 
 export interface RenderSuccess {

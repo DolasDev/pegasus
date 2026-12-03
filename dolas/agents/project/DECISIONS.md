@@ -314,8 +314,9 @@ exposed: `updated_at` is the whole row's, in the site's local time.
 
 Pegasus generates its own customer documents (estimates, the rights-booklet
 receipt, later the bill of lading) with **Typst**, not JasperReports. Jasper's
-JRXML expressions compile to Java/Groovy, so a tenant-authored template would be
-code running on our servers, and the format is poor for AI authoring. Typst is
+JRXML expressions compile to Java/Groovy (from knowledge of its expression
+compilers; the Jaspersoft docs couldn't be fetched to confirm), so a
+tenant-authored template would be code running on our servers, and the format is poor for AI authoring. Typst is
 plain text, compiles in tens of milliseconds, and can report where each e-sign
 field landed (`metadata` + `query`). Design and phases are in
 `plans/todo/document-generation-typst.md`; Phase 1 is `plans/in-progress/typst-render.md`.

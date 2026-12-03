@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { renderDocument, type ChildCommand } from './render'
+import { readRssBytes, renderDocument, type ChildCommand } from './render'
 import { runChild } from './child'
 import { RENDER_LIMITS, type RenderResult } from './contract'
 
@@ -45,17 +45,44 @@ describe('renderDocument (child process)', () => {
   }, 30_000)
 
   it('kills a compile that runs past the timeout and still cleans up', async () => {
+    // CPU-only runaway: small nested ranges (`range(n)` builds a whole array, so
+    // one huge range is a memory bomb too), an integer counter, flat memory.
     const tmpRoot = privateTmp()
     const started = Date.now()
-    const r = await renderDocument(req('#for i in range(3000000) [x ]'), {
-      child,
-      timeoutMs: 2_000,
-      tmpRoot,
-    })
+    const r = await renderDocument(
+      req('#let n = 0\n#for i in range(100000) { for j in range(100000) { n = n + 1 } }\n#n'),
+      { child, timeoutMs: 2_000, tmpRoot },
+    )
     expect(r).toMatchObject({ ok: false, code: 'TIMEOUT' })
     expect(Date.now() - started).toBeLessThan(10_000)
     expect(fs.readdirSync(tmpRoot)).toEqual([])
   }, 30_000)
+
+  it('kills a compile that grows past the memory cap', async () => {
+    // Millions of content nodes: in a 1024 MB container this was OOM-killed
+    // by the kernel ~2 s in. The watchdog must get there first.
+    const tmpRoot = privateTmp()
+    const r = await renderDocument(req('#for i in range(3000000) [x ]'), {
+      child,
+      timeoutMs: 20_000,
+      maxRssBytes: 300 * 1024 * 1024,
+      tmpRoot,
+    })
+    expect(r).toMatchObject({
+      ok: false,
+      code: 'MEMORY_LIMIT',
+      message: 'render used more than 300 MB of memory',
+    })
+    expect(fs.readdirSync(tmpRoot)).toEqual([])
+  }, 30_000)
+
+  it('names a system kill (e.g. the kernel OOM killer) as such', async () => {
+    const r = await renderDocument(req('hi'), {
+      child: { command: process.execPath, args: ['-e', 'process.kill(process.pid, "SIGKILL")'] },
+    })
+    expect(r).toMatchObject({ ok: false, code: 'RENDERER_CRASHED' })
+    expect(!r.ok && r.message).toMatch(/killed by the system/)
+  })
 
   it('cannot fetch a package even when the import dodges the lint', async () => {
     // A computed spec defeats any text scan; the child's blackholed proxy
@@ -85,6 +112,14 @@ describe('renderDocument (child process)', () => {
       child: { command: '/nonexistent/node', args: [] },
     })
     expect(r).toMatchObject({ ok: false, code: 'RENDERER_CRASHED' })
+  })
+})
+
+describe('readRssBytes', () => {
+  it('reads a live process from /proc (Linux) and null for a missing one', () => {
+    if (process.platform !== 'linux') return
+    expect(readRssBytes(process.pid)).toBeGreaterThan(10 * 1024 * 1024)
+    expect(readRssBytes(2 ** 22 + 12345)).toBeNull()
   })
 })
 

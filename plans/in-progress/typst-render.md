@@ -54,6 +54,14 @@ workstream.
 - **Field positions:** checked against rasterized pages (pdfjs, 4 px/pt). The boxes
   sit on the recorded rectangles inline, in a grid, in a table, at page end and after
   a page break. Contract: points, top-left origin, 1-based page.
+- **Memory:** at the function's 1024 MB (`docker --memory=1024m`), a content-heavy
+  runaway (`#for i in range(3000000) [x ]`) was OOM-killed by the kernel about 2 s
+  in, before the timeout. On Lambda that can kill the sandbox. Fix: a parent-side
+  `/proc/<pid>/status` VmRSS watchdog, polled every 50 ms with a 512 MB cap, that
+  kills the child and answers `MEMORY_LIMIT`. Re-run of the synth asset at
+  1024 MB: memory bomb `MEMORY_LIMIT` at 0.75 s, CPU loop `TIMEOUT` at 10 s.
+  `range(n)` materialises an array, so `range(2e9)` is a memory bomb too.
+- **SVG** is not accepted yet: external references are untested. Revisit in Phase 3.
 - **Versions:** binding 0.7.0 = Typst 0.14.2 (`sys.version`). Both are returned with
   every render.
 
@@ -74,6 +82,7 @@ workstream.
 - [x] CDK: `DocumentRenderFunction` in DocumentsStack (isolated VPC, SG with no
       egress, no grants, assets copied by `afterBundling`); stack tests; real
       `cdk synth` bundling; asset run offline in the Lambda image.
+- [x] Memory watchdog (`MEMORY_LIMIT`), proven at 1024 MB in the Lambda image.
 - [x] Typecheck + lint.
 - [x] `npm test` (full suite). Second run 16/16 green. In the first run:
   - `@pegasus/mobile` jest failed and one api vitest worker exited unexpectedly;

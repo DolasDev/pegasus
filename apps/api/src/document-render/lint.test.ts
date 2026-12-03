@@ -62,7 +62,7 @@ describe('lintTemplate', () => {
 
   it('refuses unsupported file types', () => {
     expect(messages(req({ 'main.typ': { text: '' }, 'x.ttf': { base64: '' } }))).toEqual([
-      'file "x.ttf" has an unsupported extension (allowed: .typ, .png, .jpg, .jpeg, .svg)',
+      'file "x.ttf" has an unsupported extension (allowed: .typ, .png, .jpg, .jpeg)',
     ])
   })
 

@@ -38,12 +38,25 @@ export interface RenderOptions {
   timeoutMs?: number
   /** Parent of the per-render temp dir. Default os.tmpdir(); tests isolate it. */
   tmpRoot?: string
+  /** Child RSS cap; default RENDER_LIMITS.maxChildRssBytes. */
+  maxRssBytes?: number
 }
 
 /** A proxy nothing listens on: the compiler's HTTP client honours *_PROXY. */
 const BLACKHOLE_PROXY = 'http://127.0.0.1:9'
 const MAX_STDOUT_BYTES = Math.ceil((RENDER_LIMITS.maxPdfBytes * 4) / 3) + 1024 * 1024
 const MAX_STDERR_BYTES = 16 * 1024
+const RSS_POLL_MS = 50
+
+/** Resident set size of `pid` from /proc, or null where /proc is unavailable (macOS). */
+export function readRssBytes(pid: number): number | null {
+  try {
+    const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))
+    return m ? Number(m[1]) * 1024 : null
+  } catch {
+    return null
+  }
+}
 
 export function inputBytes(req: RenderRequest): number {
   let n = Buffer.byteLength(JSON.stringify(req.data ?? null))
@@ -94,6 +107,7 @@ export async function renderDocument(input: unknown, opts: RenderOptions): Promi
 
 function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promise<RenderResult> {
   const timeoutMs = opts.timeoutMs ?? RENDER_LIMITS.timeoutMs
+  const maxRssBytes = opts.maxRssBytes ?? RENDER_LIMITS.maxChildRssBytes
   return new Promise((resolve) => {
     const child = spawn(opts.child.command, opts.child.args, {
       // Deliberately NOT inheriting process.env: no AWS credentials, no
@@ -127,6 +141,20 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
       () => kill(failure('TIMEOUT', `render did not finish within ${timeoutMs} ms`)),
       timeoutMs,
     )
+    // Memory watchdog: the compile is one native call, so the child cannot
+    // police itself; the parent samples its RSS and kills it over the cap.
+    const watchdog = setInterval(() => {
+      if (child.pid === undefined) return
+      const rss = readRssBytes(child.pid)
+      if (rss !== null && rss > maxRssBytes) {
+        kill(
+          failure(
+            'MEMORY_LIMIT',
+            `render used more than ${Math.round(maxRssBytes / 1024 / 1024)} MB of memory`,
+          ),
+        )
+      }
+    }, RSS_POLL_MS)
 
     child.stdout.on('data', (chunk: Buffer) => {
       stdoutBytes += chunk.length
@@ -146,6 +174,7 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
 
     child.on('close', (code, signal) => {
       clearTimeout(timer)
+      clearInterval(watchdog)
       if (verdict) return resolve(verdict)
       const out = Buffer.concat(stdout).toString('utf8')
       try {
@@ -154,7 +183,9 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
         resolve(
           failure(
             'RENDERER_CRASHED',
-            `renderer exited (code ${code ?? 'null'}, signal ${signal ?? 'none'}) without a result`,
+            signal === 'SIGKILL'
+              ? 'renderer was killed by the system (most likely out of memory) without a result'
+              : `renderer exited (code ${code ?? 'null'}, signal ${signal ?? 'none'}) without a result`,
             stderr ? [{ severity: 'error', message: stderr.slice(-2000) }] : [],
           ),
         )
