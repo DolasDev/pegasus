@@ -267,3 +267,62 @@ describe('taskFactResolver', () => {
     ).toBe('unknown')
   })
 })
+
+describe('edges a stored predicate can still reach', () => {
+  it('a malformed rule that escaped validation is unknown, never a definite answer', () => {
+    const r = facts({ 'documents.bol': true })
+    expect(evaluateTaskPredicate(rule('documents.bol', 'bogus', true), r)).toBe('unknown')
+    expect(evaluateTaskPredicate({ op: 'eq', value: true } as unknown as TaskPredicate, r)).toBe(
+      'unknown',
+    )
+  })
+
+  it('taskPredicatePaths skips a rule with no string path', () => {
+    expect(taskPredicatePaths({ op: 'eq', value: 1 } as unknown as TaskPredicate)).toEqual([])
+  })
+
+  it('canonicalJson writes undefined as null', () => {
+    expect(canonicalJson(undefined)).toBe('null')
+    expect(canonicalJson([undefined, 1])).toBe('[null,1]')
+  })
+
+  it('validation refuses a rule whose path is not a string', () => {
+    expect(validateTaskPredicate({ path: 7, op: 'eq', value: true })).toMatchObject({
+      ok: false,
+      code: 'VALIDATION_ERROR',
+    })
+  })
+
+  it('an unknown fact names the public catalog route', () => {
+    const v = validateTaskPredicate({ path: 'nope', op: 'eq', value: true })
+    expect(v).toMatchObject({ ok: false, code: 'UNKNOWN_TASK_FACT' })
+    expect(v.ok ? '' : v.error).toContain('GET /api/v1/task-facts')
+  })
+
+  it('a taskStatus value outside the vocabulary names the vocabulary', () => {
+    const v = validateTaskPredicate({ path: 'tasks.k.status', op: 'eq', value: 'finished' })
+    expect(v.ok ? '' : v.error).toContain('one of none, open, blocked, done, cancelled')
+  })
+
+  it('a null KeyMoveDates or an unparseable date leaves the milestones unset', () => {
+    const today = new Date('2026-12-03T12:00:00Z')
+    const none = deriveOrderFacts({ KeyMoveDates: null }, today)
+    expect(none['order.load.plannedSet']).toBe(false)
+    expect(none['order.load.daysUntilPlanned']).toBeNull()
+    const junk = deriveOrderFacts({ KeyMoveDates: { Load: { Planned: 'TBD' } } }, today)
+    expect(junk['order.load.plannedSet']).toBe(false)
+  })
+
+  it('the resolver answers unknown for a path no source has', () => {
+    const r = taskFactResolver({
+      order: {},
+      cloud: {
+        documentTypes: new Set(),
+        doneActCodes: new Set(),
+        taskStatusByDefinition: new Map(),
+      },
+    })
+    expect(r('order.bogus')).toBeNull()
+    expect(r('weather.today')).toBeNull()
+  })
+})

@@ -130,7 +130,7 @@ const CATALOG: readonly CatalogEntry[] = [
   },
 ]
 
-/** The catalog as authors see it (GET /pegii/tasks/facts). */
+/** The catalog as authors see it (GET /api/v1/task-facts). */
 export const TASK_FACT_CATALOG: readonly TaskFactSpec[] = CATALOG.map(
   ({ re: _re, ...spec }) => spec,
 )
@@ -162,7 +162,7 @@ export type TaskPredicateValidation = { ok: true } | { ok: false; code: string; 
 
 const fail = (code: string, error: string): TaskPredicateValidation => ({ ok: false, code, error })
 
-function valueFits(type: TaskFactType, spec: TaskFactSpec, v: unknown): boolean {
+function valueFits(type: TaskFactType, v: unknown): boolean {
   switch (type) {
     case 'bool':
       return typeof v === 'boolean'
@@ -171,7 +171,7 @@ function valueFits(type: TaskFactType, spec: TaskFactSpec, v: unknown): boolean 
     case 'string':
       return typeof v === 'string' && v.length <= 200
     case 'taskStatus':
-      return typeof v === 'string' && (spec.values ?? []).includes(v)
+      return typeof v === 'string' && (SIBLING_TASK_STATUSES as readonly string[]).includes(v)
   }
 }
 
@@ -221,7 +221,7 @@ export function validateTaskPredicate(node: unknown): TaskPredicateValidation {
     if (!spec) {
       return fail(
         'UNKNOWN_TASK_FACT',
-        `${at}.path: unknown fact "${path}" (see GET /pegii/tasks/facts)`,
+        `${at}.path: unknown fact "${path}" (see GET /api/v1/task-facts)`,
       )
     }
     if (typeof op !== 'string' || !(TASK_PREDICATE_OPS as readonly string[]).includes(op)) {
@@ -239,14 +239,14 @@ export function validateTaskPredicate(node: unknown): TaskPredicateValidation {
         !Array.isArray(value) ||
         value.length === 0 ||
         value.length > TASK_PREDICATE_LIMITS.maxInValues ||
-        !value.every((v) => valueFits(spec.type, spec, v))
+        !value.every((v) => valueFits(spec.type, v))
       ) {
         return fail(
           'VALIDATION_ERROR',
           `${at}.value: "${op}" needs a non-empty array (≤ ${TASK_PREDICATE_LIMITS.maxInValues}) of ${describe(spec)}`,
         )
       }
-    } else if (!valueFits(spec.type, spec, value)) {
+    } else if (!valueFits(spec.type, value)) {
       return fail('VALIDATION_ERROR', `${at}.value: must be ${describe(spec)}`)
     }
     return { ok: true }
@@ -255,7 +255,7 @@ export function validateTaskPredicate(node: unknown): TaskPredicateValidation {
 }
 
 function describe(spec: TaskFactSpec): string {
-  if (spec.type === 'taskStatus') return `one of ${(spec.values ?? []).join(', ')}`
+  if (spec.type === 'taskStatus') return `one of ${SIBLING_TASK_STATUSES.join(', ')}`
   if (spec.type === 'bool') return 'true or false'
   return `a ${spec.type}`
 }
@@ -279,8 +279,7 @@ function dayMs(v: unknown): number | null {
   if (typeof v !== 'string') return null
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v)
   if (!m) return null
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return Number.isNaN(ms) ? null : ms
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
 }
 
 const utcMidnight = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
