@@ -328,3 +328,25 @@ type is named only when the code shows it, since it lives on the trigger.
 **Not done, on purpose (user's call):** no publish-time Mermaid validation and no check against
 the convention. Deferred: generating the diagram from the code (the real fix for drift); a
 legend in the tenant UI.
+
+## Document generation: Typst, rendered in a no-network Lambda (2026-12-03)
+
+Pegasus generates its own customer documents (estimates, the rights-booklet
+receipt, later the bill of lading) with **Typst**, not JasperReports. Jasper's
+JRXML expressions compile to Java/Groovy (from knowledge of its expression
+compilers; the Jaspersoft docs couldn't be fetched to confirm), so a
+tenant-authored template would be code running on our servers, and the format is poor for AI authoring. Typst is
+plain text, compiles in tens of milliseconds, and can report where each e-sign
+field landed (`metadata` + `query`). Design and phases are in
+`plans/todo/document-generation-typst.md`; Phase 1 is `plans/in-progress/typst-render.md`.
+
+The renderer (`DocumentsStack` `DocumentRenderFunction`) is pure compute over
+untrusted templates:
+
+- **no network:** isolated subnets, no NAT, no endpoints, a security group with
+  no egress; the child process also gets a blackholed `*_PROXY`;
+- **a disposable child process per render,** SIGKILLed at 10 s;
+- **no secrets or grants.**
+
+A stored render is never re-rendered: the result carries the SHA-256, the Typst
+version and the binding version, and the caller fixes `creationTimestamp`.
