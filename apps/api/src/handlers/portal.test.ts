@@ -343,6 +343,34 @@ describe.skipIf(!hasDb)('customer portal (integration)', () => {
     expect((await home(token, otherSession)).status).toBe(401)
   })
 
+  it('refuses a code sent to an address the link no longer names (contact-change race)', async () => {
+    const token = await ensureToken()
+    await otp(token)
+    const code = lastEmailCode()
+    // The race: the contact changes AFTER the old address's code row was
+    // written but without killAccess catching it — simulate by editing the
+    // snapshot directly, leaving the code unconsumed.
+    await db.portalLink.updateMany({
+      where: { tenantId: tenantA },
+      data: { contactEmail: 'new.address@portal.test' },
+    })
+    const res = await verify(token, code)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'CODE_EXPIRED' })
+  })
+
+  it("records API Gateway's source IP over a client-sent X-Forwarded-For", async () => {
+    const token = await ensureToken()
+    const res = await publicApp().request(
+      `/p/${token}/otp`,
+      { method: 'POST', headers: { 'x-forwarded-for': '6.6.6.6' } },
+      { requestContext: { http: { sourceIp: '198.51.100.20' } } },
+    )
+    expect(res.status).toBe(200)
+    const row = await db.portalAudit.findFirstOrThrow({ where: { action: 'otp.sent' } })
+    expect(row.ip).toBe('198.51.100.20')
+  })
+
   it('a code works once', async () => {
     const token = await ensureToken()
     await otp(token)

@@ -277,7 +277,15 @@ portalPublicHandler.post('/:token/verify', (c) =>
       orderBy: { createdAt: 'desc' },
     })
     const now = Date.now()
-    if (!otp || otp.consumedAt || otp.expiresAt.getTime() <= now) {
+    // A code is good only for the contact the link names NOW: a contact change
+    // that raced a send (killAccess ran before this code's row existed) must
+    // not let the old address in.
+    if (
+      !otp ||
+      otp.consumedAt ||
+      otp.expiresAt.getTime() <= now ||
+      otp.destination !== destinationOf(link).to
+    ) {
       throw new PortalHttpError(400, 'CODE_EXPIRED', 'That code has expired. Request a new one.')
     }
 
