@@ -107,11 +107,11 @@ pegasus-workflows package
 pegasus-workflows push --profile default
 ```
 
-> An Automation **diagram** (`<source_dir>/workflow.mmd`) is required to publish.
-> `init` ships a starter one; `pegasus-workflows diagram` prints a prompt you feed
-> to your own coding agent (Claude Code, Cursor, …) to draw it — no API key or
-> extra needed. Business users view it in the Pegasus tenant UI to confirm the
-> Automation matches their business rules. See
+> A **diagram** (`<source_dir>/workflow.mmd`) is required to publish, for an
+> Automation and for a durable Workflow alike. `init` ships a starter one;
+> `pegasus-workflows diagram` prints a prompt you feed to your own coding agent
+> (Claude Code, Cursor, …) to draw it — no API key or extra needed. Business users
+> view it in the Pegasus tenant UI to confirm it matches their business rules. See
 > [Visualizing Automations](#visualizing-automations).
 
 ## Authoring
@@ -1652,8 +1652,8 @@ ready-to-use prompt — your Automation's Python source plus the exact output pa
 formatting rules — for your agent to act on:
 
 ```
-pegasus-workflows diagram                  # print the prompt for all Automations
-pegasus-workflows diagram -w my-workflow   # just one Automation
+pegasus-workflows diagram                  # print the prompt for every Automation and Workflow
+pegasus-workflows diagram -w my-workflow   # just one
 pegasus-workflows diagram -o diagram.txt   # write the prompt to a file instead
 ```
 
@@ -1662,6 +1662,39 @@ Feed the output to your coding agent (it names the target path, e.g.
 result there. The file is packaged into the bundle, so it is SHA-pinned to the
 exact published version — **edit it freely**; a changed diagram only goes live
 with a new published version.
+
+### Durable Workflow diagrams (0.73.0+)
+
+A durable Workflow (`kind = "workflow"`) needs a diagram too, and its prompt adds a
+fixed vocabulary for the things only a Workflow does, so a business user can see
+what it waits for and what happens when each wait ends. The labels carry the
+meaning on their own (the tenant UI shows no legend); the shapes reinforce it:
+
+| Construct                                       | Mermaid shape      | Label / example                                      |
+| ----------------------------------------------- | ------------------ | ---------------------------------------------------- |
+| Start, finish                                   | circle             | `S(("Start"))`, `F(("Done"))`                        |
+| Activity / action                               | rectangle          | `A["Send quote email"]`                              |
+| Decision                                        | diamond            | `D{"Quote accepted?"}`                               |
+| Timer (`workflow.sleep`)                        | hexagon            | `T{{"Wait 3 days"}}`                                 |
+| Wait on a signal / condition (`wait_condition`) | stadium            | `W(["Wait for signal: approve"])` or `Wait until: …` |
+| Wait on an event routed to the instance         | stadium            | `E(["Wait for event: pegii.shipment.opened"])`       |
+| Step (`run_automation`)                         | subroutine         | `R[["Run Automation: price_order"]]`                 |
+| Wait for a task (`await_task`)                  | parallelogram      | `K[/"Wait for task: confirm move date"/]`            |
+| Signal that only records data                   | flag + dotted edge | `N>"Signal: note"] -.-> A`                           |
+| Parallel (`asyncio.gather`)                     | fan out, then join | join node `"When all are done"`                      |
+
+- Label every edge out of a wait with what ended it: `signal: <name>`,
+  `event: <type>`, `task closed`, or `timeout: <duration>`.
+- Every wait is its own node in the shape above, not a plain edge; decisions stay diamonds.
+- The event type is set on the trigger, not in the code, so `Wait for event:` is used only
+  when the code names the type; otherwise the wait is drawn as `Wait for signal: <name>`.
+- Don't draw queries (`@workflow.query`): they read state and never change the flow.
+- Quote every label, and never use lowercase `end` as a node id (it's a Mermaid
+  keyword and breaks the diagram).
+
+This is a convention the prompt asks for; nothing checks a published diagram
+against it. The full text is `pegasus_workflows.cli.diagram.WORKFLOW_DIAGRAM_CONVENTIONS`
+(also in the MCP authoring guide and `pegasus://reference/manifest`).
 
 ## Inspecting executions
 
@@ -1781,6 +1814,9 @@ days. (0.56.0+)
 - **Waiting for a task** (0.69.0+): `await await_task(task_id)` returns the task
   once it is closed, in either store — see
   [Waiting for a task to close](#waiting-for-a-task-to-close).
+- **Diagram:** required to publish, as for an Automation. Its prompt asks for
+  shapes and labels for timers, waits, signals, events, steps and tasks — see
+  [Durable Workflow diagrams](#durable-workflow-diagrams-0730).
 - **Activities** work as in an Automation (`PegasusClient.from_runtime()`) and
   get Temporal's per-activity retries.
 - **No dry runs** (422 `DRY_RUN_UNSUPPORTED`, and no dry-run triggers). Test
