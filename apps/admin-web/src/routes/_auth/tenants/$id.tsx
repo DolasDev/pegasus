@@ -17,6 +17,7 @@ import { TenantUsersSection } from '@/components/TenantUsersSection'
 import { TenantVpnSection } from '@/components/TenantVpnSection'
 import { TenantTemporalNamespaceSection } from '@/components/TenantTemporalNamespaceSection'
 import { TenantUsageSection } from '@/components/TenantUsageSection'
+import { TenantPaymentsSection } from '@/components/TenantPaymentsSection'
 import { ApiError } from '@/api/client'
 
 // ---------------------------------------------------------------------------
@@ -624,6 +625,14 @@ export function TenantDetailPage() {
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-foreground">Usage</h2>
             <TenantUsageSection tenantId={id} />
+          </section>
+        )}
+
+        {/* Online payments — Stripe connected account + platform fee */}
+        {tenant.status !== 'OFFBOARDED' && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-foreground">Online payments</h2>
+            <TenantPaymentsSection tenantId={id} />
           </section>
         )}
 

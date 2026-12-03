@@ -104,3 +104,23 @@ export async function finishStripeEvent(db: PrismaClient, id: string): Promise<v
 export async function failStripeEvent(db: PrismaClient, id: string, error: string): Promise<void> {
   await db.stripeEvent.update({ where: { id }, data: { error: error.slice(0, 1000) } })
 }
+
+/**
+ * Sets Pegasus's platform fee for a tenant (admin-only, plan D9). Returns the
+ * before and after rows, or null when the tenant has no payment account yet.
+ * The caller validates the fee and passes a transaction so the audit row
+ * commits with it.
+ */
+export async function setPlatformFee(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  fee: { feeBps: number; feeFlatCents: number },
+): Promise<{ before: PaymentAccountRow; after: PaymentAccountRow } | null> {
+  const before = await tx.tenantPaymentAccount.findUnique({ where: { tenantId } })
+  if (!before) return null
+  const after = await tx.tenantPaymentAccount.update({
+    where: { tenantId },
+    data: { feeBps: fee.feeBps, feeFlatCents: fee.feeFlatCents },
+  })
+  return { before, after }
+}

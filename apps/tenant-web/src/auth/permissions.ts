@@ -38,6 +38,8 @@ export type Capabilities = {
   assistant?: boolean
   /** The support channel (Help) is switched on for this deployment (SUPPORT_ENABLED). */
   support?: boolean
+  /** Online payments are switched on for this deployment (PAYMENTS_ENABLED). */
+  payments?: boolean
 }
 
 export type MePermissions = {

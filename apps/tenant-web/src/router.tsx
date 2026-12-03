@@ -524,6 +524,13 @@ const appSettingsBillingRoute = createRoute({
   getParentRoute: () => appSettingsLayoutRoute,
   path: 'billing',
   component: AppSettingsBillingPage,
+  // ?stripe=return|refresh — where Stripe's hosted onboarding sends the admin
+  // back (apps/api/src/handlers/payments-setup.ts). Anything else is dropped.
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search['stripe'] === 'return' || search['stripe'] === 'refresh'
+      ? { stripe: search['stripe'] as 'return' | 'refresh' }
+      : {}),
+  }),
 })
 
 const appSettingsOperationsRoute = createRoute({
