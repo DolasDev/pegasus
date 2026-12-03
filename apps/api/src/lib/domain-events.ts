@@ -55,6 +55,14 @@ export const DOMAIN_EVENT_TYPES = [
   // longhaul driver and local crew ids, either may be null. Fires on every
   // successful save, so previousWeight === weight is a repeat entry.
   'shipment.actual_weight_entered',
+  // Emitted when a driver says a shipment's paperwork was submitted to the van
+  // line and its MoveManager task was created — POST
+  // /onprem/longhaul/driver/shipments/:orderNum/paperwork
+  // (handlers/longhaul-cloud/driver-shipment-paperwork.ts). Payload: { orderNum,
+  // submissionId, method, note, driverId, assigneeKind, assigneeCode, taskId }:
+  // method is portal | email | other; assigneeKind is fc | dispatcher; taskId is
+  // the MoveManager task id. Its completion arrives as pegii.task.completed.
+  'shipment.paperwork_submitted',
 ] as const
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number]
@@ -78,6 +86,10 @@ export const INTEGRATION_EVENT_TYPES = [
   'pegii.shipment.opened',
   'pegii.shipment.closed',
   'pegii.sale.saved',
+  // A task Pegasus created (through the task API) was completed in MoveManager
+  // (Task.Completed). Also marks a driver's paperwork submission received
+  // (lib/driver-paperwork applyPaperworkTaskCompleted).
+  'pegii.task.completed',
 ] as const
 
 export type IntegrationEventType = (typeof INTEGRATION_EVENT_TYPES)[number]

@@ -344,8 +344,10 @@ Routing changes when a tenant switches a role over; your workflow code doesn't.
   description=None, priority=None, assignee_code=None, role=None, dedup_key=None,
   definition=None)`` (``CreateTask``, billable on both stores).
   - On legacy it adds a MoveManager user-defined task that the coordinator completes
-    like their own. ``task_type`` must be one the site registers: today only
-    ``"Pulse Follow-Up"``. ``due_date`` is REQUIRED on legacy (no role and no
+    like their own. ``task_type`` must be one the site registers:
+    ``"Pulse Follow-Up"``, plus ``"Paperwork Submitted"`` (the driver app's) on a
+    site advertising ``pegii.tasks.paperwork.v1``, where completing a cloud-created
+    task also fires ``pegii.task.completed``. ``due_date`` is REQUIRED on legacy (no role and no
     ``due_date``: ``ValueError``; a legacy-routed role: 400 ``DUE_DATE_REQUIRED``).
   - ``role="operations"`` goes to the MOVE'S DISPATCHER: on legacy as the
     ``assignee_code`` (no dispatcher: 409 ``ASSIGNEE_UNRESOLVED``, so pass

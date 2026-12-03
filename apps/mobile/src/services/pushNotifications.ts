@@ -354,6 +354,12 @@ export function notificationRoute(data: Record<string, unknown> | undefined | nu
       if (typeof orderNum !== 'number' && typeof orderNum !== 'string') return '/(drawer)/messages'
       return `/chat/${orderNum}`
     }
+    // The office confirmed a shipment's paperwork — open its Documents tab.
+    case 'paperwork.received': {
+      const orderNum = data['orderNum']
+      if (typeof orderNum !== 'number' && typeof orderNum !== 'string') return '/(drawer)/trips'
+      return `/shipment/${orderNum}?tab=documents`
+    }
     default:
       return null
   }

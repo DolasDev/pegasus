@@ -62,7 +62,7 @@ const isoDay = z
   }, 'not a calendar day')
 
 /** The driver's local day must be within a day of the server's (time zones, not time travel). */
-const driverDay = isoDay.refine(
+export const driverDay = isoDay.refine(
   (v) =>
     Math.abs(Date.parse(`${v}T00:00:00Z`) - Date.parse(new Date().toISOString().slice(0, 10))) <=
     DAY_MS,
