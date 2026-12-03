@@ -395,6 +395,44 @@ export {
   paperworkSubmitBlocker,
 } from './paperwork/index'
 
+// Task predicates + the fact catalog (task queue Phase 3c-2)
+export type {
+  TaskPredicate,
+  TaskPredicateRule,
+  TaskPredicateOp,
+  TaskPredicateResult,
+  TaskFactValue,
+} from './tasks/predicate'
+export {
+  TASK_PREDICATE_OPS,
+  TASK_PREDICATE_LIMITS,
+  evaluateTaskPredicate,
+  taskPredicatePaths,
+  canonicalJson,
+} from './tasks/predicate'
+export type {
+  OrderMilestone,
+  SiblingTaskStatus,
+  TaskFactType,
+  TaskFactSource,
+  TaskFactSpec,
+  TaskPredicateValidation,
+  OrderFacts,
+  CloudOrderFacts,
+  TaskFactSources,
+} from './tasks/facts'
+export {
+  ORDER_MILESTONES,
+  SIBLING_TASK_STATUSES,
+  TASK_FACT_CATALOG,
+  TASK_FACT_OPS,
+  lookupTaskFact,
+  needsOrderFacts,
+  validateTaskPredicate,
+  deriveOrderFacts,
+  taskFactResolver,
+} from './tasks/facts'
+
 // Notifications (Activity feed type registry — plans/todo/task-queue-and-activity-feed.md)
 export type {
   NotificationChannel,
