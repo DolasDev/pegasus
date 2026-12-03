@@ -638,3 +638,245 @@ describe.skipIf(!hasDb)('task-await sweeper (integration)', () => {
     expect(legacy.polls).toHaveLength(0)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Lane (d): task predicates (task queue 3c-2).
+// ---------------------------------------------------------------------------
+
+describe.skipIf(!hasDb)('task sweeper lane (d): task predicates (integration)', () => {
+  const BOL = { path: 'documents.bol', op: 'eq', value: true }
+  const DELIVERED = { path: 'order.delivery.actualSet', op: 'eq', value: true }
+  const NO_PAPERWORK = { path: 'tasks.paperwork.status', op: 'eq', value: 'none' }
+
+  beforeAll(async () => {
+    const upsert = (slug: string) =>
+      db.tenant.upsert({ where: { slug }, create: { name: slug, slug }, update: {} })
+    tenantId = (await upsert(SLUG)).id
+    otherTenantId = (await upsert(SLUG_OTHER)).id
+  })
+
+  beforeEach(async () => {
+    signalPlatformExecution.mockReset()
+    signalPlatformExecution.mockResolvedValue({ outcome: 'SIGNALLED' })
+    for (const t of [tenantId, otherTenantId]) {
+      await db.document.deleteMany({ where: { tenantId: t } })
+      await wipe(t)
+    }
+  })
+
+  async function seedPredicateTask(
+    over: {
+      orderNum?: number
+      appliesWhen?: unknown
+      satisfiedWhen?: unknown
+      definitionKey?: string
+      nextEvalAt?: Date | null
+      status?: 'open' | 'blocked' | 'done'
+    } = {},
+  ) {
+    return db.workItem.create({
+      data: {
+        tenantId,
+        orderNum: over.orderNum ?? 500123,
+        taskType: over.definitionKey ?? 'confirm-oa',
+        title: 'Confirm OA services',
+        owningRole: 'coordinator',
+        status: over.status ?? 'open',
+        definitionKey: over.definitionKey ?? null,
+        appliesWhen: (over.appliesWhen ?? undefined) as never,
+        satisfiedWhen: (over.satisfiedWhen ?? undefined) as never,
+        nextEvalAt: over.nextEvalAt === undefined ? new Date(Date.now() - 1000) : over.nextEvalAt,
+      },
+    })
+  }
+
+  async function addBol(orderNum = 500123) {
+    await db.document.create({
+      data: {
+        tenantId,
+        entityType: 'shipment',
+        entityId: String(orderNum),
+        documentType: 'bol',
+        status: 'ACTIVE',
+        filename: 'bol.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 10,
+        uploadedBy: 'test',
+        s3Bucket: 'b',
+        s3Key: `k/${orderNum}`,
+      },
+    })
+  }
+
+  /** A fake order store recording each read and the identity it acted as. */
+  function fakeOrders(native: (orderNum: string) => Promise<unknown>) {
+    const reads: Array<{ orderNumber: string; caller: PegiiCaller }> = []
+    const orderGateway: SweepOptions['orderGateway'] = async (_tenantDb, _tid, callerOf) =>
+      ({
+        findOrderNativeById: async (orderNumber: string) => {
+          reads.push({ orderNumber, caller: await callerOf() })
+          return native(orderNumber)
+        },
+      }) as never
+    return { reads, orderGateway }
+  }
+
+  const noLegacy = fakeLegacy(async () => {
+    throw new Error('legacy task store must not be called')
+  }).legacyGateway
+  const sweep = (opts: Partial<SweepOptions> = {}) =>
+    sweepTaskAwaits({
+      onlyTenantIds: [tenantId, otherTenantId],
+      db: root,
+      legacyGateway: noLegacy,
+      legacyConfigured: async () => false,
+      ...opts,
+    })
+
+  it('defers an unsatisfied task, then closes it as done once its fact holds', async () => {
+    const item = await seedPredicateTask({ satisfiedWhen: BOL })
+
+    const first = await sweep()
+    expect(first.evaluation).toMatchObject({ ordersEvaluated: 1, done: 0, deferred: 1 })
+    const deferred = await db.workItem.findUniqueOrThrow({ where: { id: item.id } })
+    expect(deferred.status).toBe('open')
+    expect(deferred.nextEvalAt!.getTime()).toBeGreaterThan(Date.now() + 14 * 60_000)
+
+    await addBol()
+    const later15 = () => new Date(Date.now() + 16 * 60_000)
+    const second = await sweep({ now: later15 })
+    expect(second.evaluation.done).toBe(1)
+    expect(await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({
+      status: 'done',
+      closeReason: 'auto: satisfied',
+      nextEvalAt: null,
+    })
+  })
+
+  it('cancels a task whose appliesWhen is definitely false, and signals its waiter', async () => {
+    const { workflow } = await seedWorkflow(tenantId)
+    const run = await seedRun(tenantId, workflow.id)
+    const item = await seedPredicateTask({ appliesWhen: NO_PAPERWORK })
+    await seedAwait(tenantId, run.id, { store: 'cloud', taskId: item.id, nextPollAt: later() })
+    await seedPredicateTask({ definitionKey: 'paperwork', nextEvalAt: null })
+
+    const counts = await sweep()
+
+    expect(counts.evaluation.cancelled).toBe(1)
+    expect(await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({
+      status: 'cancelled',
+      closeReason: 'auto: no longer applies',
+    })
+    const [, opts] = signalPlatformExecution.mock.calls[0]!
+    expect(opts).toMatchObject({
+      signalName: 'pegasus.task_closed',
+      args: [expect.objectContaining({ id: item.id, status: 'closed', outcome: 'cancelled' })],
+    })
+  })
+
+  it('satisfied wins over no-longer-applies', async () => {
+    await addBol()
+    await seedPredicateTask({ definitionKey: 'paperwork', nextEvalAt: null })
+    const item = await seedPredicateTask({ satisfiedWhen: BOL, appliesWhen: NO_PAPERWORK })
+    await sweep()
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('done')
+  })
+
+  it('a tenant with no MoveManager site never reads the order: order facts stay unknown', async () => {
+    const orders = fakeOrders(async () => {
+      throw new Error('must not read')
+    })
+    const item = await seedPredicateTask({
+      satisfiedWhen: DELIVERED,
+      appliesWhen: { all: [DELIVERED] },
+    })
+    const counts = await sweep({ orderGateway: orders.orderGateway })
+    expect(orders.reads).toHaveLength(0)
+    expect(counts.evaluation).toMatchObject({ done: 0, cancelled: 0, deferred: 1, orderReads: 0 })
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('open')
+  })
+
+  it('reads the order as the tenant task-sweeper account and acts on order facts', async () => {
+    const orders = fakeOrders(async () => ({
+      KeyMoveDates: { DelResidence: { Planned: '2026-12-01', Actual: '2026-12-02' } },
+    }))
+    const item = await seedPredicateTask({ satisfiedWhen: DELIVERED })
+
+    const counts = await sweep({
+      orderGateway: orders.orderGateway,
+      legacyConfigured: async () => true,
+    })
+
+    expect(counts.evaluation).toMatchObject({ orderReads: 1, done: 1 })
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('done')
+    const account = await db.tenantUser.findFirstOrThrow({
+      where: { tenantId, email: 'svc-task-sweeper@svc.invalid' },
+    })
+    expect(account).toMatchObject({ isServiceAccount: true, roleNames: [] })
+    expect(orders.reads[0]?.caller.principal).toMatchObject({
+      tenantUserId: account.id,
+      isServiceAccount: true,
+    })
+  })
+
+  it('a failed order read defers, and skips the rest of that tenant this tick', async () => {
+    const orders = fakeOrders(async () => {
+      throw new Error('tunnel down')
+    })
+    await seedPredicateTask({ orderNum: 1, satisfiedWhen: DELIVERED })
+    await seedPredicateTask({ orderNum: 2, satisfiedWhen: DELIVERED })
+    const cloudOnly = await seedPredicateTask({ orderNum: 3, satisfiedWhen: BOL })
+    await addBol(3)
+
+    const counts = await sweep({
+      orderGateway: orders.orderGateway,
+      legacyConfigured: async () => true,
+    })
+
+    expect(orders.reads).toHaveLength(1)
+    expect(counts.evaluation).toMatchObject({ orderReadFailures: 1, done: 1, deferred: 2 })
+    // The cloud-only order still got its answer.
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: cloudOnly.id } })).status).toBe(
+      'done',
+    )
+  })
+
+  it('leaves tasks that are not due, closed, or without a predicate alone', async () => {
+    await addBol()
+    const notDue = await seedPredicateTask({
+      satisfiedWhen: BOL,
+      nextEvalAt: new Date(Date.now() + 60 * 60_000),
+    })
+    const unscheduled = await seedPredicateTask({ satisfiedWhen: BOL, nextEvalAt: null })
+    const closed = await seedPredicateTask({ satisfiedWhen: BOL, status: 'done' })
+    const counts = await sweep()
+    expect(counts.evaluation.ordersEvaluated).toBe(0)
+    for (const t of [notDue, unscheduled]) {
+      expect((await db.workItem.findUniqueOrThrow({ where: { id: t.id } })).status).toBe('open')
+    }
+    expect(
+      (await db.workItem.findUniqueOrThrow({ where: { id: closed.id } })).closeReason,
+    ).toBeNull()
+  })
+
+  it("another tenant's facts never decide this tenant's task", async () => {
+    await db.document.create({
+      data: {
+        tenantId: otherTenantId,
+        entityType: 'shipment',
+        entityId: '500123',
+        documentType: 'bol',
+        status: 'ACTIVE',
+        filename: 'bol.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 10,
+        uploadedBy: 'test',
+        s3Bucket: 'b',
+        s3Key: 'k/other',
+      },
+    })
+    const item = await seedPredicateTask({ satisfiedWhen: BOL })
+    await sweep()
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('open')
+  })
+})
