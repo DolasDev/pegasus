@@ -22,6 +22,7 @@ __all__ = [
     "MANIFEST_TIMEOUT_MAX_SECONDS",
     "KIND_AUTOMATION",
     "KIND_WORKFLOW",
+    "kind_label",
     "DEFAULT_MAX_LIFETIME_DAYS",
     "MAX_LIFETIME_DAYS",
     "SIGNAL_NAME_REGEX",
@@ -56,6 +57,13 @@ KIND_AUTOMATION = "automation"
 #: work — that lives up to ``max_lifetime_days`` and stays pinned to the exact
 #: published version it started on. Mirrors the server's manifest ``kind``.
 KIND_WORKFLOW = "workflow"
+
+
+def kind_label(kind: str) -> str:
+    """The noun for a manifest *kind* in user-facing text: ``"Workflow"`` for a
+    durable Workflow, ``"Automation"`` otherwise."""
+    return "Workflow" if kind == KIND_WORKFLOW else "Automation"
+
 
 #: Lifetime of one durable Workflow execution when ``max_lifetime_days`` is
 #: absent, and the platform maximum. Mirrors the server's ManifestSchema.
@@ -181,6 +189,11 @@ class Manifest:
     def is_workflow(self) -> bool:
         """True for a durable Workflow (``kind = "workflow"``)."""
         return self.kind == KIND_WORKFLOW
+
+    @property
+    def kind_label(self) -> str:
+        """``"Workflow"`` or ``"Automation"``: the noun for user-facing messages."""
+        return kind_label(self.kind)
 
     def to_api_manifest(self, diagram: str | None = None) -> dict[str, object]:
         """Return the dict shape the finalize endpoint expects.

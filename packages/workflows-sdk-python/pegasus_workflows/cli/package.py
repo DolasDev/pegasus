@@ -52,16 +52,18 @@ def package_workflow(project_dir: Path, manifest: Manifest, dist_dir: Path) -> P
     source_dir = project_dir / manifest.source_dir
     if not source_dir.is_dir():
         raise ManifestError(
-            f"Automation {manifest.name}: source_dir '{manifest.source_dir}' not found"
+            f"{manifest.kind_label} {manifest.name}: source_dir '{manifest.source_dir}' not found"
         )
 
-    # An Automation diagram is required at publish time (the server rejects a
-    # manifest without one). Catch its absence here so `package`/`push` fail with
-    # a clear, actionable message instead of a server 400. Write it by hand or have
-    # your coding agent draw it — `pegasus-workflows diagram` prints a prompt for it.
+    # A diagram is required at publish time for both kinds, Automations and
+    # durable Workflows (the server rejects a manifest without one). Catch its
+    # absence here so `package`/`push` fail with a clear, actionable message
+    # instead of a server 400. Write it by hand or have your coding agent draw it
+    # — `pegasus-workflows diagram` prints a prompt for it.
     if not (source_dir / DIAGRAM_FILENAME).is_file():
         raise ManifestError(
-            f"Automation {manifest.name}: {manifest.source_dir}/{DIAGRAM_FILENAME} not found "
+            f"{manifest.kind_label} {manifest.name}: "
+            f"{manifest.source_dir}/{DIAGRAM_FILENAME} not found "
             f"— write the Mermaid diagram (or run `pegasus-workflows diagram` for a prompt) first"
         )
 

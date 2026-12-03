@@ -309,3 +309,21 @@ may still edit the rating, and the last write wins; the fix for stale screens re
 was declined. A request that changes at least one rating is one
 billable action whatever the batch size (the `WriteOrder` precedent). Rating timestamps are not
 exposed: `updated_at` is the whole row's, in the site's local time.
+
+## Workflow diagrams stay Mermaid; durable Workflows get a shape convention, unchecked (2026-12-03)
+
+Every Automation and durable Workflow ships `<source_dir>/workflow.mmd` (the API requires
+`diagram` for both kinds). BPMN was considered and declined. Its waits, timers and message
+events fit durable Workflows well, but its XML needs layout coordinates that coding agents
+produce unreliably, it is ~10-20x larger, its renderer is heavy, and it would still be an
+unchecked picture of Python running on Temporal.
+
+Instead (SDK 0.73.0) a `kind = "workflow"` prompt carries `WORKFLOW_DIAGRAM_CONVENTIONS`: one
+Mermaid shape and one label prefix per durable construct (timer, signal/condition wait, routed
+event, `run_automation` step, `await_task`, timeouts, data-only signals, `asyncio.gather`).
+Labels carry the meaning because the tenant UI shows no legend. Queries are not drawn. An event
+type is named only when the code shows it, since it lives on the trigger.
+
+**Not done, on purpose (user's call):** no publish-time Mermaid validation and no check against
+the convention. Deferred: generating the diagram from the code (the real fix for drift); a
+legend in the tenant UI.
