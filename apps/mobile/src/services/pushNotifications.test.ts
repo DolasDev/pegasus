@@ -353,6 +353,10 @@ describe('notificationRoute', () => {
     expect(notificationRoute({ type: 'workflow.message', orderNum: '42' })).toBe('/chat/42')
     expect(notificationRoute({ type: 'workflow.message' })).toBeNull()
     expect(notificationRoute({ type: 'staff.message' })).toBeNull()
+    expect(notificationRoute({ type: 'paperwork.received', orderNum: 1234 })).toBe(
+      '/shipment/1234?tab=documents',
+    )
+    expect(notificationRoute({ type: 'paperwork.received' })).toBe('/(drawer)/trips')
     expect(notificationRoute(null)).toBeNull()
   })
 })

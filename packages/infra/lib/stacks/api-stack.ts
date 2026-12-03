@@ -329,6 +329,19 @@ export interface ApiStackProps extends cdk.StackProps {
    */
   readonly supportEnabled?: boolean
 
+  /**
+   * Master switch for online payments (plans/in-progress/online-payments.md). When
+   * true, `PAYMENTS_ENABLED=true` is set on the api Lambda, ungating /api/v1/payments
+   * and the Stripe webhook (both 404 when off), `STRIPE_SECRET_PREFIX` names the
+   * per-env secret prefix, and the api Lambda may READ secrets under it (by name
+   * pattern: no lookup at synth, so a deploy never needs the secret to exist; a
+   * missing secret is a 503 at request time). Default off.
+   */
+  readonly paymentsEnabled?: boolean
+
+  /** Tenant SPA origin for Stripe's onboarding return URL. Only used with `paymentsEnabled`. */
+  readonly paymentsWebUrl?: string
+
   /** Admin SPA origin, used to link an alert to the thread (`<url>/support/<id>`). */
   readonly supportAdminUrl?: string
 
@@ -830,6 +843,28 @@ export class ApiStack extends cdk.Stack {
     })
     apiFunction.addToRolePolicy(ringcentralSecretPolicy)
     addApiEnvironment('RINGCENTRAL_SECRET_PREFIX', ringcentralSecretPrefix)
+
+    // ---------------------------------------------------------------------------
+    // Online payments — Stripe Connect platform keys (online-payments plan).
+    //
+    // One JSON secret `pegasus/<env>/stripe/platform` ({ secretKey, webhookSecret }),
+    // created by hand outside CDK. Read-only grant by name pattern: the API never
+    // writes it, and no synth-time lookup means the deploy doesn't depend on it.
+    // ---------------------------------------------------------------------------
+    if (props.paymentsEnabled) {
+      const stripeSecretPrefix = `pegasus/${envName}/stripe`
+      apiFunction.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['secretsmanager:GetSecretValue'],
+          resources: [
+            `arn:aws:secretsmanager:${this.region}:${this.account}:secret:${stripeSecretPrefix}/*`,
+          ],
+        }),
+      )
+      addApiEnvironment('PAYMENTS_ENABLED', 'true')
+      addApiEnvironment('STRIPE_SECRET_PREFIX', stripeSecretPrefix)
+      if (props.paymentsWebUrl) addApiEnvironment('PAYMENTS_WEB_URL', props.paymentsWebUrl)
+    }
 
     // ---------------------------------------------------------------------------
     // Usage meter — the API Lambda publishes Pegasus/Usage MeterWriteFailed when

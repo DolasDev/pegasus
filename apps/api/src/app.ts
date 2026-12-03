@@ -79,6 +79,10 @@ import { longhaulSaveActivityHandler } from './handlers/longhaul-cloud/activitie
 import { driverActivityEtaHandler } from './handlers/longhaul-cloud/driver-activity-eta'
 import { driverShipmentWeightHandler } from './handlers/longhaul-cloud/driver-shipment-weight'
 import {
+  getDriverShipmentPaperworkHandler,
+  postDriverShipmentPaperworkHandler,
+} from './handlers/longhaul-cloud/driver-shipment-paperwork'
+import {
   myItineraryHandler,
   myItineraryEtaHandler,
   myItineraryDoneHandler,
@@ -125,6 +129,8 @@ import { workflowExecutionsHandler } from './handlers/workflow-executions'
 import { usageHandler } from './handlers/usage'
 import { ringcentralOauthHandler } from './handlers/integrations/ringcentral-oauth'
 import { ringcentralWebhookHandler } from './handlers/integrations/ringcentral-webhook'
+import { stripeWebhookHandler } from './handlers/stripe-webhook'
+import { paymentsSetupHandler } from './handlers/payments-setup'
 import { ringcentralAttachmentsHandler } from './handlers/integrations/ringcentral-attachments'
 import { ingressHandler, ingressManagementHandler } from './handlers/ingress'
 import { feedbackFormsHandler } from './handlers/feedback-forms'
@@ -257,6 +263,13 @@ app.route('/api/admin', adminRouter)
 // subscriptionId. Mounted BEFORE the tenant-protected /api/v1 block.
 // ---------------------------------------------------------------------------
 app.route('/api/integrations/ringcentral', ringcentralWebhookHandler)
+
+// ---------------------------------------------------------------------------
+// Stripe Connect webhook — pre-tenant; Stripe's delivery carries no session.
+// The tenant is resolved from the Stripe-signed event's `account`. Gated by
+// PAYMENTS_ENABLED. Mounted BEFORE the tenant-protected /api/v1 block.
+// ---------------------------------------------------------------------------
+app.route('/api/integrations/stripe', stripeWebhookHandler)
 
 // ---------------------------------------------------------------------------
 // Inbound integration ingress — pre-tenant (sdk-feedback 0021). A partner POSTs
@@ -512,6 +525,9 @@ v1.route('/chat', chatHandler)
 // Support: a user's own threads with the platform operator (support-channel
 // plan). Cognito-only for the same reason; gated by SUPPORT_ENABLED.
 v1.route('/support', supportHandler)
+// A tenant's Stripe connected account (online-payments plan, Phase 1a).
+// Tenant admins only; gated by PAYMENTS_ENABLED.
+v1.route('/payments', paymentsSetupHandler)
 // Labor: a driver's private book of cash-labor crews (mobile Labor module).
 // Cognito-only for the same reason; access is the caller's own crew links.
 v1.route('/labor', laborHandler)
@@ -717,6 +733,11 @@ v1.patch('/onprem/longhaul/driver/activities/:id/eta', driverActivityEtaHandler)
 // opt-in, ownership-checked); emits shipment.actual_weight_entered. See
 // handlers/longhaul-cloud/driver-shipment-weight.ts.
 v1.patch('/onprem/longhaul/driver/shipments/:orderNum/weight', driverShipmentWeightHandler)
+// Mobile driver app: the driver says a shipment's paperwork was submitted; a
+// MoveManager task goes to the move's financial coordinator (tenant opt-in,
+// ownership-checked). See handlers/longhaul-cloud/driver-shipment-paperwork.ts.
+v1.get('/onprem/longhaul/driver/shipments/:orderNum/paperwork', getDriverShipmentPaperworkHandler)
+v1.post('/onprem/longhaul/driver/shipments/:orderNum/paperwork', postDriverShipmentPaperworkHandler)
 // Phase 4 (Unit 3): trip status / cancel / summary served cloud-direct. status
 // + cancel author the multi-table mutation as one in-SQL transaction (Unit 0
 // pattern); summary is a faithful direct field-touch (NOT a recompute — see

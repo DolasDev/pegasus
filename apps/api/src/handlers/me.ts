@@ -37,10 +37,17 @@ import { listAllowedPermissions } from '../lib/authz'
 import { isReportingEnabled } from '../lib/reporting-feature'
 import { assistantEnabled } from '../lib/assistant-feature'
 import { supportEnabled } from '../lib/support-alert'
+import { paymentsEnabled } from '../lib/stripe/config'
 import { executeSql } from '../lib/mssql-executor-client'
 import { logger } from '../lib/logger'
 import { driverWeekFor } from '../lib/driver-week'
-import { getAppSettings, isDriverEtaEnabled, isDriverWeightEnabled } from '../lib/app-settings'
+import {
+  getAppSettings,
+  isDriverEtaEnabled,
+  isDriverPaperworkEnabled,
+  isDriverWeightEnabled,
+} from '../lib/app-settings'
+import { sitePaperworkReady } from '../lib/driver-paperwork'
 import { resolvePegiiCaller } from '../lib/pegii-request-context'
 import { resolveDriverGateway } from '../gateways/driver-gateway.factory'
 import {
@@ -75,6 +82,12 @@ export interface Capabilities {
    * Help entry off this instead.
    */
   support: boolean
+  /**
+   * Online payments are enabled on this deployment (PAYMENTS_ENABLED, set by
+   * CDK). The SPA shows the Payments settings card when this is on AND the user
+   * holds `payment_account:manage`.
+   */
+  payments: boolean
 }
 
 // Resolve tenant capability flags. Defensive: an M2M / service-account
@@ -87,13 +100,20 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   const reporting = isReportingEnabled()
   const assistant = assistantEnabled()
   const support = supportEnabled()
-  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support }
+  const payments = paymentsEnabled()
+  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support, payments }
 
   const tenant = await db.tenant.findUnique({
     where: { id: tenantId },
     select: { mssqlConnectionString: true },
   })
-  return { longhaul: tenant?.mssqlConnectionString != null, reporting, assistant, support }
+  return {
+    longhaul: tenant?.mssqlConnectionString != null,
+    reporting,
+    assistant,
+    support,
+    payments,
+  }
 }
 
 // No requirePermission gate — every authenticated principal may read their
@@ -135,7 +155,9 @@ meHandler.get('/permissions', async (c) => {
 // (lib/app-settings isDriverEtaEnabled): the app hides its ETA editors when it
 // is false. The two ETA write routes enforce it independently.
 // `driverWeightEnabled` is the same for `operations.driverWeightEntry` (actual
-// weight on the shipment screen).
+// weight on the shipment screen). `driverPaperworkEnabled` is
+// `operations.driverPaperworkSubmit` AND the site's MoveManager advertising
+// pegii.tasks.paperwork.v1, so an un-updated site never shows the button.
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -148,6 +170,7 @@ meHandler.get('/driver', async (c) => {
         userId: null,
         driverEtaEnabled: false,
         driverWeightEnabled: false,
+        driverPaperworkEnabled: false,
       },
     })
   }
@@ -168,6 +191,13 @@ meHandler.get('/driver', async (c) => {
     }),
   ])
 
+  // Paperwork needs the site's MoveManager build too; only probed when opted in
+  // (the probe is cached per site and fails closed).
+  const driverPaperworkEnabled =
+    settings !== null &&
+    isDriverPaperworkEnabled(settings) &&
+    (await sitePaperworkReady(db, c.get('tenantId'), c.get('correlationId')))
+
   return c.json({
     data: {
       longhaulDriverId: user?.longhaulDriverId ?? null,
@@ -175,6 +205,7 @@ meHandler.get('/driver', async (c) => {
       userId,
       driverEtaEnabled: settings ? isDriverEtaEnabled(settings) : false,
       driverWeightEnabled: settings ? isDriverWeightEnabled(settings) : false,
+      driverPaperworkEnabled,
     },
   })
 })

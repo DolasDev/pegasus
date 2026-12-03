@@ -6,12 +6,15 @@ import { DocumentService, type DocumentSummary } from '../services/documentServi
 import { formatLonghaulDate } from '../utils/longhaul-format'
 import { logger } from '../utils/logger'
 import { AddDocumentModal } from './AddDocumentModal'
+import { PaperworkCard } from './PaperworkCard'
 
 interface Props {
   orderNum: string | number
+  /** Show the "paperwork submitted" card (/me/driver driverPaperworkEnabled). */
+  paperworkEnabled?: boolean
 }
 
-export function DocumentsTab({ orderNum }: Props) {
+export function DocumentsTab({ orderNum, paperworkEnabled = false }: Props) {
   const [docs, setDocs] = useState<DocumentSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -58,6 +61,7 @@ export function DocumentsTab({ orderNum }: Props) {
 
   return (
     <View style={styles.container}>
+      {paperworkEnabled ? <PaperworkCard orderNum={orderNum} /> : null}
       <TouchableOpacity
         style={styles.addButton}
         onPress={() => setAddVisible(true)}

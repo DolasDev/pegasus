@@ -3,7 +3,7 @@
 > **Status 2026-12-03: PROPOSED, not approved.** No code yet.
 > Plan branch: `docs/customer-portal-plans`. Each phase gets its own `feat/` worktree.
 > Depends on: `plans/todo/document-generation-typst.md` Phases 1-2 (before e-sign).
-> Supersedes: the standalone `/p/$token` pay page in `plans/todo/online-payments.md`
+> Supersedes: the standalone `/p/$token` pay page in `plans/in-progress/online-payments.md`
 > (amended in the same PR). Payments become a portal task.
 
 **Goal:** a tenant's customer opens one link and sees a tenant-branded page for their

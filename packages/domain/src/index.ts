@@ -290,6 +290,18 @@ export {
   redactContactDetails,
 } from './support/index'
 
+// Payments context (online payments through Stripe Connect)
+export type { PaymentAccountStatus, PaymentAccountFlags, PlatformFee } from './payments/index'
+export {
+  PAYMENT_ACCOUNT_STATUSES,
+  MAX_PLATFORM_FEE_BPS,
+  MAX_PLATFORM_FEE_FLAT_CENTS,
+  paymentAccountStatus,
+  validatePlatformFee,
+  applicationFeeCents,
+  isStripeAccountId,
+} from './payments/index'
+
 // Labor context (driver-private cash-labor crews)
 export type {
   CrewInput,
@@ -362,6 +374,26 @@ export {
   taskBucket,
   evaluateDriverTasks,
 } from './tasks/index'
+
+// Driver "paperwork submitted" (plans/*-driver-paperwork-submitted.md)
+export type {
+  PaperworkMethod,
+  PaperworkStatus,
+  PaperworkAssigneeKind,
+  PaperworkAssignee,
+  PaperworkOrderPeople,
+  PaperworkSubmissionSummary,
+} from './paperwork/index'
+export {
+  PAPERWORK_METHODS,
+  PAPERWORK_STATUSES,
+  PAPERWORK_RESUBMIT_AFTER_MS,
+  PAPERWORK_PENDING_STALE_MS,
+  isPaperworkMethod,
+  toSalesmanCode,
+  choosePaperworkAssignees,
+  paperworkSubmitBlocker,
+} from './paperwork/index'
 
 // Notifications (Activity feed type registry — plans/todo/task-queue-and-activity-feed.md)
 export type {

@@ -61,3 +61,59 @@ def test_diagram_command_unknown_workflow_errors(workflow_project: Path) -> None
         _app, ["--project-dir", str(workflow_project), "--workflow", "nope"]
     )
     assert result.exit_code == 1
+
+
+# ── durable Workflows (kind = "workflow") ───────────────────────────────────
+
+
+def _make_durable(project: Path) -> None:
+    toml = project / "pegasus-workflows.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + 'kind = "workflow"\n', encoding="utf-8")
+
+
+def test_automation_prompt_has_no_workflow_conventions() -> None:
+    prompt = diag.build_diagram_prompt("demo", "demo/workflow.mmd", "class X: pass")
+    assert diag.WORKFLOW_DIAGRAM_CONVENTIONS not in prompt
+    assert prompt.startswith("# Automation: demo\n")
+    assert "Convert this Pegasus Automation's Python source" in prompt
+
+
+def test_workflow_prompt_carries_conventions_and_names_the_kind() -> None:
+    prompt = diag.build_diagram_prompt(
+        "demo", "demo/workflow.mmd", "class X: pass", kind="workflow"
+    )
+    assert diag.WORKFLOW_DIAGRAM_CONVENTIONS in prompt
+    assert prompt.startswith("# Workflow: demo\n")
+    assert "Convert this Pegasus Workflow's Python source" in prompt
+    assert "Workflow name: demo" in prompt
+    assert "flowchart TD" in prompt
+    assert "class X: pass" in prompt
+
+
+def test_workflow_conventions_cover_every_durable_construct() -> None:
+    text = diag.WORKFLOW_DIAGRAM_CONVENTIONS
+    for needle in (
+        "workflow.sleep",
+        "wait_condition",
+        "Wait for signal:",
+        "Wait for event:",
+        "run_automation",
+        "Run Automation:",
+        "await_task",
+        "Wait for task:",
+        "timeout:",
+        "asyncio.gather",
+        "@workflow.query",
+        "`end`",
+    ):
+        assert needle in text, needle
+
+
+def test_diagram_command_uses_conventions_for_durable_workflow(
+    workflow_project: Path,
+) -> None:
+    _make_durable(workflow_project)
+    result = runner.invoke(_app, ["--project-dir", str(workflow_project)])
+    assert result.exit_code == 0, result.output
+    assert diag.WORKFLOW_DIAGRAM_CONVENTIONS in result.stdout
+    assert "# Workflow: demo" in result.stdout

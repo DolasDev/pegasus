@@ -3,6 +3,42 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.73.0
+
+### Added — diagram conventions for durable Workflows
+
+- For a manifest with `kind = "workflow"`, the diagram prompt (`pegasus-workflows diagram`
+  and the MCP `diagram_prompt` tool) now asks for a fixed set of Mermaid shapes and label
+  prefixes. They cover timers (`workflow.sleep`), waits on a signal or condition,
+  events routed to a running instance, `run_automation` steps, `await_task` waits, wait
+  timeouts, signals that only record data, and `asyncio.gather`. Each wait is its own
+  node. An event type is named only when the code shows it, since it lives on the
+  trigger. Queries are not drawn.
+  The legend is `pegasus_workflows.cli.diagram.WORKFLOW_DIAGRAM_CONVENTIONS`, and the MCP
+  authoring guide and `pegasus://reference/manifest` include it word for word. It is a
+  convention only: nothing checks a published diagram against it. Automation prompts are
+  unchanged.
+- `build_diagram_prompt(..., kind=...)`, a keyword argument that defaults to `"automation"`.
+- `pegasus_workflows.manifest.kind_label(kind)` and `Manifest.kind_label`: `"Workflow"` or
+  `"Automation"`.
+
+### Changed
+
+- Diagram messages name the manifest's kind. A durable Workflow with no `workflow.mmd` now
+  fails `package`/`push` with `Workflow <name>: … not found` instead of
+  `Automation <name>: …`. The diagram has always been required for both kinds.
+
+## 0.72.1
+
+### Changed — docs only
+
+- `create_task` on legacy: a site whose build advertises `pegii.tasks.paperwork.v1` also
+  accepts the task type `"Paperwork Submitted"` (the Pegasus driver app creates it when a
+  driver says a shipment's paperwork was submitted; a Workflow normally shouldn't). On such
+  a site, completing any task the cloud created fires the integration event
+  `pegii.task.completed` (in the live event catalog). README, MCP guide and the
+  `create_task` docstring no longer say `"Pulse Follow-Up"` is the only type.
+
 ## 0.72.0
 
 ### Added — event catalog

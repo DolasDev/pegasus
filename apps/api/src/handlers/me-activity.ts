@@ -27,6 +27,7 @@ import {
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import { supportEnabled } from '../lib/support-alert'
+import { getAppSettings, isDriverPaperworkEnabled } from '../lib/app-settings'
 import { AUTHOR_SELECT, displayName } from '../repositories/chat.repository'
 
 export const ACTIVITY_PAGE_MAX = 50
@@ -206,7 +207,13 @@ async function preferenceList(c: Context<AppEnv>, userId: string) {
   const chosen = new Map(rows.map((r) => [r.type, r.channel]))
   // A feature's type is listed only where the feature is on, so a dark deploy
   // shows nothing new in anyone's settings (web or phone).
-  const listed = NOTIFICATION_TYPES.filter((t) => t !== 'support.reply' || supportEnabled())
+  const paperworkOn = await getAppSettings(c.get('db'), c.get('tenantId'))
+    .then(isDriverPaperworkEnabled)
+    .catch(() => false)
+  const listed = NOTIFICATION_TYPES.filter(
+    (t) =>
+      (t !== 'support.reply' || supportEnabled()) && (t !== 'paperwork.received' || paperworkOn),
+  )
   return listed.map((type: NotificationType) => {
     const own = chosen.get(type)
     return {
