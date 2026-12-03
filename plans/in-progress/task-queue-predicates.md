@@ -9,21 +9,16 @@
 **Goal:** A definition (or one task) says when its task **applies** and when it is **done**. The platform then completes or cancels cloud tasks on its own, from facts about the order, without polling legacy any more than the plan allows.
 **Status:** DRAFT 2026-12-03, building on the approved 3c design. Two refinements are noted under "Deviations".
 
-## Resume here (2026-12-03, mid-build)
+## Resume here (2026-12-03, steps 1–7 done)
 
-- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates` (off main `e2bfec54`). Nothing is pushed and no PR exists.
-- **Done and committed (steps 1–5):**
-  - `43a28946` plan;
-  - `7033c5e4` domain predicate + fact catalog (82 tests);
-  - `1dec2e68` API (migration `*_task_predicates`, definition predicates, `GET /pegii/tasks/facts`, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask` / `findByIdempotencyKey`, `lib/task-facts.ts`; 15 + 23 tests);
-  - `03055bc7` sweeper lane (d) + `lib/task-sweeper-account.ts` + infra metric names (sweeper 35 tests; infra bundle guard 11/11 after `npm run build -w @pegasus/domain`).
-- **Next (steps 6–9):**
-  - SDK, next free version: `git show origin/main:packages/workflows-sdk-python/pyproject.toml`; main was 0.72.0, so 0.73.0. Add `put_task_definition(applies_when=, satisfied_when=)`, `create_task(satisfied_when=)`, `get_task_facts()` (a `_READS` entry), the CLI `task-definitions facts` + put options (JSON via `--applies-when`/`--satisfied-when`), the MCP text, README, CHANGELOG, OpenAPI (already done), and harness parity.
-  - Then docs (GOTCHAS: the `api-stack.bundle` test needs a domain build), the full gate, a security pass on the REAL worktree diff (it touches `prisma/migrations` and `packages/infra`), `/workstream-finish`, publish, the authoring repo, and the staging check (step 9).
+- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates`, rebased onto main `4f821ef7`. Nothing is pushed and no PR exists.
+- **Done and committed (steps 1–7):** domain predicate + fact catalog; API (migration `*_task_predicates`, definition predicates, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask`); sweeper lane (d) + `task_sweeper` account + metrics; the task row carries `appliesWhen` / `satisfiedWhen`; the public `GET /api/v1/task-facts`; SDK **0.74.0** (main took 0.73.0 in #1016); docs.
+- **Next:** step 8 (the full gate, the security pass on the real diff, `/workstream-finish`), then step 9.
 - **Gotchas this session:**
   - Test runs rewrite the coverage floors: `git checkout -- apps/api/vitest.config.ts packages/domain/vitest.config.ts`.
   - `npm run build -w @pegasus/domain` touches `package-lock.json`: `git checkout -- package-lock.json`.
   - Never commit `apps/e2e/.env.test`.
+  - Re-check main's SDK version just before landing.
 
 ## Scope
 
@@ -31,7 +26,7 @@
 - **In:**
   - `appliesWhen` / `satisfiedWhen` on `TaskDefinition`, and `satisfied_when=` on a single task;
   - a pure tri-state evaluator and a typed fact catalog in `packages/domain`;
-  - `GET /pegii/tasks/facts`;
+  - `GET /api/v1/task-facts` (public);
   - sweeper lane (d);
   - a per-tenant `task_sweeper` service account;
   - SDK + discovery surfaces.
@@ -57,7 +52,7 @@
   - `all` is unknown unless some child is false; `any` is unknown unless some child is true. (Kleene logic.)
   - The sweeper acts **only** on a definite answer.
   - Facts are resolved per referenced path, never pre-built as an object, because document types are open-ended.
-- **P3. Fact catalog (v1)**, served live by `GET /pegii/tasks/facts` (`ReadTaskDefinition`):
+- **P3. Fact catalog (v1)**, served live by the public `GET /api/v1/task-facts` (see Deviations):
   - **`order.*`** (legacy; one native read per order, `findOrderNativeById`):
     - `order.<m>.plannedSet` / `actualSet` (bool), for `m` ∈ `survey pack load delivery`;
     - `order.<m>.daysUntilPlanned` / `daysSinceActual` (number, whole days, UTC);
@@ -101,41 +96,43 @@
   - User lists already hide service accounts (`repositories/users.ts`). `buildPegiiCaller` accepts it (a service account gets no company attribution).
   - It acts as the pegII token subject. **No API key and no roles:** it never calls the Pegasus API, so Cedar never evaluates it.
 - **P9. Gateway.** The cloud gateway gains `cancelTask(id, reason)`, symmetric with `closeTask`: conditional on open/blocked, sets `cancelledAt` and `closeReason`, fires `onClosed`. It also gains a setter for `nextEvalAt`.
-- **P10. SDK** (next free version, 0.73.0 if free; main is on 0.72.0):
+- **P10. SDK 0.74.0** (main took 0.73.0 in #1016):
   - `put_task_definition(..., applies_when=, satisfied_when=)`;
   - `create_task(..., satisfied_when=)`;
   - `get_task_facts()`, also as a CLI command and an MCP resource;
-  - README, CHANGELOG, harness, OpenAPI, and the authoring repo's `CLAUDE.md` after publishing.
+  - README, CHANGELOG, harness, OpenAPI. The authoring repo gets only the version pin: its `CLAUDE.md` is not a discovery surface (project rule, 2026-12-03).
 
 ## Deviations from the approved 3c design (recorded for Steve)
 
 - **P5 snapshot.** D1 put predicates on the definition only. Copying them onto each task is what Q4 ("open tasks keep their version") implies, and it removes the join.
+- **Public fact catalog.** The approved design served the catalog as `GET /pegii/tasks/facts` behind `ReadTaskDefinition`. It is static platform data, not tenant data, so it is public at `GET /api/v1/task-facts`, like `GET /event-catalog`. That lets the MCP resource `pegasus://reference/task-facts` read it live without a key.
+- **The task row carries its predicates.** `appliesWhen` / `satisfiedWhen` are on every task response (null on legacy), so an author can see what an open task is judged by. That includes `await_task`'s return and the `pegasus.task_closed` payload. `nextEvalAt` stays internal.
 - **P8 roles.** Q2 said "Cedar `ReadOrder` only". The account gets **no** roles: it never authenticates to the API, so it needs no Cedar grant, and adding a `task_sweeper` role to `ROLE_OPTIONS` would put it in the UI role pickers and in `TASK_ROLES`. This is strictly less privilege.
 
 ## Steps
 
-- [ ] 1. Migration (expand-only):
+- [x] 1. Migration (expand-only):
   - `task_definitions.applies_when` / `satisfied_when` (jsonb, null);
   - `work_items.applies_when` / `satisfied_when` (jsonb, null) and `next_eval_at` (timestamptz, null) + an index (`next_eval_at`).
-- [ ] 2. Domain:
+- [x] 2. Domain:
   - `tasks/predicate.ts` (types, validator with caps, tri-state evaluator);
   - `tasks/facts.ts` (catalog, path matcher + type check, fact derivation from a native order and cloud rows: pure);
   - exhaustive tests (unknown propagation for every node kind, every op, missing vs unavailable, catalog rejects).
-- [ ] 3. API:
+- [x] 3. API:
   - definitions PUT accepts and validates both predicates, and the response carries them (same content = no-op still holds);
   - `GET /pegii/tasks/facts`;
   - `POST /pegii/tasks` `satisfiedWhen` + the snapshot + the create-time `appliesWhen` (P6) + 409.
-- [ ] 4. `lib/task-facts.ts`: build facts for (tenant, orders), with a cloud batch per tenant and an order read per order (P3, P7).
-- [ ] 5. Gateway `cancelTask` + `nextEvalAt`; the sweeper lane (d) + the `task_sweeper` account (P8) + metrics (api + infra) + tests:
+- [x] 4. `lib/task-facts.ts`: build facts for (tenant, orders), with a cloud batch per tenant and an order read per order (P3, P7).
+- [x] 5. Gateway `cancelTask` + `nextEvalAt`; the sweeper lane (d) + the `task_sweeper` account (P8) + metrics (api + infra) + tests:
   - satisfied → done, not-applicable → cancelled, unknown → deferred;
   - a failed read defers;
   - the cap and budget hold;
   - a legacy-free tenant never reads;
   - waiters are signalled.
-- [ ] 6. SDK + discovery surfaces + harness parity; OpenAPI.
-- [ ] 7. Docs: GOTCHAS/PATTERNS, the parent plan's Resume section.
+- [x] 6. SDK + discovery surfaces + harness parity; OpenAPI.
+- [x] 7. Docs: GOTCHAS/PATTERNS, the parent plan's Resume section.
 - [ ] 8. Gate: typecheck, api / domain / infra / SDK / Python suites; the security pass on the real diff; land through `/workstream-finish`.
-- [ ] 9. After merge: publish the SDK, update the authoring repo, and run a staging check on AVP Smoke (no legacy site, so it covers the negative case too):
+- [ ] 9. After merge: publish the SDK, bump the authoring repo's pin (no `CLAUDE.md` edit), and run a staging check on AVP Smoke (no legacy site, so it covers the negative case too):
   - (a) create task A with `satisfiedWhen: tasks.<B-key>.status eq "done"` and its sibling task B; close B from an Automation; the sweeper closes A within ~15 min (`outcome: done`);
   - (b) a task whose `satisfiedWhen` names `order.*` stays open: the order is unavailable, so the answer is unknown and nothing happens.
 
@@ -156,6 +153,6 @@
 ## Risks
 
 - **A wrong auto-cancel removes real work silently.** Mitigations: tri-state evaluation (an outage is unknown, never false); the reason is stored on the row; a waiting Workflow sees `outcome: cancelled`. A feed notification on auto-cancel is a follow-up if Steve wants it.
-- **Tunnel load:** one native read per due order per 15 min, ≤ 50 orders a tick, and only for orders whose tasks name `order.*`.
+- **Tunnel load:** one native read per due order per 15 min, ≤ 20 tunnel orders a tick (`EVAL_TUNNEL_ORDERS_PER_TICK`; 200 cloud-only), and only for orders whose tasks name `order.*`.
 - **The native read can lag DB triggers** (`del_actual`), so an actual-based `satisfiedWhen` can fire one cycle late. That is acceptable.
 - **Hot files:** `schema.prisma`, `lambda-task-sweeper.ts`, the SDK version.
