@@ -191,6 +191,13 @@
           "attributes": {}
         }
       },
+      "PaymentAccount": {
+        "memberOfTypes": [],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
       "LaborCrew": {
         "memberOfTypes": [],
         "shape": {
@@ -497,6 +504,9 @@
       },
       "PostSupport": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["SupportThread"] }
+      },
+      "ManagePaymentAccount": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["PaymentAccount"] }
       },
       "ReadLabor": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["LaborCrew"] }

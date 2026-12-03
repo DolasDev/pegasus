@@ -168,6 +168,11 @@ export const TENANT_SCOPED_MODELS = new Set([
   // and read by /api/admin/support, both on the base client with tenantId
   // copied from the thread. Never served on a tenant route.
   'SupportWorkItemDraft',
+  // Online payments — a tenant's Stripe connected account. The tenant route
+  // (/payments) uses the scoped client; the Stripe webhook is pre-tenant and
+  // finds the row by stripeAccountId on the base client (the Stripe-signed
+  // event names the account, never the tenant).
+  'TenantPaymentAccount',
   // Labor on longhaul activities — keyed by the tenant's legacy activity id, so
   // tenant-owned even though the crews and packers they point at are not.
   // Served only through the scoped client on /labor; creates set tenantId.
