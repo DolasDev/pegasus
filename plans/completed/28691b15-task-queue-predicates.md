@@ -7,18 +7,16 @@
 - `plans/todo/task-queue-and-activity-feed.md` (TQ-D2, F2, F3).
 
 **Goal:** A definition (or one task) says when its task **applies** and when it is **done**. The platform then completes or cancels cloud tasks on its own, from facts about the order, without polling legacy any more than the plan allows.
-**Status:** DRAFT 2026-12-03, building on the approved 3c design. Two refinements are noted under "Deviations".
+**Status:** BUILT 2026-12-04, landing through the merge queue. Refinements are noted under "Deviations"; step 9 (publish SDK 0.75.0, pin bump, staging check) follows the merge.
 
-## Resume here (2026-12-03, steps 1–7 done)
+## Resume here (2026-12-04, steps 1–8 done, PR open)
 
-- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates`, rebased onto main `095fbecf`. Nothing is pushed and no PR exists.
-- **Done and committed (steps 1–7):** domain predicate + fact catalog; API (migration `20261204000000_task_predicates` (renamed after the rebase so it sorts after #1023's portal migration), definition predicates, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask`); sweeper lane (d) + `task_sweeper` account + metrics; the task row carries `appliesWhen` / `satisfiedWhen`; the public `GET /api/v1/task-facts`; SDK **0.75.0** (main took 0.73.0 in #1016 and 0.74.0 in #1023); docs.
-- **Next:** step 8 (the full gate, the security pass on the real diff, `/workstream-finish`), then step 9.
-- **Gotchas this session:**
-  - Test runs rewrite the coverage floors: `git checkout -- apps/api/vitest.config.ts packages/domain/vitest.config.ts`.
-  - `npm run build -w @pegasus/domain` touches `package-lock.json`: `git checkout -- package-lock.json`.
-  - Never commit `apps/e2e/.env.test`.
-  - Re-check main's SDK version just before landing.
+- **Landed as one PR** from `feat/task-queue-predicates` (rebased onto main `095fbecf`). Migration `20261204000000_task_predicates` was renamed after the rebase so it sorts after #1023's portal migration. **SDK 0.75.0**: #1016 took 0.73.0 and #1023 took 0.74.0.
+- **Review fix:** a task is never its own sibling in `tasks.<key>.status`. Without it, an `appliesWhen` that reads its own key cancelled every task at the first sweep.
+- **Next (step 9, after merge):**
+  - tag `sdk-python-v0.75.0` on the merge commit and publish;
+  - bump `~/repos/pegasus-workflows` to 0.75.0 (pin only, no `CLAUDE.md` edit);
+  - run the staging check on AVP Smoke, (a) and (b) below.
 
 ## Scope
 
@@ -131,7 +129,7 @@
   - waiters are signalled.
 - [x] 6. SDK + discovery surfaces + harness parity; OpenAPI.
 - [x] 7. Docs: GOTCHAS/PATTERNS, the parent plan's Resume section.
-- [ ] 8. Gate: typecheck, api / domain / infra / SDK / Python suites; the security pass on the real diff; land through `/workstream-finish`.
+- [x] 8. Gate: typecheck, api / domain / infra / SDK / Python suites; the security pass on the real diff; land through `/workstream-finish`.
 - [ ] 9. After merge: publish the SDK, bump the authoring repo's pin (no `CLAUDE.md` edit), and run a staging check on AVP Smoke (no legacy site, so it covers the negative case too):
   - (a) create task A with `satisfiedWhen: tasks.<B-key>.status eq "done"` and its sibling task B; close B from an Automation; the sweeper closes A within ~15 min (`outcome: done`);
   - (b) a task whose `satisfiedWhen` names `order.*` stays open: the order is unavailable, so the answer is unknown and nothing happens.
