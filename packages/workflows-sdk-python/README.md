@@ -588,6 +588,46 @@ async def portal_link_activity(order: dict) -> str:
 Codes are limited to 3 per link per hour and 10 per address per day. The feature is
 server-gated behind `CUSTOMER_PORTAL_ENABLED`; staging only for now.
 
+### Generating documents (0.75.0+)
+
+Pegasus renders legally formatted move documents from data your workflow supplies.
+It never reads your order data itself. Ask what a kind needs, fill it, generate it:
+
+```python
+@activity.defn
+async def estimate_activity(execution_id: str, order: dict) -> str:
+    client = PegasusClient.from_runtime()
+    # client.document_kind("estimate") -> {"schema": <JSON Schema>, "sample": {...}}
+    doc = client.generate_document(
+        "estimate",
+        build_estimate_data(order),          # must match the kind's schema
+        subject_ref=str(order["orderNumber"]),
+        request_key=f"{execution_id}:estimate",  # a retry returns the same document
+    )
+    return doc["id"]
+```
+
+- **Kinds:** `rights-receipt` (49 CFR 375.213(f)) and `estimate` (375.401-403).
+  `bill-of-lading` is listed by `document_kinds()` with `generatable: False` until
+  e-signing ships.
+- **The contract:** `client.document_kind(kind)` returns the JSON Schema and a sample
+  that renders. Amounts are integer cents, and an estimate's `totalCents` must equal
+  the sum of its lines. A bad payload raises a 422 `DATA_INVALID` whose `issues`
+  name each field.
+- **The record:** the stored PDF is never re-rendered. The response carries
+  `pdfSha256`, `dataSha256` and the template's own hash, plus the e-sign `fields`
+  with their page positions.
+- **Reading it back:** `client.get_generated_document(doc_id)["url"]` is valid for 5
+  minutes and points at the exact stored bytes.
+- **Retries:** the same `request_key` with the same data returns the stored document
+  (`created: False`). With different data it raises a 409 `REQUEST_KEY_CONFLICT`.
+- **Events:** `document.generated` fires for each new document, so an EVENT trigger
+  can react.
+
+`generate_document` needs `required_actions = ["GenerateDocument"]`, and
+`get_generated_document` needs `ReadGeneratedDocument`. The feature is server-gated
+behind `DOCUMENT_GENERATION_ENABLED`; staging only for now.
+
 ### Delivering a body to a partner endpoint
 
 To POST a mapped body to a partner API, use `client.deliver_to_external` rather than

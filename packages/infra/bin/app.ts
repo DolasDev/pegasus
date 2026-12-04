@@ -170,6 +170,13 @@ const crewLeaderLinkPublicWebUrl = feedbackPublicWebUrl
 // production access is granted, codes reach only verified addresses. Prod
 // stays off until counsel review and Steve's go (plans/todo/customer-portal.md).
 const customerPortalEnabled = envName === 'staging'
+
+// ── Document generation (staging only) ──────────────────────────────────────
+// Ungates POST /api/v1/generated-documents and GET .../:id (404 when off). The
+// api invokes the sandboxed render Lambda (DocumentsStack) and stores PDFs in
+// the documents bucket under generated/. Prod stays off until the 2a staging
+// smoke passes and Steve says go (plans/in-progress/document-generation-api.md).
+const documentGenerationEnabled = envName === 'staging'
 const customerPortalPublicWebUrl = feedbackPublicWebUrl
 const portalEmailFromAddress =
   envName === 'dev' ? undefined : `no-reply@${SES_SENDER_DOMAIN[envName]}`
@@ -525,6 +532,8 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   // hand-pinned export names declared in CognitoStack.
   cognitoStackName: cognitoStack.stackName,
   documentsBucket: documentsStack.bucket,
+  documentGenerationEnabled,
+  documentRenderFunction: documentsStack.renderFunction,
   wireguardHubPublicKey: wireguardStack.hubPublicKey,
   wireguardHubEndpoint: wireguardStack.hubEndpoint,
   wireguardAgentApiKeyHashParameterName: wireguardStack.agentApiKeyHashParameterName,

@@ -70,6 +70,7 @@ describe('emitDomainEvent', () => {
       'customer.created',
       'pegasus_event.received',
       'feedback.submitted',
+      'document.generated',
       'sms.received',
       'trip.accepted',
       'shipment.actual_weight_entered',

@@ -379,6 +379,17 @@ export interface ApiStackProps extends cdk.StackProps {
   readonly portalEmailConfigurationSet?: string
 
   /**
+   * Master switch for document generation (apps/api/src/lib/document-generation.ts).
+   * When true and `documentRenderFunction` is given, the api Lambda gets
+   * `DOCUMENT_GENERATION_ENABLED=true`, the render function's name, and invoke
+   * on it. Storage is the documents bucket the api already reads and writes.
+   * Default off.
+   */
+  readonly documentGenerationEnabled?: boolean
+  /** The sandboxed Typst render Lambda (DocumentsStack.renderFunction). */
+  readonly documentRenderFunction?: lambda.IFunction
+
+  /**
    * `iss` of the cloud-issued pegII tokens (apps/api/src/lib/pegii-token.ts) —
    * the branded API origin, so sites fetch `${issuer}/.well-known/jwks.json`.
    * Unset (dev) ⇒ PEGII_TOKEN_ISSUER is not set and minting refuses with
@@ -1686,6 +1697,19 @@ export class ApiStack extends cdk.Stack {
     // falls back to throwing a VPN_NOT_ROUTED error if the var is unset, so
     // ApiStack remains synthesizable in environments without WireGuardStack.
     // ---------------------------------------------------------------------------
+    // Document generation (plans/in-progress/document-generation-api.md). Set on
+    // the api function ONLY, not via addApiEnvironment: the generate route lives
+    // there, and the api Lambda's environment is close to Lambda's 4 KB cap
+    // (GOTCHAS), so its siblings don't need to carry these too.
+    if (props.documentGenerationEnabled && props.documentRenderFunction) {
+      props.documentRenderFunction.grantInvoke(apiFunction)
+      apiFunction.addEnvironment('DOCUMENT_GENERATION_ENABLED', 'true')
+      apiFunction.addEnvironment(
+        'DOCUMENT_RENDER_FUNCTION_NAME',
+        props.documentRenderFunction.functionName,
+      )
+    }
+
     if (props.tunnelProxyFunction) {
       props.tunnelProxyFunction.grantInvoke(apiFunction)
       addApiEnvironment('TUNNEL_PROXY_FUNCTION_NAME', props.tunnelProxyFunction.functionName)

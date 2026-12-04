@@ -3,13 +3,13 @@
 // `sample.json` that documents its data contract and drives its tests.
 // Phase 2 publishes these as the platform defaults tenants may fork.
 
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { RenderRequest } from './contract'
+import { PLATFORM_TEMPLATE_KINDS, type PlatformTemplateKind, type RenderRequest } from './contract'
 import { templatesDir } from './assets'
 
-export const PLATFORM_TEMPLATE_KINDS = ['rights-receipt', 'estimate', 'bill-of-lading'] as const
-export type PlatformTemplateKind = (typeof PLATFORM_TEMPLATE_KINDS)[number]
+export { PLATFORM_TEMPLATE_KINDS, type PlatformTemplateKind }
 
 const TEXT_EXT = new Set(['.typ'])
 
@@ -41,4 +41,21 @@ export function loadPlatformTemplate(
   walk('')
   const sample: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'sample.json'), 'utf8'))
   return { files, sample }
+}
+
+/**
+ * Canonical SHA-256 of a template's files: for each file in path order,
+ * `path NUL bytes NUL`. Text files hash their UTF-8 bytes, binary files their
+ * decoded bytes, so the same template hashes the same whichever form it came in.
+ */
+export function templateSha256(files: RenderRequest['files']): string {
+  const h = createHash('sha256')
+  for (const p of Object.keys(files).sort()) {
+    const f = files[p]!
+    h.update(p)
+    h.update('\0')
+    h.update('text' in f ? Buffer.from(f.text, 'utf8') : Buffer.from(f.base64, 'base64'))
+    h.update('\0')
+  }
+  return h.digest('hex')
 }
