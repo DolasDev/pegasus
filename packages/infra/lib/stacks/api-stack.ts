@@ -563,8 +563,11 @@ export class ApiStack extends cdk.Stack {
     // two can never drift.
     const apiEnvironment: Record<string, string> = {
       NODE_ENV: 'production',
-      // CloudFormation dynamic reference — resolved to plaintext at deploy time
-      DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+      // The secret's NAME, not its value: apps/api/src/lib/runtime-secrets.ts
+      // reads it into DATABASE_URL at cold start. Plaintext secrets in the env
+      // are readable by anyone with lambda:GetFunctionConfiguration, and count
+      // against Lambda's 4 KB env cap (#1023). Read is granted below.
+      DATABASE_URL_SECRET_ID: dbSecret.secretName,
       // Structured log level consumed by @aws-lambda-powertools/logger.
       LOG_LEVEL: 'INFO',
       // Defensive: if an X-Ray-captured downstream client (mssql-executor /
@@ -830,7 +833,9 @@ export class ApiStack extends cdk.Stack {
     }
 
     // ---------------------------------------------------------------------------
-    // IAM: sm:GetSecretValue to read the Neon connection string
+    // IAM: sm:GetSecretValue to read the Neon connection string at runtime
+    // (DATABASE_URL_SECRET_ID). One role serves ApiFunction, AssistantFunction
+    // and SupportTriageFunction, so this grant covers all three.
     // ---------------------------------------------------------------------------
     dbSecret.grantRead(apiFunction)
 
@@ -1660,9 +1665,9 @@ export class ApiStack extends cdk.Stack {
     //
     // Gates the two internal endpoints under /api/v1/internal/* — the worker
     // presents this in the `X-Workflow-Broker-Secret` header on every call.
-    // Read once at request time via process.env (the Lambda startup hot path
-    // need not pre-fetch; the secret value is injected as a plaintext env var
-    // via the same Secrets Manager pattern used for DATABASE_URL above).
+    // The handler reads process.env.WORKFLOW_BROKER_SECRET, which
+    // apps/api/src/lib/runtime-secrets.ts fills at cold start from the secret
+    // named in WORKFLOW_BROKER_SECRET_SECRET_ID (no plaintext in the env).
     // ---------------------------------------------------------------------------
     if (props.workflowBrokerSecretArn) {
       const brokerSecret = secretsmanager.Secret.fromSecretCompleteArn(
@@ -1670,12 +1675,8 @@ export class ApiStack extends cdk.Stack {
         'WorkflowBrokerSecret',
         props.workflowBrokerSecretArn,
       )
-      // Materialise the secret string as a deploy-time env var on the function.
-      // Mirrors how DATABASE_URL is fed in — at runtime the handler reads
-      // `process.env.WORKFLOW_BROKER_SECRET` directly, no AWS SDK call.
-      addApiEnvironment('WORKFLOW_BROKER_SECRET', brokerSecret.secretValue.unsafeUnwrap())
-      // Also grant read so a future code path that wants the live value via
-      // GetSecretValue (e.g. for rotation) has IAM coverage already.
+      addApiEnvironment('WORKFLOW_BROKER_SECRET_SECRET_ID', brokerSecret.secretName)
+      // Shared role: covers the assistant and support triage functions too.
       brokerSecret.grantRead(apiFunction)
     }
 

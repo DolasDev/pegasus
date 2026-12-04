@@ -64,7 +64,7 @@ Gaps found:
 
 ### 6. Accepted as-is (documented, no action)
 
-Secrets injected as plaintext Lambda env vars via `unsafeUnwrap()` (`api-stack.ts:234` DATABASE_URL, `:416-419` TEMPORAL_CLOUD_API_KEY, `:522` WORKFLOW_BROKER_SECRET). Encrypted at rest by Lambda, readable only with `lambda:GetFunctionConfiguration` IAM. Runtime SDK fetch would add cold-start latency and code for marginal gain at this scale. Known solo-dev trade-off — leave. **Update 2026-12-04:** TEMPORAL_CLOUD_API_KEY moved to a runtime read (`TEMPORAL_CLOUD_SECRET_ARN`, `lib/temporal-client.ts`): the api Lambda's env hit Lambda's 4 KB cap, and the read lets a rotated key reach warm containers without a redeploy. DATABASE_URL and WORKFLOW_BROKER_SECRET are unchanged.
+Secrets injected as plaintext Lambda env vars via `unsafeUnwrap()` (`api-stack.ts:234` DATABASE_URL, `:416-419` TEMPORAL_CLOUD_API_KEY, `:522` WORKFLOW_BROKER_SECRET). Encrypted at rest by Lambda, readable only with `lambda:GetFunctionConfiguration` IAM. Runtime SDK fetch would add cold-start latency and code for marginal gain at this scale. Known solo-dev trade-off — leave. **Update 2026-12-04:** TEMPORAL_CLOUD_API_KEY moved to a runtime read (`TEMPORAL_CLOUD_SECRET_ARN`, `lib/temporal-client.ts`): the api Lambda's env hit Lambda's 4 KB cap, and the read lets a rotated key reach warm containers without a redeploy. DATABASE_URL and WORKFLOW_BROKER_SECRET followed for the api/assistant/support-triage functions (`<VAR>_SECRET_ID` + `lib/runtime-secrets.ts`); the other Lambdas still bake DATABASE_URL in.
 
 ### AI integration verdict
 

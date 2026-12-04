@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { createLogger } from './lib/logger'
+import { prepareRuntime } from './lib/runtime-secrets'
 import { isSupportTriageEvent } from './lib/support-triage-invoke'
 import { runTriage } from './support/triage'
 
@@ -23,6 +24,7 @@ export async function handler(event: unknown): Promise<{ status: string }> {
     logger.error('support_triage.bad_event', { event })
     return { status: 'bad_event' }
   }
+  await prepareRuntime()
   const status = await runTriage(event.draftId)
   return { status: status ?? 'skipped' }
 }

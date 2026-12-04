@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 
 vi.mock('./support/triage', () => ({ runTriage: vi.fn() }))
+vi.mock('./lib/runtime-secrets', () => ({ prepareRuntime: vi.fn(async () => {}) }))
 
 import { runTriage } from './support/triage'
 import { handler } from './lambda-support-triage'

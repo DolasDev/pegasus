@@ -17,19 +17,23 @@
 import { Hono } from 'hono'
 import { streamHandle } from 'hono/aws-lambda'
 import { app } from './app'
-import { validateEnv } from './lib/env'
+import { prepareRuntime } from './lib/runtime-secrets'
 
-validateEnv()
+// Secrets load at cold start and are awaited per request (lib/runtime-secrets.ts).
+void prepareRuntime().catch(() => {
+  // Surfaced by the awaiting request below, which also retries.
+})
 
 export const ASSISTANT_PREFIX = '/api/v1/assistant'
 
 export const assistantOnlyApp = new Hono()
 
-assistantOnlyApp.all('*', (c) => {
+assistantOnlyApp.all('*', async (c) => {
   const path = new URL(c.req.url).pathname
   if (path !== ASSISTANT_PREFIX && !path.startsWith(`${ASSISTANT_PREFIX}/`)) {
     return c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404)
   }
+  await prepareRuntime()
   return app.fetch(c.req.raw)
 })
 
