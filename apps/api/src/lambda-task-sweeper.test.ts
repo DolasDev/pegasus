@@ -774,6 +774,29 @@ describe.skipIf(!hasDb)('task sweeper lane (d): task predicates (integration)', 
     })
   })
 
+  it('a task is never its own sibling: "only if no other open one" does not cancel itself', async () => {
+    const ONLY_ONE = {
+      path: 'tasks.confirm-oa.status',
+      op: 'in',
+      value: ['none', 'done', 'cancelled'],
+    }
+    const first = await seedPredicateTask({ definitionKey: 'confirm-oa', appliesWhen: ONLY_ONE })
+
+    await sweep()
+    expect((await db.workItem.findUniqueOrThrow({ where: { id: first.id } })).status).toBe('open')
+
+    // A second open one: each now sees the other open, so both definitely no longer apply.
+    await db.workItem.update({ where: { id: first.id }, data: { nextEvalAt: new Date(0) } })
+    const second = await seedPredicateTask({ definitionKey: 'confirm-oa', appliesWhen: ONLY_ONE })
+    const counts = await sweep()
+    expect(counts.evaluation.cancelled).toBeGreaterThanOrEqual(1)
+    const statuses = await db.workItem.findMany({
+      where: { id: { in: [first.id, second.id] } },
+      select: { status: true },
+    })
+    expect(statuses.some((r) => r.status === 'cancelled')).toBe(true)
+  })
+
   it('satisfied wins over no-longer-applies', async () => {
     await addBol()
     await seedPredicateTask({ definitionKey: 'paperwork', nextEvalAt: null })

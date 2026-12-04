@@ -78,7 +78,7 @@ import {
   type OrderFacts,
   type TaskPredicate,
 } from '@pegasus/domain'
-import { loadCloudOrderFacts, loadOrderFacts } from './lib/task-facts'
+import { cloudFactsExcluding, loadCloudOrderFacts, loadOrderFacts } from './lib/task-facts'
 import { ensureTaskSweeperAccount } from './lib/task-sweeper-account'
 import { createTaskAwaitRepository } from './repositories/task-await.repository'
 import { TERMINAL_STATUSES } from './repositories/workflow-execution.repository'
@@ -529,9 +529,14 @@ async function reevaluateTaskPredicates(args: {
       }
 
       ev.ordersEvaluated += 1
-      const resolve = taskFactResolver({ order, cloud: cloudFacts.get(orderNum) ?? null })
+      const orderCloud = cloudFacts.get(orderNum) ?? null
       const defer: string[] = []
       for (const item of orderItems) {
+        // A task is never its own sibling (tasks.<its key>.status).
+        const resolve = taskFactResolver({
+          order,
+          cloud: orderCloud === null ? null : cloudFactsExcluding(orderCloud, item.id),
+        })
         const satisfied = item.satisfiedWhen
           ? evaluateTaskPredicate(predicateOf(item.satisfiedWhen) as TaskPredicate, resolve)
           : null

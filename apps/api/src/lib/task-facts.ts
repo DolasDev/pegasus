@@ -21,14 +21,50 @@ import {
 import { documentTypesByOrder } from './tasks/driver-task-facts'
 import type { OrderGateway } from '../gateways/order.gateway'
 
+/** A cloud task made from a definition, on the order (newest first in `siblings`). */
+export interface SiblingTask {
+  id: string
+  definitionKey: string
+  status: Exclude<SiblingTaskStatus, 'none'>
+}
+
+/** One order's cloud facts, plus the sibling rows `taskStatusByDefinition` was built from. */
+export interface LoadedCloudOrderFacts extends CloudOrderFacts {
+  siblings: readonly SiblingTask[]
+}
+
+/** The newest task per definition key, skipping `excludeId`. */
+function newestByDefinition(
+  siblings: readonly SiblingTask[],
+  excludeId?: string,
+): Map<string, Exclude<SiblingTaskStatus, 'none'>> {
+  const map = new Map<string, Exclude<SiblingTaskStatus, 'none'>>()
+  for (const t of siblings) {
+    if (t.id === excludeId) continue
+    if (!map.has(t.definitionKey)) map.set(t.definitionKey, t.status)
+  }
+  return map
+}
+
+/**
+ * The cloud facts as one task sees them: a task is never its own sibling, so
+ * `tasks.<its own key>.status` reads the newest OTHER task from that definition.
+ * Without this, a definition whose appliesWhen says "only when there is no
+ * other open one" would cancel every task it creates at its first evaluation.
+ */
+export function cloudFactsExcluding(facts: LoadedCloudOrderFacts, taskId: string): CloudOrderFacts {
+  if (!facts.siblings.some((t) => t.id === taskId)) return facts
+  return { ...facts, taskStatusByDefinition: newestByDefinition(facts.siblings, taskId) }
+}
+
 /** The cloud facts for each order (every order asked for gets an entry). */
 export async function loadCloudOrderFacts(
   db: PrismaClient,
   tenantId: string,
   orderNums: readonly number[],
-): Promise<Map<number, CloudOrderFacts>> {
+): Promise<Map<number, LoadedCloudOrderFacts>> {
   const orders = [...new Set(orderNums)]
-  const out = new Map<number, CloudOrderFacts>()
+  const out = new Map<number, LoadedCloudOrderFacts>()
   if (orders.length === 0) return out
 
   const [docs, acts, siblings] = await Promise.all([
@@ -41,7 +77,7 @@ export async function loadCloudOrderFacts(
     db.workItem.findMany({
       where: { tenantId, orderNum: { in: orders }, definitionKey: { not: null } },
       orderBy: { createdAt: 'desc' },
-      select: { orderNum: true, definitionKey: true, status: true },
+      select: { id: true, orderNum: true, definitionKey: true, status: true },
     }),
   ])
 
@@ -58,20 +94,21 @@ export async function loadCloudOrderFacts(
     doneByOrder.set(a.orderNum, set)
   }
 
-  // The newest task per (order, definition key).
-  const statusByOrder = new Map<number, Map<string, Exclude<SiblingTaskStatus, 'none'>>>()
+  // Sibling tasks per order, newest first.
+  const siblingsByOrder = new Map<number, SiblingTask[]>()
   for (const s of siblings) {
-    const key = s.definitionKey as string
-    const map = statusByOrder.get(s.orderNum) ?? new Map()
-    if (!map.has(key)) map.set(key, s.status)
-    statusByOrder.set(s.orderNum, map)
+    const list = siblingsByOrder.get(s.orderNum) ?? []
+    list.push({ id: s.id, definitionKey: s.definitionKey as string, status: s.status })
+    siblingsByOrder.set(s.orderNum, list)
   }
 
   for (const n of orders) {
+    const list = siblingsByOrder.get(n) ?? []
     out.set(n, {
       documentTypes: docs.get(n) ?? new Set(),
       doneActCodes: doneByOrder.get(n) ?? new Set(),
-      taskStatusByDefinition: statusByOrder.get(n) ?? new Map(),
+      taskStatusByDefinition: newestByDefinition(list),
+      siblings: list,
     })
   }
   return out

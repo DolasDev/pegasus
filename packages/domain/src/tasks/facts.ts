@@ -125,7 +125,7 @@ const CATALOG: readonly CatalogEntry[] = [
     source: 'cloud',
     values: SIBLING_TASK_STATUSES,
     description:
-      "The newest cloud task on the same order created from that definition: open, blocked, done, cancelled, or none when there isn't one.",
+      "The newest OTHER cloud task on the same order created from that definition (a task never sees itself): open, blocked, done, cancelled, or none when there isn't one.",
     example: 'tasks.confirm-oa.status',
   },
 ]
