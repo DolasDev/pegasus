@@ -48,6 +48,16 @@ describe('document generation deps', () => {
     await expect(deps.render(req)).rejects.toThrow(/Unhandled/)
   })
 
+  it('maps any invoke failure (our deadline, throttling, network) to renderer-unavailable', async () => {
+    process.env['DOCUMENT_RENDER_FUNCTION_NAME'] = 'fn'
+    const req = { platform: { kind: 'estimate' as const }, data: {}, creationTimestamp: 5 }
+    for (const name of ['AbortError', 'TooManyRequestsException', 'ECONNRESET']) {
+      const e = Object.assign(new Error(name), { name })
+      vi.spyOn(LambdaClient.prototype, 'send').mockRejectedValueOnce(e as never)
+      await expect(deps.render(req)).rejects.toBeInstanceOf(RendererUnavailableError)
+    }
+  })
+
   it('puts the PDF with its SHA-256 checksum and returns the version', async () => {
     process.env['DOCUMENTS_BUCKET_NAME'] = 'pegasus-documents-x'
     const send = vi

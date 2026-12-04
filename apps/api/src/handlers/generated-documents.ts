@@ -109,10 +109,7 @@ generatedDocumentsHandler.post('/', requirePermission(Actions.GenerateDocument),
       requestKey: parsed.data.requestKey,
     })
   } catch (err) {
-    if (
-      err instanceof RendererUnavailableError ||
-      (err instanceof Error && err.name === 'TimeoutError')
-    ) {
+    if (err instanceof RendererUnavailableError) {
       logger.error('document renderer unavailable', { tenantId, error: String(err) })
       return c.json(
         { error: 'The document renderer is unavailable; retry', code: 'RENDERER_UNAVAILABLE' },

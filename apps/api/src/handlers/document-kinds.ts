@@ -4,7 +4,8 @@
 // The data contract of each platform template: JSON Schema, a sample payload
 // and whether it can be generated yet (lib/document-kinds.ts). Public like the
 // event catalog: it describes the platform, not tenant data, and the SDK's MCP
-// server reads it without credentials. Generating is the authenticated,
+// resource pegasus://reference/document-kinds reads it without credentials (as
+// does `pegasus-workflows documents kinds|kind`). Generating is the authenticated,
 // feature-gated /generated-documents surface.
 //
 // Mounted on m2mV1 next to /event-catalog, ahead of the root handlers whose

@@ -590,8 +590,17 @@ server-gated behind `CUSTOMER_PORTAL_ENABLED`; staging only for now.
 
 ### Generating documents (0.75.0+)
 
-Pegasus renders legally formatted move documents from data your workflow supplies.
-It never reads your order data itself. Ask what a kind needs, fill it, generate it:
+Pegasus renders move documents from data your workflow supplies. It never reads your
+order data itself. Ask what a kind needs, fill it, generate it.
+
+> **Draft templates.** Every PDF carries a "DRAFT TEMPLATE — wording pending counsel
+> review" banner, and the estimate's liability notice (the STB released-rates text,
+> 49 CFR 375.401(g)) is still a `TEXT PENDING` placeholder. Use these documents to
+> build and test workflows, not with real customers yet.
+
+Discover the kinds with `pegasus-workflows documents kinds`, a kind's contract with
+`pegasus-workflows documents kind estimate` (`--sample` prints just the sample), or
+the MCP resource `pegasus://reference/document-kinds`.
 
 ```python
 @activity.defn

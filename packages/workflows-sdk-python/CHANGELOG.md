@@ -18,8 +18,13 @@ follows [Semantic Versioning](https://semver.org/).
   `ReadGeneratedDocument`.
 - `PegasusClient.document_kinds()` / `document_kind(kind)`: the kinds and each one's
   JSON Schema and sample payload (public).
+- CLI `pegasus-workflows documents kinds` / `documents kind NAME [--sample]`, and the
+  MCP resource `pegasus://reference/document-kinds`. Both read the live API.
 - The offline test harness serves `document_kinds`, `document_kind` and
   `get_generated_document`, and records `generate_document` under `GenerateDocument`.
+- The templates are still drafts. Every PDF carries a draft banner, and the
+  estimate's liability notice is a placeholder until counsel review, so don't use
+  them with real customers yet.
 
 ## 0.74.0
 

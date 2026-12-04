@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import { createHash, randomUUID } from 'node:crypto'
-import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
+import { InvokeCommand, LambdaClient, type InvokeCommandOutput } from '@aws-sdk/client-lambda'
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { Prisma, type GeneratedDocument } from '@prisma/client'
@@ -57,10 +57,18 @@ export const defaultDocumentGenerationDeps: DocumentGenerationDeps = {
     const fn = process.env['DOCUMENT_RENDER_FUNCTION_NAME']
     if (!fn) throw new RendererUnavailableError('DOCUMENT_RENDER_FUNCTION_NAME is not set')
     _lambda ??= new LambdaClient({})
-    const out = await _lambda.send(
-      new InvokeCommand({ FunctionName: fn, Payload: Buffer.from(JSON.stringify(req)) }),
-      { abortSignal: AbortSignal.timeout(RENDER_INVOKE_TIMEOUT_MS) },
-    )
+    let out: InvokeCommandOutput
+    try {
+      out = await _lambda.send(
+        new InvokeCommand({ FunctionName: fn, Payload: Buffer.from(JSON.stringify(req)) }),
+        { abortSignal: AbortSignal.timeout(RENDER_INVOKE_TIMEOUT_MS) },
+      )
+    } catch (err) {
+      // An abort (our deadline: AbortError), throttling, a network failure or a
+      // missing grant: the renderer couldn't answer. The caller retries (503).
+      const name = err instanceof Error ? err.name : 'Error'
+      throw new RendererUnavailableError(`render invoke failed: ${name}: ${String(err)}`)
+    }
     const body = out.Payload ? Buffer.from(out.Payload).toString('utf8') : ''
     if (out.FunctionError) {
       throw new RendererUnavailableError(
