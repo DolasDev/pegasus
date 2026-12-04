@@ -989,165 +989,53 @@ describe('ApiStack — RingCentral master switch (ringcentralEnabled)', () => {
   })
 })
 
-describe('ApiStack — integration-config publish switch (integrationConfigPublishEnabled)', () => {
-  function synthEnabled() {
+describe('ApiStack — retired feature switches', () => {
+  // FEEDBACK, CREW_LEADER_LINK, REPORTING, INTEGRATION_CONFIG_PUBLISH and
+  // OUTBOUND_OAUTH_SHARED_CACHE are always on now: their *_ENABLED vars only
+  // cost bytes against the api Lambda's 4 KB environment cap.
+  const RETIRED = [
+    'FEEDBACK_ENABLED',
+    'CREW_LEADER_LINK_ENABLED',
+    'REPORTING_ENABLED',
+    'INTEGRATION_CONFIG_PUBLISH_ENABLED',
+    'OUTBOUND_OAUTH_SHARED_CACHE_ENABLED',
+  ]
+
+  it('sets none of the retired switches on any Lambda', () => {
     const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
-    const apiStack = new ApiStack(app, 'TestApiIcEnabled', {
-      env: { account: '111111111111', region: 'us-east-1' },
-      integrationConfigPublishEnabled: true,
-    })
-    return Template.fromStack(apiStack)
-  }
-
-  it('leaves INTEGRATION_CONFIG_PUBLISH_ENABLED unset on every Lambda by default', () => {
-    const template = synthApiStack()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const withFlag = Object.values(fns).filter(
-      (fn) =>
-        fn.Properties?.Environment?.Variables?.INTEGRATION_CONFIG_PUBLISH_ENABLED !== undefined,
+    const template = Template.fromStack(
+      new ApiStack(app, 'TestApiRetired', {
+        env: { account: '111111111111', region: 'us-east-1' },
+        feedbackPublicWebUrl: 'https://pegasus-qa.dolas.dev',
+        crewLeaderLinkPublicWebUrl: 'https://pegasus-qa.dolas.dev',
+      }),
     )
-    if (withFlag.length !== 0) {
-      throw new Error(
-        `expected no Lambda to carry INTEGRATION_CONFIG_PUBLISH_ENABLED, found ${withFlag.length}`,
-      )
+    for (const [id, fn] of Object.entries(template.findResources('AWS::Lambda::Function'))) {
+      const vars = fn.Properties?.Environment?.Variables ?? {}
+      for (const name of RETIRED) expect(vars, `${id} ${name}`).not.toHaveProperty(name)
     }
   })
 
-  it('sets INTEGRATION_CONFIG_PUBLISH_ENABLED=true only on the api Lambda when enabled', () => {
-    const template = synthEnabled()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const enabled = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.INTEGRATION_CONFIG_PUBLISH_ENABLED === 'true',
-    )
-    // The api Lambda and its streaming assistant twin (AssistantFunction mirrors
-    // every api env var via addApiEnvironment) — and no cron or executor.
-    if (enabled.length !== 2) {
-      throw new Error(
-        `expected exactly 2 Lambdas (api + assistant) with INTEGRATION_CONFIG_PUBLISH_ENABLED=true, found ${enabled.length}`,
-      )
-    }
-  })
-})
-
-describe('ApiStack — reporting switch (reportingEnabled)', () => {
-  function synthEnabled() {
+  it('sets the feedback and crew-link origins on the api + assistant Lambdas when given', () => {
     const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
-    const apiStack = new ApiStack(app, 'TestApiReportingEnabled', {
-      env: { account: '111111111111', region: 'us-east-1' },
-      reportingEnabled: true,
-    })
-    return Template.fromStack(apiStack)
-  }
-
-  // Absent — not 'false' — is the off state: the handler tests `=== 'true'`.
-  it('leaves REPORTING_ENABLED unset on every Lambda by default', () => {
-    const template = synthApiStack()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const withFlag = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.REPORTING_ENABLED !== undefined,
+    const template = Template.fromStack(
+      new ApiStack(app, 'TestApiOrigins', {
+        env: { account: '111111111111', region: 'us-east-1' },
+        feedbackPublicWebUrl: 'https://pegasus-qa.dolas.dev',
+        crewLeaderLinkPublicWebUrl: 'https://pegasus-qa.dolas.dev',
+      }),
     )
-    if (withFlag.length !== 0) {
-      throw new Error(`expected no Lambda to carry REPORTING_ENABLED, found ${withFlag.length}`)
-    }
-  })
-
-  it('sets REPORTING_ENABLED=true only on the api Lambda when enabled', () => {
-    const template = synthEnabled()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const enabled = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.REPORTING_ENABLED === 'true',
-    )
-    // No cron or executor reads this flag — the api Lambda is the whole surface.
-    // The api Lambda and its streaming assistant twin (AssistantFunction mirrors
-    // every api env var via addApiEnvironment) — and no cron or executor.
-    if (enabled.length !== 2) {
-      throw new Error(
-        `expected exactly 2 Lambdas (api + assistant) with REPORTING_ENABLED=true, found ${enabled.length}`,
-      )
-    }
-  })
-})
-
-describe('ApiStack — feedback switch (feedbackEnabled / feedbackPublicWebUrl)', () => {
-  function synthEnabled() {
-    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
-    const apiStack = new ApiStack(app, 'TestApiFeedbackEnabled', {
-      env: { account: '111111111111', region: 'us-east-1' },
-      feedbackEnabled: true,
-      feedbackPublicWebUrl: 'https://pegasus.dolas.dev',
-    })
-    return Template.fromStack(apiStack)
-  }
-
-  it('leaves FEEDBACK_ENABLED unset on every Lambda by default', () => {
-    const template = synthApiStack()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const withFlag = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.FEEDBACK_ENABLED !== undefined,
-    )
-    if (withFlag.length !== 0) {
-      throw new Error(`expected no Lambda to carry FEEDBACK_ENABLED, found ${withFlag.length}`)
-    }
-  })
-
-  it('sets FEEDBACK_ENABLED=true + FEEDBACK_PUBLIC_WEB_URL only on the api Lambda when enabled', () => {
-    const template = synthEnabled()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const enabled = Object.values(fns).filter(
-      (fn) =>
-        fn.Properties?.Environment?.Variables?.FEEDBACK_ENABLED === 'true' &&
+    const holders = Object.entries(template.findResources('AWS::Lambda::Function')).filter(
+      ([, fn]) =>
         fn.Properties?.Environment?.Variables?.FEEDBACK_PUBLIC_WEB_URL ===
-          'https://pegasus.dolas.dev',
+          'https://pegasus-qa.dolas.dev' &&
+        fn.Properties?.Environment?.Variables?.CREW_LEADER_LINK_PUBLIC_WEB_URL ===
+          'https://pegasus-qa.dolas.dev',
     )
-    // The api Lambda and its streaming assistant twin (AssistantFunction mirrors
-    // every api env var via addApiEnvironment) — and no cron or executor.
-    if (enabled.length !== 2) {
-      throw new Error(
-        `expected exactly 2 Lambdas (api + assistant) with FEEDBACK_ENABLED + FEEDBACK_PUBLIC_WEB_URL, found ${enabled.length}`,
-      )
-    }
-  })
-})
-
-describe('ApiStack — outbound OAuth shared token cache (outboundOAuthSharedCacheEnabled)', () => {
-  function synthEnabled() {
-    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
-    const apiStack = new ApiStack(app, 'TestApiOauthCacheEnabled', {
-      env: { account: '111111111111', region: 'us-east-1' },
-      outboundOAuthSharedCacheEnabled: true,
-    })
-    return Template.fromStack(apiStack)
-  }
-
-  it('leaves OUTBOUND_OAUTH_SHARED_CACHE_ENABLED unset on every Lambda by default', () => {
-    // Default-off is what makes the measurement phase of sdk-feedback 0027
-    // meaningful — deploying this change must not itself alter behavior.
-    const template = synthApiStack()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const withFlag = Object.values(fns).filter(
-      (fn) =>
-        fn.Properties?.Environment?.Variables?.OUTBOUND_OAUTH_SHARED_CACHE_ENABLED !== undefined,
-    )
-    if (withFlag.length !== 0) {
-      throw new Error(
-        `expected no Lambda to carry OUTBOUND_OAUTH_SHARED_CACHE_ENABLED, found ${withFlag.length}`,
-      )
-    }
-  })
-
-  it('sets OUTBOUND_OAUTH_SHARED_CACHE_ENABLED=true only on the api Lambda when enabled', () => {
-    const template = synthEnabled()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const enabled = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.OUTBOUND_OAUTH_SHARED_CACHE_ENABLED === 'true',
-    )
-    // The api Lambda and its streaming assistant twin (AssistantFunction mirrors
-    // every api env var via addApiEnvironment) — and no cron or executor.
-    if (enabled.length !== 2) {
-      throw new Error(
-        `expected exactly 2 Lambdas (api + assistant) with OUTBOUND_OAUTH_SHARED_CACHE_ENABLED=true, found ${enabled.length}`,
-      )
-    }
+    expect(holders.map(([id]) => id.replace(/[A-F0-9]{8}$/, '')).sort()).toEqual([
+      'ApiFunction',
+      'AssistantFunction',
+    ])
   })
 })
 
@@ -2043,17 +1931,17 @@ describe('ApiStack — customer portal switch (customerPortalEnabled)', () => {
   it('skips the portal URL var when the crew-link or feedback origin already carries it', () => {
     const origin = 'https://pegasus-qa.dolas.dev'
     for (const extra of [
-      { crewLeaderLinkEnabled: true, crewLeaderLinkPublicWebUrl: origin },
-      { feedbackEnabled: true, feedbackPublicWebUrl: origin },
+      { crewLeaderLinkPublicWebUrl: origin },
+      { feedbackPublicWebUrl: origin },
     ]) {
       const envs = portalEnvs(synthEnabled(extra))
       expect(envs).toHaveLength(2)
       for (const v of envs) expect(v).not.toHaveProperty('CUSTOMER_PORTAL_PUBLIC_WEB_URL')
     }
-    // A different origin, or one whose feature is off, is not a fallback.
+    // A different origin is not a fallback.
     for (const extra of [
-      { crewLeaderLinkEnabled: true, crewLeaderLinkPublicWebUrl: 'https://other.example' },
-      { feedbackEnabled: false, feedbackPublicWebUrl: origin },
+      { crewLeaderLinkPublicWebUrl: 'https://other.example' },
+      { feedbackPublicWebUrl: 'https://other.example' },
     ]) {
       for (const v of portalEnvs(synthEnabled(extra))) {
         expect(v.CUSTOMER_PORTAL_PUBLIC_WEB_URL).toBe(origin)
@@ -2087,67 +1975,6 @@ describe('ApiStack — customer portal switch (customerPortalEnabled)', () => {
     const apis = Object.values(synthApiStack().findResources('AWS::ApiGatewayV2::Api'))
     const headers: string[] = apis[0]?.Properties?.CorsConfiguration?.AllowHeaders ?? []
     expect(headers).toContain('X-Portal-Session')
-  })
-})
-
-describe('ApiStack — crew-leader link switch (crewLeaderLinkEnabled)', () => {
-  function synthEnabled() {
-    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
-    const apiStack = new ApiStack(app, 'TestApiCrewLinkEnabled', {
-      env: { account: '111111111111', region: 'us-east-1' },
-      crewLeaderLinkEnabled: true,
-      crewLeaderLinkPublicWebUrl: 'https://pegasus-qa.dolas.dev',
-    })
-    return Template.fromStack(apiStack)
-  }
-
-  it('leaves CREW_LEADER_LINK_ENABLED unset on every Lambda by default', () => {
-    const template = synthApiStack()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const withFlag = Object.values(fns).filter(
-      (fn) => fn.Properties?.Environment?.Variables?.CREW_LEADER_LINK_ENABLED !== undefined,
-    )
-    if (withFlag.length !== 0) {
-      throw new Error(
-        `expected no Lambda to carry CREW_LEADER_LINK_ENABLED, found ${withFlag.length}`,
-      )
-    }
-  })
-
-  it('sets CREW_LEADER_LINK_ENABLED + its web URL only on the api Lambda when enabled', () => {
-    const template = synthEnabled()
-    const fns = template.findResources('AWS::Lambda::Function')
-    const enabled = Object.values(fns).filter(
-      (fn) =>
-        fn.Properties?.Environment?.Variables?.CREW_LEADER_LINK_ENABLED === 'true' &&
-        fn.Properties?.Environment?.Variables?.CREW_LEADER_LINK_PUBLIC_WEB_URL ===
-          'https://pegasus-qa.dolas.dev',
-    )
-    // The api Lambda and its streaming assistant twin (AssistantFunction mirrors
-    // every api env var via addApiEnvironment) — and no cron or executor.
-    if (enabled.length !== 2) {
-      throw new Error(
-        `expected exactly 2 Lambdas (api + assistant) with the crew-link flag + URL, found ${enabled.length}`,
-      )
-    }
-  })
-
-  it('lets the browser send the X-Crew-Session header', () => {
-    const template = synthApiStack()
-    const apis = Object.values(template.findResources('AWS::ApiGatewayV2::Api'))
-    const headers: string[] = apis[0]?.Properties?.CorsConfiguration?.AllowHeaders ?? []
-    if (!headers.includes('X-Crew-Session')) {
-      throw new Error(`expected CORS AllowHeaders to include X-Crew-Session, got ${headers}`)
-    }
-  })
-
-  it('lets the browser read Retry-After (the Workflow query waits out a cold runner)', () => {
-    const template = synthApiStack()
-    const apis = Object.values(template.findResources('AWS::ApiGatewayV2::Api'))
-    const exposed: string[] = apis[0]?.Properties?.CorsConfiguration?.ExposeHeaders ?? []
-    if (!exposed.includes('Retry-After')) {
-      throw new Error(`expected CORS ExposeHeaders to include Retry-After, got ${exposed}`)
-    }
   })
 })
 
@@ -2195,7 +2022,10 @@ describe('ApiStack — AI assistant', () => {
   })
 
   it('mirrors every API env var onto the assistant (no drift)', () => {
-    const t = synth({ reportingEnabled: true, corsAllowedOrigins: ['https://a.example'] })
+    const t = synth({
+      feedbackPublicWebUrl: 'https://a.example',
+      corsAllowedOrigins: ['https://a.example'],
+    })
     const api = fnByTimeout(t, 29).Environment.Variables
     const assistant = fnByTimeout(t, 300).Environment.Variables
     expect(Object.keys(api).length).toBeGreaterThan(10)

@@ -34,7 +34,6 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import type { AppEnv } from '../types'
 import { listAllowedPermissions } from '../lib/authz'
-import { isReportingEnabled } from '../lib/reporting-feature'
 import { assistantEnabled } from '../lib/assistant-feature'
 import { supportEnabled } from '../lib/support-alert'
 import { paymentsEnabled } from '../lib/stripe/config'
@@ -97,7 +96,8 @@ export interface Capabilities {
 async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
-  const reporting = isReportingEnabled()
+  // Reporting is on everywhere (its flag was retired); kept for clients that read it.
+  const reporting = true
   const assistant = assistantEnabled()
   const support = supportEnabled()
   const payments = paymentsEnabled()

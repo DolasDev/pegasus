@@ -4,11 +4,10 @@
 // createFeedbackFormRepository is mocked (no DB). dualAuthMiddleware is stubbed
 // to inject the AppEnv context; requirePermission is NOT mocked — real Cedar
 // RBAC runs (tenant_admin permits everything; a role without ManageFeedbackForms
-// is rejected; viewer can read but not manage). FEEDBACK_ENABLED is toggled
-// around the feature gate.
+// is rejected; viewer can read but not manage).
 // ---------------------------------------------------------------------------
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../types'
@@ -90,20 +89,7 @@ function formRow(overrides: Partial<Record<string, unknown>> = {}) {
 beforeEach(() => {
   _clearAuthzCache()
   vi.clearAllMocks()
-  process.env['FEEDBACK_ENABLED'] = 'true'
 })
-afterEach(() => {
-  delete process.env['FEEDBACK_ENABLED']
-})
-
-describe('feature gate', () => {
-  it('404s every route when FEEDBACK_ENABLED is off', async () => {
-    delete process.env['FEEDBACK_ENABLED']
-    const res = await buildApp().request('/feedback-forms')
-    expect(res.status).toBe(404)
-  })
-})
-
 describe('POST /:formKey/validate', () => {
   it('returns valid:true for a good definition without writing', async () => {
     const res = await buildApp().request(

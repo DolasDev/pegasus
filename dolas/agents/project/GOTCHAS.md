@@ -4372,6 +4372,12 @@ functions. Before adding one:
 The Temporal platform key (426 bytes, once baked in as plaintext) moved to a runtime
 read from `TEMPORAL_CLOUD_SECRET_ARN` in the next PR, freeing ~330 bytes. `DATABASE_URL`
 and `WORKFLOW_BROKER_SECRET` are still baked in.
+
+Five master switches that had been on in staging and prod for months were retired
+(~175 bytes): `FEEDBACK_ENABLED`, `CREW_LEADER_LINK_ENABLED`, `REPORTING_ENABLED`,
+`INTEGRATION_CONFIG_PUBLISH_ENABLED`, `OUTBOUND_OAUTH_SHARED_CACHE_ENABLED`. When a
+staging-only switch reaches prod and has stayed on, retire it the same way: delete the
+check, the CDK prop and the env var.
 Measure the live size with:
 
     aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"

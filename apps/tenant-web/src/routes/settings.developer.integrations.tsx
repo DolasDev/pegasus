@@ -66,10 +66,6 @@ export function groupIntegrations(integrations: readonly IntegrationSummary[]): 
 /** Turn a failed fork/delete into something a tenant admin can act on. */
 function mutationMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    // The publish master switch (INTEGRATION_CONFIG_PUBLISH_ENABLED) is off in
-    // dev; saying so beats a bare 403.
-    if (err.code === 'FEATURE_DISABLED')
-      return 'Integration config publishing is not enabled in this environment.'
     if (err.code === 'DEPENDENTS_EXIST') return `${err.message} (This is a platform-tenant action.)`
     if (err.code === 'NOT_FOUND') return 'There is no config to act on — it may already be gone.'
     return err.message

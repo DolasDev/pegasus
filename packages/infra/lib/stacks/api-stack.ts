@@ -271,51 +271,9 @@ export interface ApiStackProps extends cdk.StackProps {
   readonly ringcentralEnabled?: boolean
 
   /**
-   * Master switch for publishing integration-validator config from the DB-backed
-   * store. When true, `INTEGRATION_CONFIG_PUBLISH_ENABLED=true` is set on the api
-   * Lambda, ungating the mutating endpoints (`POST /config`, rollback). The
-   * dry-run `/config/validate` and read paths are never gated by it.
-   *
-   * Inert-safe: publishing GLOBAL requires a platform-tenant `vnd_` key carrying
-   * `Actions.PublishIntegrationConfig`; until one publishes, the validator keeps
-   * serving the built-in code config. Default off; enabled for staging (QA) in
-   * bin/app.ts — see plans/todo/integration-config-dogfood-publish.md (prod is a
-   * separate Phase-5 rollout).
-   */
-  readonly integrationConfigPublishEnabled?: boolean
-
-  /**
-   * Master switch for the SHARED tier of the outbound OAuth2 token cache
-   * (sdk-feedback 0027). When true, `OUTBOUND_OAUTH_SHARED_CACHE_ENABLED=true` is
-   * set on the api Lambda, so containers reuse a minted partner token through the
-   * `outbound_oauth_tokens` table instead of each re-minting on a cold start.
-   *
-   * Default off. Off, `call_external` behaves exactly as before (per-container
-   * in-memory cache only) — which is also the state in which the new
-   * `outbound oauth token` log line measures how often containers actually are
-   * reused, the open question behind 0027. Turning it on is a behavior change a
-   * partner could object to (token reuse), so it is a flag rather than a rollout.
-   */
-  readonly outboundOAuthSharedCacheEnabled?: boolean
-
-  /**
-   * Master switch for the feedback (magic-link surveys) feature. When true,
-   * `FEEDBACK_ENABLED=true` is set on the api Lambda, ungating the whole feedback
-   * surface: the FeedbackForm authoring routes, the FeedbackRequest mint, and the
-   * public respond endpoint (all 404 when off). `feedbackPublicWebUrl` is set
-   * alongside so the mint can build the capability link.
-   *
-   * Inert-safe: a tenant must first publish a form (a `vnd_` key carrying
-   * `Actions.ManageFeedbackForms`) and a workflow must mint a request before any
-   * link exists. Only env vars are set — no IAM/secret wiring (the store is the
-   * shared Neon DB). Default off.
-   */
-  readonly feedbackEnabled?: boolean
-
-  /**
    * Public base URL of the tenant SPA, used to build the feedback capability link
    * (`<url>/f/<token>`). Threaded from bin/app.ts per environment (the same
-   * tenant-web origin used for CORS). Only consulted when `feedbackEnabled`.
+   * tenant-web origin used for CORS).
    */
   readonly feedbackPublicWebUrl?: string
 
@@ -351,17 +309,7 @@ export interface ApiStackProps extends cdk.StackProps {
    */
   readonly supportAlertEmail?: string
 
-  /**
-   * Master switch for crew-leader links. When true, `CREW_LEADER_LINK_ENABLED=true`
-   * is set on the api Lambda, ungating the public crew-link endpoint and the
-   * driver's share action. `crewLeaderLinkPublicWebUrl` is the tenant SPA origin
-   * the mint uses to build `<url>/c/<token>`. Env vars only — the store is the
-   * shared Neon DB and the code goes out through the existing RingCentral path.
-   * Default off.
-   */
-  readonly crewLeaderLinkEnabled?: boolean
-
-  /** Tenant SPA origin for the crew link. Only consulted when `crewLeaderLinkEnabled`. */
+  /** Tenant SPA origin for the crew link (`<url>/c/<token>`). */
   readonly crewLeaderLinkPublicWebUrl?: string
 
   /**
@@ -385,29 +333,6 @@ export interface ApiStackProps extends cdk.StackProps {
    * PEGII_TOKEN_NOT_CONFIGURED. The signing key itself is created in every env.
    */
   readonly pegiiTokenIssuer?: string
-
-  /**
-   * Master switch for the reporting / customizable-dashboards surface. When true,
-   * `REPORTING_ENABLED=true` is set on the api Lambda, ungating the whole
-   * `/api/v1/reporting/*` prefix — the dataset catalog + query endpoints and the
-   * dashboard-definition CRUD nested under them (every one 404s when off, pinned
-   * by `handlers/reporting-gate.test.ts`). The tenant SPA probes the catalog
-   * endpoint, so with this off the nav entry stays hidden and the page renders its
-   * "not available" state; no separate frontend flag exists.
-   *
-   * Inert-safe: reads only. Authorization is unchanged by the switch —
-   * `ReadReportingDataset` opens the routes and each dataset independently
-   * requires the action it reports on (`ListMoves`, `ReadInvoice`, …), so
-   * reporting can never widen what a role already reads.
-   *
-   * Inert-safe for a tenant with no legacy MSSQL: `handlers/reporting.ts` treats
-   * that as a normal state and degrades each legacy slot to MSSQL_NOT_CONFIGURED
-   * while the Postgres widgets on the same dashboard still render.
-   *
-   * Default off; enabled for staging (QA) in #632 and for prod in the flip that
-   * followed — both set in bin/app.ts, which carries the rationale.
-   */
-  readonly reportingEnabled?: boolean
 
   /**
    * Browser origins allowed to call the API cross-origin. Threaded from
@@ -895,38 +820,12 @@ export class ApiStack extends cdk.Stack {
       }),
     )
 
-    // ---------------------------------------------------------------------------
-    // Integration-config publishing master switch. Ungates the mutating config
-    // endpoints (publish + rollback); the dry-run validate and read paths stay
-    // open regardless. Inert until a platform-tenant vnd_ key publishes (see
-    // ApiStackProps.integrationConfigPublishEnabled). Only the env var is set —
-    // no IAM/secret wiring is needed (the store is the shared Neon DB).
-    // ---------------------------------------------------------------------------
-    if (props.integrationConfigPublishEnabled) {
-      addApiEnvironment('INTEGRATION_CONFIG_PUBLISH_ENABLED', 'true')
-    }
-
-    // ---------------------------------------------------------------------------
-    // Outbound OAuth shared token cache master switch (sdk-feedback 0027). Like
-    // the flag above, only the env var is set: the store is the shared Neon DB,
-    // and the KMS envelope reuses workflowTokenKey, on which this Lambda already
-    // holds grantEncryptDecrypt (see below) — so there is no new IAM to wire.
-    // ---------------------------------------------------------------------------
-    if (props.outboundOAuthSharedCacheEnabled) {
-      addApiEnvironment('OUTBOUND_OAUTH_SHARED_CACHE_ENABLED', 'true')
-    }
-
-    // ---------------------------------------------------------------------------
-    // Feedback (magic-link surveys) master switch. Like the flags above, only env
-    // vars are set: the store is the shared Neon DB, and the public respond
-    // endpoint resolves the tenant from the token (no new IAM). FEEDBACK_PUBLIC_WEB_URL
-    // is the tenant SPA origin the mint uses to build the `/f/<token>` link.
-    // ---------------------------------------------------------------------------
-    if (props.feedbackEnabled) {
-      addApiEnvironment('FEEDBACK_ENABLED', 'true')
-      if (props.feedbackPublicWebUrl) {
-        addApiEnvironment('FEEDBACK_PUBLIC_WEB_URL', props.feedbackPublicWebUrl)
-      }
+    // Feedback (magic-link surveys): the tenant SPA origin the mint uses to build
+    // the `/f/<token>` link. Its FEEDBACK_ENABLED switch was retired (on in
+    // staging and prod), as were INTEGRATION_CONFIG_PUBLISH_ENABLED and
+    // OUTBOUND_OAUTH_SHARED_CACHE_ENABLED.
+    if (props.feedbackPublicWebUrl) {
+      addApiEnvironment('FEEDBACK_PUBLIC_WEB_URL', props.feedbackPublicWebUrl)
     }
 
     // ---------------------------------------------------------------------------
@@ -968,12 +867,9 @@ export class ApiStack extends cdk.Stack {
       })
     }
 
-    // Crew-leader links (lib/crew-link.ts) — env vars only, like feedback above.
-    if (props.crewLeaderLinkEnabled) {
-      addApiEnvironment('CREW_LEADER_LINK_ENABLED', 'true')
-      if (props.crewLeaderLinkPublicWebUrl) {
-        addApiEnvironment('CREW_LEADER_LINK_PUBLIC_WEB_URL', props.crewLeaderLinkPublicWebUrl)
-      }
+    // Crew-leader links (lib/crew-link.ts): the origin for `<url>/c/<token>`.
+    if (props.crewLeaderLinkPublicWebUrl) {
+      addApiEnvironment('CREW_LEADER_LINK_PUBLIC_WEB_URL', props.crewLeaderLinkPublicWebUrl)
     }
 
     // Customer portal (lib/portal-access.ts). The link token is sealed with the
@@ -986,8 +882,8 @@ export class ApiStack extends cdk.Stack {
       // origin, so only set the portal's own var when neither carries it.
       const portalOrigin = props.customerPortalPublicWebUrl
       const originAlreadySet =
-        (props.crewLeaderLinkEnabled && props.crewLeaderLinkPublicWebUrl === portalOrigin) ||
-        (props.feedbackEnabled && props.feedbackPublicWebUrl === portalOrigin)
+        props.crewLeaderLinkPublicWebUrl === portalOrigin ||
+        props.feedbackPublicWebUrl === portalOrigin
       if (portalOrigin && !originAlreadySet) {
         addApiEnvironment('CUSTOMER_PORTAL_PUBLIC_WEB_URL', portalOrigin)
       }
@@ -1022,19 +918,6 @@ export class ApiStack extends cdk.Stack {
           }),
         )
       }
-    }
-
-    // ---------------------------------------------------------------------------
-    // Reporting / customizable-dashboards master switch. Like the flags above,
-    // only the env var is set: both stores are the shared Neon DB (dashboard
-    // definitions, per-user preferences) and the legacy datasets reach on-prem
-    // MSSQL through the mssql-executor invoke this Lambda already holds — so
-    // there is no new IAM. Set on the api Lambda ONLY; no cron or executor reads
-    // this flag. Absent is the off state (the handler tests `=== 'true'`), so
-    // there is deliberately no 'false' entry in the environment block above.
-    // ---------------------------------------------------------------------------
-    if (props.reportingEnabled) {
-      addApiEnvironment('REPORTING_ENABLED', 'true')
     }
 
     // ---------------------------------------------------------------------------

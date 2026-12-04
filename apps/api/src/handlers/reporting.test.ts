@@ -12,7 +12,7 @@
 //   - response order always mirrors request order.
 // ---------------------------------------------------------------------------
 
-import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { registerTestErrorHandler } from '../test-helpers'
@@ -105,24 +105,10 @@ async function json<T>(res: Response): Promise<T> {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  process.env['REPORTING_ENABLED'] = 'true'
   permissionsMock.mockResolvedValue(ALL_PERMS)
 })
 
-afterEach(() => {
-  delete process.env['REPORTING_ENABLED']
-})
-
 // ---------------------------------------------------------------------------
-
-describe('reporting — feature gate', () => {
-  it('404s the whole surface when REPORTING_ENABLED is not "true"', async () => {
-    delete process.env['REPORTING_ENABLED']
-    const res = await buildApp().request('/reporting/datasets')
-    expect(res.status).toBe(404)
-    expect((await json<ErrorBody>(res)).code).toBe('NOT_FOUND')
-  })
-})
 
 describe('GET /reporting/datasets', () => {
   it('returns only the datasets the caller may run', async () => {

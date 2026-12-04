@@ -5,10 +5,10 @@
 // repositories, emitDomainEvent, and the root db `$transaction` are mocked. The
 // token hashing (lib/opaque-token) is NOT mocked — the test builds an auth row
 // whose tokenHash is the real SHA-256 of a known token so resolution is exercised
-// end to end. FEEDBACK_ENABLED is on per test.
+// end to end.
 // ---------------------------------------------------------------------------
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { hashToken } from '../lib/opaque-token'
 
 const { mockReqRepo, mockFormRepo, mockEmit, mockTransaction } = vi.hoisted(() => ({
@@ -73,22 +73,9 @@ const postJson = (body: unknown): RequestInit => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  process.env['FEEDBACK_ENABLED'] = 'true'
   // Default $transaction: run the callback with a fake tx client.
   mockTransaction.mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
 })
-afterEach(() => {
-  delete process.env['FEEDBACK_ENABLED']
-})
-
-describe('feature gate', () => {
-  it('404s when FEEDBACK_ENABLED is off', async () => {
-    delete process.env['FEEDBACK_ENABLED']
-    const res = await feedbackPublicHandler.request(`/feedback/${TOKEN}`)
-    expect(res.status).toBe(404)
-  })
-})
-
 describe('GET /feedback/:token', () => {
   it('returns status + title + definition for a valid token (no PII)', async () => {
     mockReqRepo.findByTokenPrefix.mockResolvedValue([authRow()])

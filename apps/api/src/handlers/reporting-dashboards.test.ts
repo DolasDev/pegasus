@@ -7,7 +7,7 @@
 // re-validated against the registry, and that drift is a warning not an error.
 // ---------------------------------------------------------------------------
 
-import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { Hono } from 'hono'
 import type { AppEnv } from '../types'
 import { registerTestErrorHandler } from '../test-helpers'
@@ -103,12 +103,7 @@ interface ErrBody {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  process.env['REPORTING_ENABLED'] = 'true'
   permissionsMock.mockResolvedValue(ALL_PERMS)
-})
-
-afterEach(() => {
-  delete process.env['REPORTING_ENABLED']
 })
 
 describe('GET /dashboards', () => {

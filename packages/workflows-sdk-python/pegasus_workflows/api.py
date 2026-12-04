@@ -2313,8 +2313,7 @@ class PegasusClient:
 
         The server validates the definition and writes nothing if it is invalid
         (400). A publish supersedes the prior published version for the key.
-        Requires the ``ManageFeedbackForms`` action; flag-gated behind the
-        server's ``FEEDBACK_ENABLED`` switch (404 when off).
+        Requires the ``ManageFeedbackForms`` action.
 
         Args:
             form_key: The form's stable key/slug.
@@ -2370,7 +2369,7 @@ class PegasusClient:
     def rollback_feedback_form(self, form_key: str, version: int) -> dict[str, Any]:
         """Re-publish a prior feedback form version as a new version.
 
-        Requires ``ManageFeedbackForms``; flag-gated behind ``FEEDBACK_ENABLED``.
+        Requires ``ManageFeedbackForms``.
 
         Raises:
             PegasusApiError: On 404 (version not found / feature disabled).
@@ -4457,8 +4456,7 @@ class PegasusClient:
 
         The server re-runs the gate and writes nothing if it fails (returns 422
         ``GATE_FAILED`` with the report). On success the live registry overlay is
-        refreshed so the new config serves immediately. Flag-gated behind the
-        server's ``INTEGRATION_CONFIG_PUBLISH_ENABLED`` switch.
+        refreshed so the new config serves immediately.
 
         Args:
             integration_id: The integration to publish.

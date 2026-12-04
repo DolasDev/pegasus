@@ -30,7 +30,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from './logger'
 import { decryptSecretValue, encryptSecretValue } from './secret-value-crypto'
-import { isOutboundOAuthSharedCacheEnabled } from './outbound-oauth-feature'
 import { createWorkflowSecretConfigRepository } from '../repositories/workflow-secret-config.repository'
 import { createOutboundOAuthTokenRepository } from '../repositories/outbound-oauth-token.repository'
 import {
@@ -211,16 +210,13 @@ export async function performOutboundCall(
     const clientSecret = await decryptSecretValue(secretRow.valueCiphertext, tenantId)
     cacheKey = outboundTokenCacheKey(tenantId, integrationId, tokenUrlRow.value)
     const cfg = { tokenUrl: tokenUrlRow.value, clientId, clientSecret }
-    // The shared (L2) tier is opt-in — flag off, this is byte-for-byte the
-    // previous in-memory-only behavior. Tokens are KMS-encrypted with the same
-    // per-tenant encryption context as the tenant's workflow secrets.
-    if (isOutboundOAuthSharedCacheEnabled()) {
-      sharedTier = {
-        key: { tenantId, integrationId, tokenUrl: tokenUrlRow.value },
-        repo: createOutboundOAuthTokenRepository(db),
-        encrypt: (plaintext) => encryptSecretValue(plaintext, tenantId),
-        decrypt: (ciphertext) => decryptSecretValue(ciphertext, tenantId),
-      }
+    // The shared (L2) tier: tokens are KMS-encrypted with the same per-tenant
+    // encryption context as the tenant's workflow secrets.
+    sharedTier = {
+      key: { tenantId, integrationId, tokenUrl: tokenUrlRow.value },
+      repo: createOutboundOAuthTokenRepository(db),
+      encrypt: (plaintext) => encryptSecretValue(plaintext, tenantId),
+      decrypt: (ciphertext) => decryptSecretValue(ciphertext, tenantId),
     }
     remint = () =>
       acquireOutboundToken(cacheKey!, cfg, { ...(sharedTier ? { shared: sharedTier } : {}) })

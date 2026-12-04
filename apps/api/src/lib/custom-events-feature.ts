@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Master switch for the tenant custom-events feature — the registry CRUD and
-// the emit endpoint. Mirrors isIntegrationConfigPublishEnabled: an ops-level
+// the emit endpoint. An ops-level
 // toggle that gates the whole HTTP surface (a tenant cannot define or emit
 // custom events until it is flipped). Off by default.
 //
