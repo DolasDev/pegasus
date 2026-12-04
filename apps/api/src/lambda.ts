@@ -3,17 +3,25 @@
 //
 // Wraps the Hono app with the AWS Lambda adapter.
 //
-// Environment variables expected at runtime:
-//   DATABASE_URL  — Neon pooled connection string, injected from Secrets Manager
-//                   (pegasus/dev/database-url) by the CDK ApiStack at deploy time.
+// Secrets (DATABASE_URL, WORKFLOW_BROKER_SECRET) are not in the environment:
+// CDK passes their names as <VAR>_SECRET_ID and prepareRuntime() loads them,
+// then validates the env, before the first event is handled
+// (lib/runtime-secrets.ts).
 // ---------------------------------------------------------------------------
 
 import { handle } from 'hono/aws-lambda'
 import { app } from './app'
-import { validateEnv } from './lib/env'
+import { prepareRuntime } from './lib/runtime-secrets'
 
-// Validate required env vars at Lambda cold start so a misconfigured
-// deployment fails immediately rather than silently serving broken requests.
-validateEnv()
+// Start loading at cold start (init time is not billed against the request);
+// every invocation awaits the same promise.
+void prepareRuntime().catch(() => {
+  // Surfaced by the awaiting invocation below, which also retries.
+})
 
-export const handler = handle(app)
+const honoHandler = handle(app)
+
+export const handler: typeof honoHandler = async (event, context) => {
+  await prepareRuntime()
+  return honoHandler(event, context)
+}

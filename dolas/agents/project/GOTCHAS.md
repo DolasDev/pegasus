@@ -4371,7 +4371,12 @@ functions. Before adding one:
 
 The Temporal platform key (426 bytes, once baked in as plaintext) moved to a runtime
 read from `TEMPORAL_CLOUD_SECRET_ARN` in the next PR, freeing ~330 bytes. `DATABASE_URL`
-and `WORKFLOW_BROKER_SECRET` are still baked in.
+and `WORKFLOW_BROKER_SECRET` followed: the api functions get `<VAR>_SECRET_ID` (the
+secret's name) and `apps/api/src/lib/runtime-secrets.ts` loads the value into
+`process.env` before the first event (~120 bytes freed). To add another secret, add its
+var to `RUNTIME_SECRET_VARS` and pass `<VAR>_SECRET_ID` plus `grantRead` in CDK; never
+`unsafeUnwrap()` into the api env. The other api-stack Lambdas, the Cognito triggers,
+and the documents/outbox stacks still bake `DATABASE_URL` in.
 Measure the live size with:
 
     aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"

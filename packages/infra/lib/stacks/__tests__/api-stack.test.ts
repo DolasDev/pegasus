@@ -105,15 +105,40 @@ describe('ApiStack — Lambda function', () => {
     })
   })
 
-  it('sets DATABASE_URL environment variable', () => {
-    const template = synthApiStack()
-    template.hasResourceProperties('AWS::Lambda::Function', {
-      Environment: {
-        Variables: Match.objectLike({
-          DATABASE_URL: Match.anyValue(),
-        }),
-      },
-    })
+  it('passes the api functions the DB secret NAME, never its value', () => {
+    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], env: 'staging' } })
+    const template = Template.fromStack(
+      new ApiStack(app, 'TestApi', {
+        workflowBrokerSecretArn:
+          'arn:aws:secretsmanager:us-east-1:111111111111:secret:pegasus/staging/workflow-broker-secret-AbCdEf',
+      }),
+    )
+    const fns = template.findResources('AWS::Lambda::Function')
+    const apiFns = Object.entries(fns).filter(([id]) =>
+      /^(Api|Assistant)Function[A-F0-9]{8}$/.test(id),
+    )
+    expect(apiFns).toHaveLength(2)
+    for (const [id, fn] of apiFns) {
+      const vars = fn.Properties?.Environment?.Variables ?? {}
+      expect(vars, id).toMatchObject({
+        DATABASE_URL_SECRET_ID: 'pegasus/staging/database-url',
+        WORKFLOW_BROKER_SECRET_SECRET_ID: 'pegasus/staging/workflow-broker-secret',
+      })
+      expect(vars, id).not.toHaveProperty('DATABASE_URL')
+      expect(vars, id).not.toHaveProperty('WORKFLOW_BROKER_SECRET')
+      expect(JSON.stringify(vars), id).not.toContain('resolve:secretsmanager')
+    }
+    // The shared role may read both secrets at runtime.
+    const roleRef = (apiFns[0]![1].Properties?.Role as { 'Fn::GetAtt'?: string[] })[
+      'Fn::GetAtt'
+    ]?.[0]
+    const docs = JSON.stringify(
+      Object.values(template.findResources('AWS::IAM::Policy')).filter((pol) =>
+        JSON.stringify(pol.Properties?.Roles ?? []).includes(String(roleRef)),
+      ),
+    )
+    expect(docs).toContain('secret:pegasus/staging/database-url')
+    expect(docs).toContain('secret:pegasus/staging/workflow-broker-secret-AbCdEf')
   })
 
   it('does not place the Lambda in a VPC', () => {
