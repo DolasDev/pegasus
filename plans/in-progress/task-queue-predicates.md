@@ -11,8 +11,8 @@
 
 ## Resume here (2026-12-03, steps 1–7 done)
 
-- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates`, rebased onto main `4f821ef7`. Nothing is pushed and no PR exists.
-- **Done and committed (steps 1–7):** domain predicate + fact catalog; API (migration `*_task_predicates`, definition predicates, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask`); sweeper lane (d) + `task_sweeper` account + metrics; the task row carries `appliesWhen` / `satisfiedWhen`; the public `GET /api/v1/task-facts`; SDK **0.74.0** (main took 0.73.0 in #1016); docs.
+- **Where:** worktree `../pegasus-task-queue-predicates`, branch `feat/task-queue-predicates`, rebased onto main `095fbecf`. Nothing is pushed and no PR exists.
+- **Done and committed (steps 1–7):** domain predicate + fact catalog; API (migration `20261204000000_task_predicates` (renamed after the rebase so it sorts after #1023's portal migration), definition predicates, create snapshot + 409 `TASK_NOT_APPLICABLE` + replay-first, gateway `cancelTask`); sweeper lane (d) + `task_sweeper` account + metrics; the task row carries `appliesWhen` / `satisfiedWhen`; the public `GET /api/v1/task-facts`; SDK **0.75.0** (main took 0.73.0 in #1016 and 0.74.0 in #1023); docs.
 - **Next:** step 8 (the full gate, the security pass on the real diff, `/workstream-finish`), then step 9.
 - **Gotchas this session:**
   - Test runs rewrite the coverage floors: `git checkout -- apps/api/vitest.config.ts packages/domain/vitest.config.ts`.
@@ -96,7 +96,7 @@
   - User lists already hide service accounts (`repositories/users.ts`). `buildPegiiCaller` accepts it (a service account gets no company attribution).
   - It acts as the pegII token subject. **No API key and no roles:** it never calls the Pegasus API, so Cedar never evaluates it.
 - **P9. Gateway.** The cloud gateway gains `cancelTask(id, reason)`, symmetric with `closeTask`: conditional on open/blocked, sets `cancelledAt` and `closeReason`, fires `onClosed`. It also gains a setter for `nextEvalAt`.
-- **P10. SDK 0.74.0** (main took 0.73.0 in #1016):
+- **P10. SDK 0.75.0** (main took 0.73.0 in #1016 and 0.74.0 in #1023):
   - `put_task_definition(..., applies_when=, satisfied_when=)`;
   - `create_task(..., satisfied_when=)`;
   - `get_task_facts()`, also as a CLI command and an MCP resource;
