@@ -350,3 +350,24 @@ untrusted templates:
 
 A stored render is never re-rendered: the result carries the SHA-256, the Typst
 version and the binding version, and the caller fixes `creationTimestamp`.
+
+## Customer portal: one link per order, ensured by workflows, code sent to the snapshot contact (2026-12-03)
+
+Customers handle their move at `/portal/<token>`. Workflow/automation code calls
+`PUT /api/v1/portal/links` (`ManagePortalLink`) with the order reference and the customer
+contact, then **delivers the url itself**. The platform sends only the one-time code,
+by SES email or the tenant's RingCentral text, to the contact **on the link**; the page
+never takes an address. One link per `(tenant, orderRef)`.
+
+- **A repeat ensure returns the same url.** So the token is also stored KMS-sealed
+  (the workflow-token key, context `{purpose: 'portal_link', tenantId}`). Lookup
+  still uses the hash.
+- **A changed contact keeps the url but cancels pending codes and ends sessions**,
+  and is audited.
+- **A dead link** (revoked, locked or expired) is reissued with a new token on the
+  same row.
+
+Every public step is written to `PortalAudit`, with the API Gateway source IP and the
+user agent; the Phase 2 e-sign certificate is printed from it. Staging only (prod
+waits for counsel review). Plans: `plans/todo/customer-portal.md`,
+`plans/in-progress/customer-portal-access.md`.

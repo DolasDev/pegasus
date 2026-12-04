@@ -2469,6 +2469,116 @@ class PegasusClient:
         """
         return self._get_json(f"/api/v1/feedback-requests/{request_id}")["data"]
 
+    # -- customer portal --------------------------------------------------------
+    # One link per order where the tenant's customer handles their move (signing
+    # documents arrives next). The workflow ensures the link with the customer's
+    # contact and DELIVERS THE URL ITSELF (send_sms, email, ...); the platform
+    # only sends the one-time code, to the contact given here. See
+    # apps/api/src/handlers/portal-links.ts.
+
+    def ensure_portal_link(
+        self,
+        order_ref: str,
+        *,
+        name: str,
+        email: str,
+        phone: str | None = None,
+        channel: str = "email",
+    ) -> dict[str, Any]:
+        """Ensure the customer-portal link for an order; returns it with its ``url``.
+
+        Idempotent per ``order_ref`` (one link per order). Calling again with the
+        same contact returns the same ``url``. A changed contact keeps the
+        ``url`` but cancels codes already sent and ends open sessions, so only
+        the new contact can get in. A revoked, locked (too many wrong codes) or
+        expired link gets a NEW url (``reissued: True``). The platform does not
+        send the url: deliver it yourself. When the customer opens it, a
+        one-time code goes to ``email`` (or to ``phone`` by SMS when
+        ``channel="sms"``, through the tenant's RingCentral connection).
+        Requires the ``ManagePortalLink`` action.
+
+        Args:
+            order_ref: The order's reference, 1-64 of ``[A-Za-z0-9._-]``
+                (usually the legacy order number).
+            name: The customer's name, shown on the portal.
+            email: Where the one-time code goes (``channel="email"``).
+            phone: E.164 phone, e.g. ``"+14045551212"``. Required for ``channel="sms"``.
+            channel: ``"email"`` (default) or ``"sms"``.
+
+        Returns:
+            ``{id, orderRef, url, status, channel, contact, expiresAt, revokedAt,
+            createdAt, created, reissued}``.
+
+        Raises:
+            PegasusApiError: On 400 (bad body), 404 (portal not enabled), or any
+                other non-2xx.
+        """
+        captured = self._capture_mutation(
+            "ManagePortalLink",
+            "ensure_portal_link",
+            {
+                "order_ref": order_ref,
+                "name": name,
+                "email": email,
+                "phone": phone,
+                "channel": channel,
+            },
+            {
+                "orderRef": order_ref,
+                "url": "https://dry-run.invalid/portal/dry-run",
+                "status": "active",
+                "created": False,
+                "reissued": False,
+                "dryRun": True,
+            },
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        contact: dict[str, Any] = {"name": name, "email": email}
+        if phone is not None:
+            contact["phone"] = phone
+        body = {"orderRef": order_ref, "contact": contact, "channel": channel}
+        with self._client() as client:
+            response = client.put("/api/v1/portal/links", json=body)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def get_portal_link(self, order_ref: str) -> dict[str, Any]:
+        """Fetch an order's customer-portal link: status, contact, tasks, audit trail.
+
+        ``url`` is always ``None`` here; :meth:`ensure_portal_link` returns it.
+        ``status`` is ``active``, ``revoked``, ``locked`` (too many wrong codes)
+        or ``expired``. ``audit`` lists the newest 200 events (``link.created``,
+        ``otp.sent``, ``otp.verified``, ``contact.changed``, ...) with the
+        customer's IP and user agent. Requires ``ReadPortalLink``.
+
+        Raises:
+            PegasusApiError: On 404 (no link for the order, or portal not enabled).
+        """
+        return self._get_json(f"/api/v1/portal/links/{order_ref}")["data"]
+
+    def revoke_portal_link(self, order_ref: str) -> dict[str, Any]:
+        """Revoke an order's customer-portal link; the url stops working at once.
+
+        Open sessions end. Ensuring the order again issues a new url. Requires
+        ``ManagePortalLink``.
+
+        Raises:
+            PegasusApiError: On 404 (no link for the order, or portal not enabled).
+        """
+        captured = self._capture_mutation(
+            "ManagePortalLink",
+            "revoke_portal_link",
+            {"order_ref": order_ref},
+            {"orderRef": order_ref, "status": "revoked", "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(f"/api/v1/portal/links/{order_ref}/revoke")
+        _raise_for_status(response)
+        return response.json()["data"]
+
     def map_to_external(
         self, integration_id: str, data: Any, *, action: str | None = None
     ) -> dict[str, Any]:

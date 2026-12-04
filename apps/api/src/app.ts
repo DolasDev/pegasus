@@ -137,6 +137,8 @@ import { feedbackFormsHandler } from './handlers/feedback-forms'
 import { feedbackRequestsHandler } from './handlers/feedback-requests'
 import { feedbackPublicHandler } from './handlers/feedback-public'
 import { crewLinkPublicHandler } from './handlers/crew-link-public'
+import { portalPublicHandler } from './handlers/portal-public'
+import { portalLinksHandler } from './handlers/portal-links'
 import { integrationsHandler } from './handlers/integrations/list'
 import { logger } from './lib/logger'
 import { getOpenApiSpec } from './lib/openapi-spec'
@@ -174,6 +176,7 @@ app.use(
       'x-correlation-id',
       'X-Tenant-Slug',
       'X-Crew-Session',
+      'X-Portal-Session',
     ],
     // Retry-After: the tenant UI's Workflow query waits out a cold runner
     // (503 WORKFLOW_WORKER_STARTING) on the server's hint.
@@ -290,6 +293,11 @@ app.route('/api/public/v1', feedbackPublicHandler)
 // with no login opens a link a driver shared; the tenant is resolved FROM the
 // token and a texted one-time code gates the session. See handlers/crew-link-public.ts.
 app.route('/api/public/v1/crew-link', crewLinkPublicHandler)
+
+// Public customer portal — pre-tenant, same shape as crew links: the customer
+// carries only the opaque link token, and a one-time code sent to the contact on
+// file gates the session. See handlers/portal-public.ts.
+app.route('/api/public/v1/portal', portalPublicHandler)
 
 // ---------------------------------------------------------------------------
 // Hub agent API — /api/vpn/**
@@ -450,6 +458,10 @@ m2mV1.route('/integrations/ringcentral', ringcentralAttachmentsHandler)
 // The public respond endpoint is mounted pre-tenant above. See handlers/feedback-*.ts.
 m2mV1.route('/feedback-forms', feedbackFormsHandler)
 m2mV1.route('/feedback-requests', feedbackRequestsHandler)
+// Customer portal links: a workflow ensures an order's link (ManagePortalLink,
+// workflow_runtime) and delivers the url itself; staff read the link, tasks and
+// audit trail (ReadPortalLink). Dual-auth + RBAC inside; CUSTOMER_PORTAL_ENABLED.
+m2mV1.route('/portal', portalLinksHandler)
 
 app.route('/api/v1', m2mV1)
 

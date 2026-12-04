@@ -1952,6 +1952,68 @@ describe('ApiStack — move chat kicks the push forwarder', () => {
   })
 })
 
+describe('ApiStack — customer portal switch (customerPortalEnabled)', () => {
+  function synthEnabled(extra: Record<string, unknown> = {}) {
+    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
+    const apiStack = new ApiStack(app, 'TestApiPortalEnabled', {
+      env: { account: '111111111111', region: 'us-east-1' },
+      customerPortalEnabled: true,
+      customerPortalPublicWebUrl: 'https://pegasus-qa.dolas.dev',
+      portalEmailFromAddress: 'no-reply@pegasus-qa.dolas.dev',
+      portalEmailConfigurationSet: 'pegasus-invite-emails',
+      ...extra,
+    })
+    return Template.fromStack(apiStack)
+  }
+
+  const sesStatements = (template: Template) =>
+    Object.values(template.findResources('AWS::IAM::Policy')).flatMap((p) =>
+      (p.Properties.PolicyDocument.Statement as Array<{ Action: unknown }>).filter((st) =>
+        JSON.stringify(st.Action).includes('ses:'),
+      ),
+    )
+
+  it('is off by default: no flag on any Lambda and no SES grant', () => {
+    const template = synthApiStack()
+    const fns = Object.values(template.findResources('AWS::Lambda::Function'))
+    expect(
+      fns.filter((fn) => fn.Properties?.Environment?.Variables?.CUSTOMER_PORTAL_ENABLED),
+    ).toHaveLength(0)
+    expect(sesStatements(template)).toEqual([])
+  })
+
+  it('sets the flag, URL and sender only on the api Lambda (and its assistant twin)', () => {
+    const fns = Object.values(synthEnabled().findResources('AWS::Lambda::Function'))
+    const enabled = fns.filter((fn) => {
+      const v = fn.Properties?.Environment?.Variables ?? {}
+      return (
+        v.CUSTOMER_PORTAL_ENABLED === 'true' &&
+        v.CUSTOMER_PORTAL_PUBLIC_WEB_URL === 'https://pegasus-qa.dolas.dev' &&
+        v.PORTAL_EMAIL_FROM_ADDRESS === 'no-reply@pegasus-qa.dolas.dev' &&
+        v.PORTAL_EMAIL_CONFIGURATION_SET === 'pegasus-invite-emails'
+      )
+    })
+    expect(enabled).toHaveLength(2)
+  })
+
+  it('grants ses:SendEmail pinned to the portal sender address', () => {
+    const statements = sesStatements(synthEnabled())
+    expect(statements).toHaveLength(1)
+    expect(statements[0]).toMatchObject({
+      Action: 'ses:SendEmail',
+      Effect: 'Allow',
+      Condition: { StringEquals: { 'ses:FromAddress': 'no-reply@pegasus-qa.dolas.dev' } },
+    })
+    expect(JSON.stringify(statements[0])).toContain('configuration-set/pegasus-invite-emails')
+  })
+
+  it('lets the browser send the X-Portal-Session header', () => {
+    const apis = Object.values(synthApiStack().findResources('AWS::ApiGatewayV2::Api'))
+    const headers: string[] = apis[0]?.Properties?.CorsConfiguration?.AllowHeaders ?? []
+    expect(headers).toContain('X-Portal-Session')
+  })
+})
+
 describe('ApiStack — crew-leader link switch (crewLeaderLinkEnabled)', () => {
   function synthEnabled() {
     const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })

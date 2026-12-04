@@ -3,6 +3,22 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.74.0
+
+### Added — customer portal links
+
+- `PegasusClient.ensure_portal_link(order_ref, *, name, email, phone=None, channel="email")`:
+  ensure the order's customer-portal link and get its `url`, which your workflow
+  delivers. One link per order: a repeat with the same contact returns the same url.
+  A changed contact keeps the url, but cancels codes already sent and ends open
+  sessions. A revoked, locked or expired link gets a new url (`reissued: True`).
+  Needs `ManagePortalLink`.
+- `PegasusClient.get_portal_link(order_ref)`: status, contact, tasks and audit trail.
+  Needs `ReadPortalLink`.
+- `PegasusClient.revoke_portal_link(order_ref)`. Needs `ManagePortalLink`.
+- The offline test harness serves `get_portal_link` keyed by `order_ref` and records
+  both mutations under `ManagePortalLink`.
+
 ## 0.73.0
 
 ### Added — diagram conventions for durable Workflows

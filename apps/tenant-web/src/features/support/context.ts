@@ -18,7 +18,7 @@ export function isSupportPath(pathname: string): boolean {
 
 /**
  * Pages never worth attaching: sign-in (the callback URL carries a one-time
- * code) and the public token links (crew link, feedback form), whose token
+ * code) and the public token links (crew link, feedback form, customer portal), whose token
  * would otherwise be stored on the thread and shown in admin-web.
  */
 function isPublicPath(pathname: string): boolean {
@@ -27,6 +27,7 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith('/login/') ||
     pathname.startsWith('/c/') ||
     pathname.startsWith('/f/') ||
+    pathname.startsWith('/portal/') ||
     pathname === '/landing'
   )
 }

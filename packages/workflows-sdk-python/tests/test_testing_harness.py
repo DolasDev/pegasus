@@ -379,6 +379,8 @@ _MUTATION_CALLS = [
     lambda c: c.publish_feedback_form("post-move-csat", title="CSAT", definition={"questions": []}),
     lambda c: c.rollback_feedback_form("post-move-csat", 2),
     lambda c: c.create_feedback_request("post-move-csat", subject_type="move", subject_id="1"),
+    lambda c: c.ensure_portal_link("9100", name="Jane", email="jane@example.com"),
+    lambda c: c.revoke_portal_link("9100"),
 ]
 
 

@@ -219,6 +219,12 @@ export const TENANT_SCOPED_MODELS = new Set([
   // `db` (it resolves the tenant FROM the presented token), like feedback.
   // Its OTP/session/audit children carry no tenantId — they hang off the link.
   'CrewAccessLink',
+  // Customer portal links and tasks. Ensured, read and revoked through the
+  // scoped client on /portal; the PUBLIC portal endpoint uses the root `db` (it
+  // resolves the tenant FROM the presented token), like crew links. Its
+  // OTP/session/audit children carry no tenantId — they hang off the link.
+  'PortalLink',
+  'PortalTask',
   // AI assistant — conversations, turn and tool-call traces, and the prompt
   // store. Purely tenant-owned, served only through the scoped client by the
   // assistant handlers and the streaming assistant Lambda; creates set tenantId.

@@ -88,6 +88,9 @@ const VIEWER_PERMISSIONS = [
   // viewer reads published feedback forms for the read-only Feedback Forms
   // viewer — a non-admin business-user read (20-viewer.cedar).
   'feedback:read_forms',
+  // viewer reads an order's customer-portal link, tasks and audit trail
+  // (20-viewer.cedar); ensuring/revoking one is workflow_runtime's.
+  'portal:read',
   // viewer can rate a shipment and browse published tariff versions
   // (20-viewer.cedar). Importing/activating tariff data is platform-admin only
   // (POST /api/admin/tariffs) — there is no tenant-facing tariff:import action.

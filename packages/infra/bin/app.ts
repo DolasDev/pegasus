@@ -159,6 +159,21 @@ const feedbackPublicWebUrl = envName === 'dev' ? undefined : FEEDBACK_PUBLIC_WEB
 const crewLeaderLinkEnabled = envName === 'staging' || envName === 'prod'
 const crewLeaderLinkPublicWebUrl = feedbackPublicWebUrl
 
+// ── Customer portal (staging only) ───────────────────────────────────────────
+// Ungates CUSTOMER_PORTAL_ENABLED on the api Lambda: the public
+// /api/public/v1/portal surface and /api/v1/portal/links (both 404 when off).
+// The link URL is `<tenant SPA origin>/portal/<token>`, the feedback origin.
+// The one-time code is emailed through SES from no-reply@<the env's verified
+// sending domain> with the `pegasus-invite-emails` configuration set — both
+// built by dolas-infra for the invite-email rollout. Independent of
+// `pegasusSesEmail` (that flag only switches Cognito's sender). Until SES
+// production access is granted, codes reach only verified addresses. Prod
+// stays off until counsel review and Steve's go (plans/todo/customer-portal.md).
+const customerPortalEnabled = envName === 'staging'
+const customerPortalPublicWebUrl = feedbackPublicWebUrl
+const portalEmailFromAddress =
+  envName === 'dev' ? undefined : `no-reply@${SES_SENDER_DOMAIN[envName]}`
+
 // ── Cloud-issued pegII tokens (cloud identity I1) ────────────────────────────
 // `iss` of the ES256 tokens the API mints for on-prem pegII sites; sites verify
 // against `${issuer}/.well-known/jwks.json`. The branded API origin, so the
@@ -542,6 +557,11 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   feedbackPublicWebUrl,
   crewLeaderLinkEnabled,
   ...(crewLeaderLinkPublicWebUrl ? { crewLeaderLinkPublicWebUrl } : {}),
+  customerPortalEnabled,
+  ...(customerPortalPublicWebUrl ? { customerPortalPublicWebUrl } : {}),
+  ...(portalEmailFromAddress
+    ? { portalEmailFromAddress, portalEmailConfigurationSet: 'pegasus-invite-emails' }
+    : {}),
   ...(pegiiTokenIssuer ? { pegiiTokenIssuer } : {}),
   reportingEnabled,
   corsAllowedOrigins,
