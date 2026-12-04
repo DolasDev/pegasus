@@ -1,6 +1,6 @@
 # Document generation: Typst templates rendered by Pegasus, authorable through the SDK
 
-> **Status 2026-12-03: PROPOSED, not approved.** No code yet.
+> **Status 2026-12-04: APPROVED; Phase 1 SHIPPED** (#1020, the sandboxed render Lambda; staging smoke passed; plan archived to `plans/completed/typst-render.md`). Phase 2 (generation API + stored documents) next, with the portal's Phase 2.
 > Plan branch: `docs/customer-portal-plans`. Each phase gets its own `feat/` worktree
 > (`scripts/new-worktree.sh feat <slug>`).
 > Sibling plan: `plans/todo/customer-portal.md`. That plan's e-signing needs Phases 1-2 here.
@@ -15,14 +15,14 @@ can write, preview and publish through `pegasus-workflows` without access to thi
 Steve suggested JasperReports and asked whether something fits better, especially for
 AI authoring through the SDK. Comparison, 2026-12-03:
 
-| Requirement | JasperReports | HTML/CSS to PDF (Chromium) | **Typst** |
-| --- | --- | --- | --- |
-| Runtime on our stack (TS Lambdas, CJS bundles) | JVM: a separate Java Lambda or container | Chromium on Lambda (`@sparticuz/chromium`), slow cold start | Native Node binding (Apache-2.0), 51 MB linux-x64; also a single CLI binary |
-| Untrusted (tenant) templates | JRXML expressions are compiled as Java/Groovy (`JRJavacCompiler`/`JRGroovyCompiler`), so a template is code. *From knowledge: Jaspersoft docs returned 403/404, not verified* | Must block network and `file://` fetches *(not tested)* | Not Turing-escape: reads are confined to the project root, and loops and recursion are capped (spike). Two gaps, below |
-| AI authoring | Verbose XML with absolute band positions; poor for LLMs | Strong (HTML is well known), but paged media is weak (page X of Y, repeating headers) | Concise markup plus a real scripting language, readable compiler errors, sub-second preview |
-| Signature-field positions for e-sign | Possible through the export API, awkward | Fragile: DOM rects mapped to PDF pages | **First-class:** `metadata` + `here().position()`, then `query` (spike) |
-| Archival | PDF/A via configuration | No PDF/A | `pdfStandard: 'a-2b'` (spike); PDF/UA tagging available |
-| Report layout (long tables, repeating headers, page X of Y) | Excellent, its home ground | Weak | Good: `table.header` repeats; `counter(page).final()` |
+| Requirement                                                 | JasperReports                                                                                                                                                                 | HTML/CSS to PDF (Chromium)                                                            | **Typst**                                                                                                              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Runtime on our stack (TS Lambdas, CJS bundles)              | JVM: a separate Java Lambda or container                                                                                                                                      | Chromium on Lambda (`@sparticuz/chromium`), slow cold start                           | Native Node binding (Apache-2.0), 51 MB linux-x64; also a single CLI binary                                            |
+| Untrusted (tenant) templates                                | JRXML expressions are compiled as Java/Groovy (`JRJavacCompiler`/`JRGroovyCompiler`), so a template is code. _From knowledge: Jaspersoft docs returned 403/404, not verified_ | Must block network and `file://` fetches _(not tested)_                               | Not Turing-escape: reads are confined to the project root, and loops and recursion are capped (spike). Two gaps, below |
+| AI authoring                                                | Verbose XML with absolute band positions; poor for LLMs                                                                                                                       | Strong (HTML is well known), but paged media is weak (page X of Y, repeating headers) | Concise markup plus a real scripting language, readable compiler errors, sub-second preview                            |
+| Signature-field positions for e-sign                        | Possible through the export API, awkward                                                                                                                                      | Fragile: DOM rects mapped to PDF pages                                                | **First-class:** `metadata` + `here().position()`, then `query` (spike)                                                |
+| Archival                                                    | PDF/A via configuration                                                                                                                                                       | No PDF/A                                                                              | `pdfStandard: 'a-2b'` (spike); PDF/UA tagging available                                                                |
+| Report layout (long tables, repeating headers, page X of Y) | Excellent, its home ground                                                                                                                                                    | Weak                                                                                  | Good: `table.header` repeats; `counter(page).final()`                                                                  |
 
 Only Typst was spiked; the Jasper and Chromium columns are a paper comparison.
 Jasper's real strength is banded data reports. Our documents are forms and contracts,
@@ -73,9 +73,10 @@ tenant-authored templates.
   - `field(id, kind, label, required, w, h)`, with
     `kind ∈ signature|initials|date|text|choice:<group>`;
   - `money()`, `page-footer()` and the carrier header.
-  
+
   The e-sign field model comes only from this module, so every template emits the
   same metadata.
+
 - **Renderer:** a dedicated `pegasus-<env>-document-render` Lambda that is **not** the
   API Lambda:
   - **no network egress** (VPC with no NAT or endpoints) and an empty, read-only

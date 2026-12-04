@@ -3,7 +3,7 @@
 //
 // Pure compute, invoked synchronously by the API: a RenderRequest in, a
 // RenderResult out (apps/api/src/document-render/contract.ts). No DB, no S3,
-// no network — see plans/in-progress/typst-render.md K3.
+// no network — see plans/completed/typst-render.md K3.
 //
 // One bundle, two roles. The Lambda runtime loads this file and calls
 // `handler`; `handler` re-executes THIS SAME bundled file as a child process

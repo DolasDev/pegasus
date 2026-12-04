@@ -12,7 +12,7 @@
 // lambda-document-render.ts). That one is pure compute over untrusted
 // templates, so it runs with NO network (isolated subnets, no NAT, no VPC
 // endpoints, a security group with no egress), no DB secret and no S3 grant.
-// See plans/in-progress/typst-render.md K3.
+// See plans/completed/typst-render.md K3.
 // ---------------------------------------------------------------------------
 
 import * as path from 'path'

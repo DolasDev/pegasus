@@ -3,7 +3,7 @@
 //
 // The render Lambda is PURE COMPUTE: template files + data in, PDF bytes +
 // e-sign field metadata out. It holds no DB secret, no S3 grant and has no
-// network (plans/in-progress/typst-render.md K3). Callers (the Phase 2
+// network (plans/completed/typst-render.md K3). Callers (the Phase 2
 // generation API) store the bytes; a stored record is never re-rendered, so
 // `typstVersion` and `rendererPackageVersion` travel with every result.
 // ---------------------------------------------------------------------------

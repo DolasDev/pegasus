@@ -338,7 +338,7 @@ compilers; the Jaspersoft docs couldn't be fetched to confirm), so a
 tenant-authored template would be code running on our servers, and the format is poor for AI authoring. Typst is
 plain text, compiles in tens of milliseconds, and can report where each e-sign
 field landed (`metadata` + `query`). Design and phases are in
-`plans/todo/document-generation-typst.md`; Phase 1 is `plans/in-progress/typst-render.md`.
+`plans/todo/document-generation-typst.md`; Phase 1 is `plans/completed/typst-render.md`.
 
 The renderer (`DocumentsStack` `DocumentRenderFunction`) is pure compute over
 untrusted templates:
@@ -370,4 +370,4 @@ never takes an address. One link per `(tenant, orderRef)`.
 Every public step is written to `PortalAudit`, with the API Gateway source IP and the
 user agent; the Phase 2 e-sign certificate is printed from it. Staging only (prod
 waits for counsel review). Plans: `plans/todo/customer-portal.md`,
-`plans/in-progress/customer-portal-access.md`.
+`plans/completed/customer-portal-access.md`.

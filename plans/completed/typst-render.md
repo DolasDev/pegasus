@@ -94,8 +94,17 @@ workstream.
   - The coverage `autoUpdate` edits to `apps/api` and `packages/domain`
     `vitest.config.ts` were restored, not committed.
 - [ ] Visual review of the three PDFs with Steve (PNGs shared in the PR thread).
-- [ ] Staging smoke after merge: invoke `DocumentRenderFunction` with a render, a
-      computed `@preview` import, and the 3M loop. **Blocks "done"** (needs AWS SSO).
+      **Carried to Phase 2**, where the templates first render real orders: no record
+      of the review happening.
+- [x] Staging smoke after merge (2026-12-04), `pegasus-staging-documents-DocumentRenderFunction…`:
+  - `rights-receipt` with `sample.json`: `ok`, 1 page, 51,482-byte PDF 1.7, three
+    shipper fields (initials, signature, date), typst 0.14.2. The PDF was checked
+    by eye.
+  - the 3M loop: `MEMORY_LIMIT` (512 MB watchdog) in 3.4 s, a clean result rather
+    than a function error.
+  - computed `"@preview/" + …`: refused by lint (`LINT_FAILED`).
+  - lint-evading `"@pre" + "view/" + …`: `COMPILE_FAILED` "failed to download
+    package (error sending request …)" in 0.9 s, which confirms there is no egress.
 
 ## Deferred (with reason)
 

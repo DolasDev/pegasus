@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Customer portal access — the login-free page where a tenant's customer
 // handles their move (plans/todo/customer-portal.md; Phase 1 is
-// plans/in-progress/customer-portal-access.md).
+// plans/completed/customer-portal-access.md).
 //
 // Workflow/automation code ensures ONE link per order (`orderRef`) and gives
 // the customer contact; it delivers the URL itself (the platform sends nothing
