@@ -25,7 +25,6 @@ import { Actions } from '../authz/actions'
 import { requirePermission } from '../middleware/rbac'
 import { reportingDashboardsHandler } from './reporting-dashboards'
 import { listAllowedPermissions } from '../lib/authz'
-import { isReportingEnabled } from '../lib/reporting-feature'
 import { executeSql } from '../lib/mssql-executor-client'
 import { logger } from '../lib/logger'
 import { canRunDataset, catalogFor, datasetById } from '../reporting/registry'
@@ -71,14 +70,6 @@ interface ValidatedRequest {
 }
 
 export const reportingHandler = new Hono<AppEnv>()
-
-// Feature gate: the entire surface 404s when the master switch is off.
-reportingHandler.use('*', async (c, next) => {
-  if (!isReportingEnabled()) {
-    return c.json({ error: 'Reporting is not enabled', code: 'NOT_FOUND' }, 404)
-  }
-  await next()
-})
 
 // Dashboard CRUD lives under this same sub-app rather than being mounted
 // alongside it in app.ts. Hono MERGES a sub-app's routes into its parent, so a

@@ -231,17 +231,6 @@ describe('DeveloperIntegrationsPage', () => {
     expect(screen.queryByRole('button', { name: /delete permanently/i })).not.toBeInTheDocument()
   })
 
-  it('explains a FEATURE_DISABLED fork failure instead of showing a bare error', () => {
-    mockFork.isError = true
-    mockFork.error = new ApiError(
-      'Integration config publishing is not enabled',
-      'FEATURE_DISABLED',
-      403,
-    )
-    renderPage()
-    expect(screen.getByText(/not enabled in this environment/i)).toBeInTheDocument()
-  })
-
   it('surfaces a DEPENDENTS_EXIST delete conflict with its detail', () => {
     mockDelete.isError = true
     mockDelete.error = new ApiError(

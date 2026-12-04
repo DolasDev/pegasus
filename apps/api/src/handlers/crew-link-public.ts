@@ -17,7 +17,6 @@
 // live while it is unexpired, unrevoked, unburned AND the crew is still assigned
 // to an activity on the order; anything else is one uniform 404. Writes are
 // attributed to the driver who shared the link and recorded in CrewAccessAudit.
-// The whole surface 404s unless CREW_LEADER_LINK_ENABLED.
 // ---------------------------------------------------------------------------
 
 import { Hono, type Context } from 'hono'
@@ -40,7 +39,6 @@ import {
   crewLinkAvailable,
   generateOtpCode,
   hashOtp,
-  isCrewLinkEnabled,
   otpMatches,
   phoneHint,
 } from '../lib/crew-link'
@@ -177,7 +175,6 @@ function audit(
 export const crewLinkPublicHandler = new Hono<AppEnv>()
 
 crewLinkPublicHandler.use('*', async (c, next) => {
-  if (!isCrewLinkEnabled()) return c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404)
   await next()
   // The token is in the URL: keep it out of caches and Referer headers.
   c.header('Cache-Control', 'no-store')

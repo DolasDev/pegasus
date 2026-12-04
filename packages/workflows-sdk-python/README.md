@@ -547,8 +547,7 @@ The submitted answer is the integer whichever display you pick.
 other than `questions`, fails `validate` and `publish` with an error naming it. A
 `valid` therefore means every field you wrote will be honored.
 
-Poll a request with `client.get_feedback_request(request_id)`. The whole feature is
-server-gated behind `FEEDBACK_ENABLED`.
+Poll a request with `client.get_feedback_request(request_id)`.
 
 ### Customer portal links (0.74.0+)
 
@@ -2771,9 +2770,8 @@ complete contract.
 
 `publish`/`rollback`/`delete` require the token's tenant to be the **platform
 tenant** to write GLOBAL (visibility is derived server-side) and to carry the
-`PublishIntegrationConfig` action; they are gated by the server's
-`INTEGRATION_CONFIG_PUBLISH_ENABLED` switch. `fork` takes the same action and
-switch but is the mirror image on tenancy — it writes a TENANT overlay, so the
+`PublishIntegrationConfig` action. `fork` takes the same action
+but is the mirror image on tenancy — it writes a TENANT overlay, so the
 platform tenant (which owns GLOBAL already) cannot call it. `validate` and `pull`
 are read-level and never gated.
 

@@ -14,8 +14,6 @@
 // persona that MINTS a request polls its status, so mint + status-read share one
 // action rather than adding a separate read grant the v1 UI never needs (the
 // tenant-web viewer reads FORMS, not requests). tenant_admin covers both anyway.
-//
-// Gated by FEEDBACK_ENABLED (404 when off), like the forms surface.
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
@@ -27,7 +25,7 @@ import type { AppEnv } from '../types'
 import { Actions } from '../authz/actions'
 import { dualAuthMiddleware } from '../middleware/dual-auth'
 import { requirePermission } from '../middleware/rbac'
-import { isFeedbackEnabled, feedbackUrl } from '../lib/feedback-feature'
+import { feedbackUrl } from '../lib/feedback-feature'
 import { renderMessageTemplate } from '../lib/feedback-form'
 import { createFeedbackFormRepository } from '../repositories/feedback-form.repository'
 import {
@@ -79,13 +77,6 @@ function toStatus(row: FeedbackRequestRow) {
 export const feedbackRequestsHandler = new Hono<AppEnv>()
 
 feedbackRequestsHandler.use('*', dualAuthMiddleware)
-
-feedbackRequestsHandler.use('*', async (c, next) => {
-  if (!isFeedbackEnabled()) {
-    return c.json({ error: 'Feedback is not enabled', code: 'NOT_FOUND' }, 404)
-  }
-  await next()
-})
 
 /**
  * Best-effort SMS delivery for the sugar path — never throws. A missing

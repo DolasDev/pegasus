@@ -1805,8 +1805,7 @@ export function getOpenApiSpec() {
             'Each entry carries its column list and a JSON Schema for its params, so a client ' +
             'can build a valid /reporting/query request without out-of-band documentation. ' +
             'An empty list is a valid 200 — it means the caller holds the reporting permission ' +
-            'but no dataset-level grants. Requires the ReadReportingDataset action, and the ' +
-            'REPORTING_ENABLED feature flag (404 when off).',
+            'but no dataset-level grants. Requires the ReadReportingDataset action.',
           responses: {
             '200': {
               description: 'Dataset catalog',
@@ -4550,7 +4549,7 @@ export function getOpenApiSpec() {
           operationId: 'publishIntegrationConfig',
           summary: 'Validate (dry-run) or publish a config overlay (API key, platform tenant)',
           description:
-            'The full authoring surface. `floor` is required for a new id with no built-in overlay. `inbound` is the ingress ack/validation block (see /integrations/inbound-schema); `fetch` is its PULL counterpart (see /integrations/fetch-schema). Gated by PublishIntegrationConfig + INTEGRATION_CONFIG_PUBLISH_ENABLED.',
+            'The full authoring surface. `floor` is required for a new id with no built-in overlay. `inbound` is the ingress ack/validation block (see /integrations/inbound-schema); `fetch` is its PULL counterpart (see /integrations/fetch-schema). Gated by PublishIntegrationConfig.',
           tags: ['Integrations'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [
@@ -4599,7 +4598,7 @@ export function getOpenApiSpec() {
           operationId: 'deleteIntegrationConfig',
           summary: 'Delete the caller’s published config for an integration (API key)',
           description:
-            'Hard-deletes the caller’s ENTIRE version lineage for this integration — the platform tenant’s GLOBAL config, or any other tenant’s own overlay (after which it re-inherits GLOBAL). Irreversible: no version survives in /config/versions. An id that also has a built-in code overlay keeps resolving to that baseline; a config-only id disappears entirely. Deleting a GLOBAL that other tenants still overlay returns 409 unless `force=true` (which never touches their rows). Gated by PublishIntegrationConfig + INTEGRATION_CONFIG_PUBLISH_ENABLED.',
+            'Hard-deletes the caller’s ENTIRE version lineage for this integration — the platform tenant’s GLOBAL config, or any other tenant’s own overlay (after which it re-inherits GLOBAL). Irreversible: no version survives in /config/versions. An id that also has a built-in code overlay keeps resolving to that baseline; a config-only id disappears entirely. Deleting a GLOBAL that other tenants still overlay returns 409 unless `force=true` (which never touches their rows). Gated by PublishIntegrationConfig.',
           tags: ['Integrations'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [

@@ -138,8 +138,6 @@ beforeEach(() => {
   )
   // Default: token mint, then the partner call.
   mockFetch.mockImplementation(async (url: string) => (isTokenUrl(url) ? tokenRes() : callRes()))
-  // Shared token tier: off unless a test opts in (production default).
-  delete process.env['OUTBOUND_OAUTH_SHARED_CACHE_ENABLED']
   mockEncrypt.mockImplementation(async (p: string) => `enc(${p})`)
   mockTokenFindFresh.mockResolvedValue(null)
   mockTokenUpsert.mockResolvedValue(undefined)
@@ -194,16 +192,7 @@ describe('POST /integrations/:id/call-external', () => {
 
   // ── shared token tier wiring (sdk-feedback 0027) ───────────────────────────
 
-  it('does not touch the shared token tier while the flag is off', async () => {
-    const res = await buildApp().request(ROUTE, post({ method: 'GET', path: '/x' }))
-    expect(res.status).toBe(200)
-    // Flag off is the deployed default — the DB must not be consulted at all.
-    expect(mockTokenFindFresh).not.toHaveBeenCalled()
-    expect(mockTokenUpsert).not.toHaveBeenCalled()
-  })
-
-  it('reads and writes through the shared tier when the flag is on', async () => {
-    process.env['OUTBOUND_OAUTH_SHARED_CACHE_ENABLED'] = 'true'
+  it('reads and writes through the shared tier', async () => {
     const res = await buildApp().request(ROUTE, post({ method: 'GET', path: '/x' }))
     expect(res.status).toBe(200)
     expect(mockTokenFindFresh).toHaveBeenCalledTimes(1)
@@ -220,7 +209,6 @@ describe('POST /integrations/:id/call-external', () => {
   })
 
   it('serves a shared-tier token without minting (the cross-container path)', async () => {
-    process.env['OUTBOUND_OAUTH_SHARED_CACHE_ENABLED'] = 'true'
     // This container's L1 is empty (reset in beforeEach) but another container
     // already minted — exactly 0027's two-sequential-calls scenario.
     mockTokenFindFresh.mockResolvedValue({
@@ -243,7 +231,6 @@ describe('POST /integrations/:id/call-external', () => {
   })
 
   it('a partner 401 deletes the shared row, not just the local one', async () => {
-    process.env['OUTBOUND_OAUTH_SHARED_CACHE_ENABLED'] = 'true'
     let partnerCalls = 0
     mockFetch.mockImplementation(async (url: string) => {
       if (isTokenUrl(url)) return tokenRes()
@@ -264,7 +251,6 @@ describe('POST /integrations/:id/call-external', () => {
   })
 
   it('still succeeds when the shared tier is unavailable', async () => {
-    process.env['OUTBOUND_OAUTH_SHARED_CACHE_ENABLED'] = 'true'
     mockTokenFindFresh.mockRejectedValue(new Error('neon: connection terminated'))
     mockTokenUpsert.mockRejectedValue(new Error('neon: connection terminated'))
     const res = await buildApp().request(ROUTE, post({ method: 'GET', path: '/x' }))

@@ -107,56 +107,24 @@ const sesFromEmail = sesEmailEnabled ? `no-reply@${SES_SENDER_DOMAIN[envName]}` 
 // no subscription, no webhook traffic. dev/staging stay off.
 const ringcentralEnabled = envName === 'prod'
 
-// ── Integration-config publishing master switch (QA first) ───────────────────
-// Ungates the mutating integration-validator config endpoints (POST /config +
-// rollback) behind INTEGRATION_CONFIG_PUBLISH_ENABLED on the api Lambda. Enabled
-// in staging (QA) and prod — staging is where we dogfooded publishing the
-// built-in demo_partner config as a GLOBAL row, verified clean (zero validation
-// diffs) on 2026-06-25, so Phase 5 turns the switch on for prod too (see
-// plans/todo/integration-config-dogfood-publish.md). Env-gated rather than a
-// one-shot context flag so it stays on across routine main-push deploys. Inert
-// until a platform-tenant vnd_ key with Actions.PublishIntegrationConfig
-// actually publishes: the dry-run /config/validate and read paths are never
-// gated by this switch.
-const integrationConfigPublishEnabled = envName === 'staging' || envName === 'prod'
-
-// ── Outbound OAuth shared token cache master switch (staging + prod, sdk-feedback 0027) ─
-// Ungates the SHARED (DB-backed) tier of the outbound OAuth2 token cache behind
-// OUTBOUND_OAUTH_SHARED_CACHE_ENABLED on the api Lambda, so call_external reuses a
-// minted partner token across Lambda containers instead of each re-minting on a
-// cold start. Enabled in staging (QA) and prod: a QA flag-off probe (2026-07-24)
-// confirmed the failure mode 0027 reported — 6 concurrent calls minted 6 tokens
-// across 6 distinct container instanceIds, 0 cache hits — and the flag-on re-probe
-// showed 0 mints (1 L1 + 5 L2 hits) across 6 containers, i.e. token-endpoint hits
-// 6 → 0. #532 turned it on for staging first; prod follows here. The prop→env-var
-// wiring shipped in #521. Env-gated (not a one-shot context flag) so it survives
-// routine main-push deploys. Instantly revocable if a partner rejects token reuse.
-const outboundOAuthSharedCacheEnabled = envName === 'staging' || envName === 'prod'
-
-// ── Feedback (magic-link surveys) master switch (staging + prod) ─────────────
-// Ungates the whole feedback surface behind FEEDBACK_ENABLED on the api Lambda:
-// FeedbackForm authoring (publish/rollback), the FeedbackRequest mint, and the
-// public respond endpoint (all 404 when off). feedbackPublicWebUrl is the tenant
-// SPA origin the mint uses to build the `/f/<token>` capability link — the same
-// host as the tenant CORS origin below. Env-gated (not a one-shot context flag)
-// so it stays on across routine main-push deploys. Inert until a tenant publishes
-// a form and a workflow mints a request.
+// ── Feedback (magic-link surveys) link origin ───────────────────────────────
+// feedbackPublicWebUrl is the tenant SPA origin the mint uses to build the
+// `/f/<token>` capability link — the same host as the tenant CORS origin below.
+//
+// Retired master switches (2026-12-04): FEEDBACK_ENABLED,
+// CREW_LEADER_LINK_ENABLED, REPORTING_ENABLED, INTEGRATION_CONFIG_PUBLISH_ENABLED
+// and OUTBOUND_OAUTH_SHARED_CACHE_ENABLED had been on in staging and prod for
+// months; those features are now always on. Their rollout history is in git.
 const FEEDBACK_PUBLIC_WEB_URL: Record<Exclude<EnvName, 'dev'>, string> = {
   staging: 'https://pegasus-qa.dolas.dev',
   prod: 'https://pegasus.dolas.dev',
 }
-const feedbackEnabled = envName === 'staging' || envName === 'prod'
 const feedbackPublicWebUrl = envName === 'dev' ? undefined : FEEDBACK_PUBLIC_WEB_URL[envName]
 
-// ── Crew-leader links (staging + prod) ───────────────────────────────────────
-// Ungates CREW_LEADER_LINK_ENABLED on the api Lambda: the public
-// /api/public/v1/crew-link surface and the driver's share action (both 404 /
-// hidden when off). The link URL is `<tenant SPA origin>/c/<token>` — the same
-// origin as the feedback link. Also needs the tenant's RingCentral connection
-// to text the code, so it is inert for a tenant without one (in prod today,
-// every tenant but NW). Prod turned on at Steve's request once #900 deployed
-// green (2026-10-30).
-const crewLeaderLinkEnabled = envName === 'staging' || envName === 'prod'
+// ── Crew-leader links ────────────────────────────────────────────────────────
+// The link URL is `<tenant SPA origin>/c/<token>` — the same origin as the
+// feedback link. Needs the tenant's RingCentral connection to text the code, so
+// it is inert for a tenant without one.
 const crewLeaderLinkPublicWebUrl = feedbackPublicWebUrl
 
 // ── Customer portal (staging only) ───────────────────────────────────────────
@@ -192,35 +160,6 @@ const PEGII_TOKEN_ISSUER: Record<Exclude<EnvName, 'dev'>, string> = {
   prod: 'https://api.pegasus.dolas.dev',
 }
 const pegiiTokenIssuer = envName === 'dev' ? undefined : PEGII_TOKEN_ISSUER[envName]
-
-// ── Reporting / customizable dashboards master switch (staging + prod) ───────
-// Ungates the whole /api/v1/reporting/* prefix behind REPORTING_ENABLED on the
-// api Lambda: the dataset catalog + query endpoints and the dashboard-definition
-// CRUD nested under them (every one 404s when off). The tenant SPA probes the
-// catalog endpoint rather than carrying its own flag, so this single switch also
-// controls whether the nav entry and page appear.
-//
-// Env-gated (not a one-shot `-c` context flag) so it survives routine main-push
-// deploys: `deploy:ci` runs a fixed cdk command that passes no extra context, so
-// a context flag would silently switch the feature back off on the next deploy.
-//
-// #632 wired the flag and turned it on for staging (QA) first; prod follows
-// here. On the two prerequisites #632 recorded as blocking prod:
-//   1. Legacy column names — effectively verified. The three legacy dataset
-//      fragments are BYTE-IDENTICAL to handlers/dashboard-pegii.ts, which backs
-//      the home dashboard's "Use PegII Data" toggle and already runs in prod
-//      against the same v_dashboard1/2/3 views over the same mssql-executor
-//      path. The recorded worry was that the SQL had been copied — but it was
-//      copied from shipping prod code, not from documentation.
-//   2. An e2e spec for the surface — STILL OPEN. Turned on anyway, deliberately.
-//
-// Inert-safe for tenants without a legacy MSSQL: reporting.ts treats that as a
-// normal state, degrading each legacy slot to MSSQL_NOT_CONFIGURED while the
-// Postgres widgets on the same dashboard still render. A tenant whose tunnel is
-// down gets per-slot errors on the three legacy cards only. Reads only — no
-// migration, no new IAM, and authorization is unchanged (each dataset still
-// independently requires the action it reports on).
-const reportingEnabled = envName === 'staging' || envName === 'prod'
 
 // ── AI assistant master switch ───────────────────────────────────────────────
 // plans/*/ai-chat-assistant.md. The assistant Lambda + its Function
@@ -560,11 +499,7 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   tenantRunnerSubnets: wireguardStack.temporalWorkerSubnets,
   tenantRunnerSecurityGroup: wireguardStack.tenantRunnerSecurityGroup,
   ringcentralEnabled,
-  integrationConfigPublishEnabled,
-  outboundOAuthSharedCacheEnabled,
-  feedbackEnabled,
   feedbackPublicWebUrl,
-  crewLeaderLinkEnabled,
   ...(crewLeaderLinkPublicWebUrl ? { crewLeaderLinkPublicWebUrl } : {}),
   customerPortalEnabled,
   ...(customerPortalPublicWebUrl ? { customerPortalPublicWebUrl } : {}),
@@ -572,7 +507,6 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
     ? { portalEmailFromAddress, portalEmailConfigurationSet: 'pegasus-invite-emails' }
     : {}),
   ...(pegiiTokenIssuer ? { pegiiTokenIssuer } : {}),
-  reportingEnabled,
   corsAllowedOrigins,
   assistantEnabled,
   customEventsEnabled,

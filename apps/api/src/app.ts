@@ -460,7 +460,7 @@ m2mV1.route('/', ingressManagementHandler)
 m2mV1.route('/integrations/ringcentral', ringcentralAttachmentsHandler)
 // Feedback surveys: author versioned forms (ManageFeedbackForms / ReadFeedbackForms)
 // and mint capability links (CreateFeedbackRequest, granted to workflow_runtime).
-// Dual-auth + RBAC applied inside each handler; feature-gated by FEEDBACK_ENABLED.
+// Dual-auth + RBAC applied inside each handler.
 // The public respond endpoint is mounted pre-tenant above. See handlers/feedback-*.ts.
 m2mV1.route('/feedback-forms', feedbackFormsHandler)
 m2mV1.route('/feedback-requests', feedbackRequestsHandler)
@@ -593,7 +593,7 @@ v1.route('/services-filters', servicesFiltersHandler)
 v1.get('/dashboard/pegii', dashboardPegiiHandler)
 // Reporting: the server-defined dataset catalog + the batched query runner that
 // backs customizable dashboards. Standalone surface — it does not touch the
-// PegII dashboard route above. Env-gated (REPORTING_ENABLED), gated again by
+// PegII dashboard route above. Gated by
 // the ReadReportingDataset Cedar action, and gated per-dataset by each
 // dataset's own pre-existing action. See handlers/reporting.ts.
 // ONE sub-app owns the whole /reporting prefix, including /reporting/dashboards

@@ -35,11 +35,6 @@ export const OTP_SENDS_PER_LINK_PER_HOUR = 3
 /** Codes one crew phone may receive per rolling day, across every link. */
 export const OTP_SENDS_PER_PHONE_PER_DAY = 10
 
-/** Master switch — the public surface and the share action 404 / hide when off. */
-export function isCrewLinkEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env['CREW_LEADER_LINK_ENABLED'] === 'true'
-}
-
 /** The page a crew leader opens: `<tenant SPA origin>/c/<token>`. */
 export function crewLinkUrl(token: string, env: NodeJS.ProcessEnv = process.env): string {
   const base = (env['CREW_LEADER_LINK_PUBLIC_WEB_URL'] ?? '').replace(/\/+$/, '')
@@ -47,12 +42,12 @@ export function crewLinkUrl(token: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 /**
- * Whether this tenant can use crew links: the feature is on and the tenant has
- * a working RingCentral connection to text the code from — the same connection
+ * Whether this tenant can use crew links: the platform has RingCentral OAuth
+ * configured and the tenant has a working RingCentral connection to text the code from — the same connection
  * `sendTenantSms` would pick.
  */
 export async function crewLinkAvailable(db: PrismaClient, tenantId: string): Promise<boolean> {
-  if (!isCrewLinkEnabled() || !readOAuthConfig()) return false
+  if (!readOAuthConfig()) return false
   const connections = await listConnectionsByTenant(db, tenantId)
   return connections.some((conn) => conn.tokenStatus === 'ACTIVE' && conn.tokenSecretArn != null)
 }

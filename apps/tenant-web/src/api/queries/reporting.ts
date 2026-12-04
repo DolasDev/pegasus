@@ -49,9 +49,8 @@ export const reportingKeys = {
 }
 
 /**
- * The dataset catalog. Doubles as the feature probe: when REPORTING_ENABLED is
- * off the API 404s the whole surface, so a failed catalog query is what hides
- * the nav entry and the route. `retry: false` keeps that probe cheap.
+ * The dataset catalog. A failed catalog query hides the nav entry and the
+ * route. `retry: false` keeps that probe cheap.
  */
 export const reportingCatalogQueryOptions = () =>
   queryOptions({

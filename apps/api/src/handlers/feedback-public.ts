@@ -13,8 +13,7 @@
 //     `feedback.submitted` DomainEvent in ONE transaction. The ordinary trigger
 //     dispatcher then fires the tenant's workflow — no new dispatch path.
 //
-// Token-in-path with no cookies/session ⇒ not CSRF-susceptible. The whole
-// surface is gated by FEEDBACK_ENABLED (404 when off).
+// Token-in-path with no cookies/session ⇒ not CSRF-susceptible.
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
@@ -22,7 +21,6 @@ import type { AppEnv } from '../types'
 import { db as rootDb } from '../db'
 import { logger } from '../lib/logger'
 import { tokenPrefixOf, tokenMatches } from '../lib/opaque-token'
-import { isFeedbackEnabled } from '../lib/feedback-feature'
 import { compileResponseSchema } from '../lib/feedback-form'
 import { validatePayload } from '../lib/payload-schema-validator'
 import { emitDomainEvent } from '../lib/domain-events'
@@ -33,15 +31,6 @@ import {
 } from '../repositories/feedback-request.repository'
 
 export const feedbackPublicHandler = new Hono<AppEnv>()
-
-// Scoped to /feedback/* — other public handlers share the /api/public/v1 mount
-// (crew-link-public.ts) and must not inherit this flag.
-feedbackPublicHandler.use('/feedback/*', async (c, next) => {
-  if (!isFeedbackEnabled()) {
-    return c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404)
-  }
-  await next()
-})
 
 /** Resolve a presented token to its request row via prefix lookup + hash compare. */
 async function resolveRequest(token: string): Promise<FeedbackRequestAuthRow | null> {

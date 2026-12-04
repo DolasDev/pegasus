@@ -3,7 +3,7 @@
 //
 // The form + request repositories and the RingCentral send path are mocked (no
 // DB, no network). Real Cedar RBAC runs: workflow_runtime holds
-// CreateFeedbackRequest; a viewer does not. FEEDBACK_ENABLED is on per test.
+// CreateFeedbackRequest; a viewer does not.
 // ---------------------------------------------------------------------------
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -109,11 +109,9 @@ function mintResult() {
 beforeEach(() => {
   _clearAuthzCache()
   vi.clearAllMocks()
-  process.env['FEEDBACK_ENABLED'] = 'true'
   process.env['FEEDBACK_PUBLIC_WEB_URL'] = 'https://acme.pegasus.dev'
 })
 afterEach(() => {
-  delete process.env['FEEDBACK_ENABLED']
   delete process.env['FEEDBACK_PUBLIC_WEB_URL']
 })
 
