@@ -5,6 +5,7 @@ import path from 'node:path'
 import { readRssBytes, renderDocument, type ChildCommand } from './render'
 import { runChild } from './child'
 import { RENDER_LIMITS, type RenderResult } from './contract'
+import { loadPlatformTemplate, templateSha256 } from './templates'
 
 // Real child process, running the TypeScript source through tsx — the same
 // spawn/stdin/stdout/kill path the Lambda uses with its own bundle.
@@ -190,5 +191,52 @@ describe('runChild (in-process)', () => {
     const h = io('not json')
     await runChild(h.io)
     expect(h.result()).toMatchObject({ ok: false, code: 'RENDERER_CRASHED' })
+  })
+})
+
+describe('renderDocument — platform form (Phase 2a K3)', () => {
+  it('renders a platform template by kind and returns its template hash', async () => {
+    const t = loadPlatformTemplate('rights-receipt')
+    const r = await renderDocument(
+      { platform: { kind: 'rights-receipt' }, data: t.sample, creationTimestamp: 1_764_806_400 },
+      { child, tmpRoot: privateTmp() },
+    )
+    if (!r.ok) throw new Error(`${r.code}: ${r.message}`)
+    expect(r.pageCount).toBe(1)
+    expect(r.templateSha256).toBe(templateSha256(t.files))
+    expect(r.templateSha256).toMatch(/^[0-9a-f]{64}$/)
+  }, 30_000)
+
+  it('gives the files form the same hash for the same files', async () => {
+    const t = loadPlatformTemplate('rights-receipt')
+    const r = await renderDocument(
+      { files: t.files, data: t.sample, creationTimestamp: 1_764_806_400 },
+      { child, tmpRoot: privateTmp() },
+    )
+    expect(r).toMatchObject({ ok: true, templateSha256: templateSha256(t.files) })
+  }, 30_000)
+
+  it('refuses an unknown kind, and a request mixing both forms', async () => {
+    for (const bad of [
+      { platform: { kind: 'invoice' }, data: {}, creationTimestamp: 1 },
+      { platform: { kind: 'estimate' }, files: {}, data: {}, creationTimestamp: 1 },
+    ]) {
+      const r = await renderDocument(bad, { child, tmpRoot: privateTmp() })
+      expect(r).toMatchObject({ ok: false, code: 'INVALID_REQUEST' })
+    }
+  })
+})
+
+describe('templateSha256', () => {
+  it('is order-independent and treats text and base64 of the same bytes alike', () => {
+    const a = templateSha256({ 'main.typ': { text: 'hi' }, 'b.typ': { text: 'x' } })
+    const b = templateSha256({
+      'b.typ': { base64: Buffer.from('x').toString('base64') },
+      'main.typ': { text: 'hi' },
+    })
+    expect(a).toBe(b)
+    expect(templateSha256({ 'main.typ': { text: 'hi!' } })).not.toBe(
+      templateSha256({ 'main.typ': { text: 'hi' } }),
+    )
   })
 })

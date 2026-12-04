@@ -11,14 +11,14 @@ import {
   loadPlatformTemplate,
   type PlatformTemplateKind,
 } from './templates'
-import type { RenderRequest, RenderResult, RenderSuccess } from './contract'
+import type { CompileResult, CompileSuccess, RenderRequest } from './contract'
 
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-function render(kind: PlatformTemplateKind, data?: unknown): RenderResult {
+function render(kind: PlatformTemplateKind, data?: unknown): CompileResult {
   const t = loadPlatformTemplate(kind)
   const req: RenderRequest = {
     entry: 'main.typ',
@@ -38,12 +38,12 @@ function render(kind: PlatformTemplateKind, data?: unknown): RenderResult {
   return r
 }
 
-function ok(r: RenderResult): RenderSuccess {
+function ok(r: CompileResult): CompileSuccess {
   if (!r.ok) throw new Error(`${r.code}: ${r.message} ${JSON.stringify(r.diagnostics)}`)
   return r
 }
 
-const ids = (r: RenderSuccess, signer?: string) =>
+const ids = (r: CompileSuccess, signer?: string) =>
   r.fields.filter((f) => !signer || f.signer === signer).map((f) => f.id)
 
 describe('platform templates render their samples', () => {

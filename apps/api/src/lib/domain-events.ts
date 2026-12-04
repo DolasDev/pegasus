@@ -28,6 +28,10 @@ export const DOMAIN_EVENT_TYPES = [
   // subject: { type, id }, response }. A workflow EVENT trigger subscribes to it
   // (v2 dot-path filters can match on formKey / subject.type).
   'feedback.submitted',
+  // Emitted when POST /api/v1/documents/generate stores a new document
+  // (lib/document-generation.ts). Not emitted for a requestKey replay. Payload:
+  // { documentId, kind, subjectRef, pdfSha256, pageCount }.
+  'document.generated',
   // Emitted once per NEW inbound SMS captured from a tenant's RingCentral
   // connection (repositories/messaging.repository.ts captureMessage). Only
   // incremental syncs emit — a connect-time backfill does not replay history.

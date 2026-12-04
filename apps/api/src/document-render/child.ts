@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The disposable render child. render.ts spawns one per render, writes
-// `{ workspace, request }` to its stdin, and reads one RenderResult (JSON)
+// `{ workspace, request }` to its stdin, and reads one CompileResult (JSON)
 // from its stdout. The parent owns the workspace directory and deletes it,
 // including when it has to SIGKILL this process on timeout.
 //
@@ -8,7 +8,7 @@
 // long-lived parent Lambda never maps it.
 // ---------------------------------------------------------------------------
 
-import { failure, type RenderRequest, type RenderResult } from './contract'
+import { failure, type CompileResult, type RenderRequest } from './contract'
 import { defaultAssets } from './assets'
 
 export interface ChildInput {
@@ -35,7 +35,7 @@ const processIo: ChildIo = {
 }
 
 export async function runChild(io: ChildIo = processIo): Promise<void> {
-  let result: RenderResult
+  let result: CompileResult
   try {
     const { workspace, request } = JSON.parse(await io.readInput()) as ChildInput
     const { compileInWorkspace, writeWorkspace } = await import('./compile')

@@ -225,6 +225,7 @@ export const TENANT_SCOPED_MODELS = new Set([
   // OTP/session/audit children carry no tenantId — they hang off the link.
   'PortalLink',
   'PortalTask',
+  'GeneratedDocument',
   // AI assistant — conversations, turn and tool-call traces, and the prompt
   // store. Purely tenant-owned, served only through the scoped client by the
   // assistant handlers and the streaming assistant Lambda; creates set tenantId.

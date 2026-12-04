@@ -13,6 +13,8 @@ A Typer application wiring together the Automation developer flow:
   signal / query / cancel / terminate one.
 * ``events`` — list the events an EVENT trigger can subscribe to, with payload
   schemas (list / show), from the live catalog.
+* ``documents`` — list the document kinds a workflow can generate, with each
+  kind's data contract and a sample (kinds / kind), from the live API.
 * ``test`` — start local Temporal and run an Automation with stubbed inputs.
 * ``integration-config`` — author the integration-validator config (mapping +
   rules) for an integration (publish / pull / versions / rollback).
@@ -32,6 +34,7 @@ from __future__ import annotations
 import typer
 
 from .diagram import diagram_command
+from .documents import documents_app
 from .event_types import event_types_app
 from .events import events_app
 from .executions import executions_app
@@ -100,6 +103,7 @@ app.add_typer(integration_config_app)
 app.add_typer(executions_app)
 app.add_typer(event_types_app)
 app.add_typer(events_app)
+app.add_typer(documents_app)
 app.add_typer(task_definitions_app)
 app.add_typer(schedule_app)
 app.add_typer(ingress_app)

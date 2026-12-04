@@ -30,6 +30,9 @@ Resources
 ``pegasus://reference/events``
     Live catalog of the events an EVENT trigger can subscribe to: when each fires
     and the JSON Schema of its payload.
+``pegasus://reference/document-kinds``
+    Live list of the document kinds a workflow can generate, each with its data
+    contract (JSON Schema) and a sample payload that renders.
 ``pegasus://reference/openapi``
     The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint.
 
@@ -57,6 +60,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -151,7 +155,8 @@ def _mcp_import_error_msg() -> str:
 
 def resource_guide_authoring() -> str:
     """Authoring guide: import surface, determinism rule, and input contract pointer."""
-    return """\
+    return (
+        """\
 # Pegasus Automation Authoring Guide
 
 An Automation is authored as a Temporal workflow class — the same
@@ -490,7 +495,9 @@ the control flow (no invented steps), and write it to the path the tool names.
 publishes; refine it before publishing for real. For a durable Workflow
 (``kind = "workflow"``) the prompt includes these conventions:
 
-""" + WORKFLOW_DIAGRAM_CONVENTIONS + """
+"""
+        + WORKFLOW_DIAGRAM_CONVENTIONS
+        + """
 
 ## Durable Workflows (``kind = "workflow"``)
 
@@ -623,6 +630,7 @@ runtime, so it can wait for days:
   ``OPEN_WORKFLOW_LIMIT``); starts count toward the daily quota.
 - The execution's status closes within a few minutes of the Workflow finishing.
 """
+    )
 
 
 def resource_guide_input_contract() -> str:
@@ -877,9 +885,7 @@ def resource_reference_manifest() -> str:
         "diagram follows these conventions (the prompt repeats them):\n\n"
         + WORKFLOW_DIAGRAM_CONVENTIONS
         + "\n"
-        "## Manifest fields (``Manifest`` dataclass)\n\n"
-        + "\n".join(field_lines)
-        + "\n\n"
+        "## Manifest fields (``Manifest`` dataclass)\n\n" + "\n".join(field_lines) + "\n\n"
         "## Example ``pegasus-workflows.toml``\n\n"
         "    [[workflow]]\n"
         '    name = "send_quote_followup"\n'
@@ -995,7 +1001,7 @@ def resource_reference_integration_config() -> str:
         "``Result{Results:'Success'|'Failed', ResultsMessage:[...]}``) instead of the generic "
         "``{status:'accepted'}``. ``ackTemplate`` strings that are exactly ``{{key}}`` "
         "substitute a context value (``status``, ``errorCount``, ``messages``, ``issues``); "
-        "``{\"$map\": \"issues\", \"as\": {...}}`` renders one element per issue. "
+        '``{"$map": "issues", "as": {...}}`` renders one element per issue. '
         "``validation`` = ``{requiredPaths, nonEmptyArrayPaths}`` (AND-checked), plus optional "
         "``oneOf`` — a list of variant shapes for a multi-shape partner (one ingress id that "
         "receives structurally different bodies, e.g. ADE Abstract vs Statement); the body must "
@@ -1179,6 +1185,40 @@ def resource_reference_events() -> str:
     )
 
 
+def resource_reference_document_kinds() -> str:
+    """Live document kinds with each one's data contract and sample. Fetched from the API."""
+    listing = _fetch_public("/api/v1/document-kinds")
+    header = (
+        "# Document kinds (live)\n\n"
+        "The platform documents a workflow can generate with "
+        "``client.generate_document(kind, data, subject_ref=..., request_key=...)`` "
+        "(needs ``GenerateDocument``). Each kind below has ``generatable`` (False while a "
+        "kind is listed but not available yet, with ``unavailableReason``), ``schema`` (the "
+        "JSON Schema ``data`` must match; amounts are integer cents) and ``sample`` (a "
+        "payload that validates and renders: start from it). Pass ``request_key`` so an "
+        "activity retry returns the stored document instead of a second one. The stored "
+        "PDF is never re-rendered; ``client.get_generated_document(id)['url']`` reads it "
+        "back (5-minute URL, needs ``ReadGeneratedDocument``). ``document.generated`` fires "
+        "for each new document.\n\n"
+        f"Source: ``GET {_public_base_url()}/api/v1/document-kinds[/<kind>]``\n\n"
+    )
+    if not listing:
+        return header + (
+            "_(Unreachable from this server — set ``PEGASUS_BASE_URL`` or call "
+            "``client.document_kinds()`` / ``client.document_kind(kind)`` directly.)_\n"
+        )
+    try:
+        kinds = [k["kind"] for k in json.loads(listing).get("data", [])]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        kinds = []
+    parts = [header, "## Kinds\n\n```json\n" + listing + "\n```\n"]
+    for kind in kinds:
+        detail = _fetch_public(f"/api/v1/document-kinds/{kind}")
+        if detail:
+            parts.append(f"\n## {kind}\n\n```json\n{detail}\n```\n")
+    return "".join(parts)
+
+
 def resource_reference_openapi() -> str:
     """The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint."""
     body = _fetch_public("/openapi.json")
@@ -1218,11 +1258,7 @@ def tool_scaffold_workflow(name: str, dest: str) -> dict[str, Any]:
     except (ValueError, FileExistsError, OSError) as exc:
         return {"ok": False, "error": str(exc)}
 
-    files = sorted(
-        str(p.relative_to(project_dir))
-        for p in project_dir.rglob("*")
-        if p.is_file()
-    )
+    files = sorted(str(p.relative_to(project_dir)) for p in project_dir.rglob("*") if p.is_file())
     return {"ok": True, "project_dir": str(project_dir), "files": files}
 
 
@@ -1500,6 +1536,10 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
     @server.resource("pegasus://reference/events")
     def _res_reference_events() -> str:
         return resource_reference_events()
+
+    @server.resource("pegasus://reference/document-kinds")
+    def _res_reference_document_kinds() -> str:
+        return resource_reference_document_kinds()
 
     @server.resource("pegasus://reference/openapi")
     def _res_reference_openapi() -> str:

@@ -2385,3 +2385,53 @@ describe('ApiStack — support channel (supportEnabled)', () => {
     })
   })
 })
+
+describe('ApiStack — document generation switch (documentGenerationEnabled)', () => {
+  const RENDER_ARN =
+    'arn:aws:lambda:us-east-1:111111111111:function:pegasus-staging-documents-Render'
+
+  function synth(enabled: boolean | undefined) {
+    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
+    const env = { account: '111111111111', region: 'us-east-1' }
+    const docsStack = new cdk.Stack(app, 'TestDocs', { env })
+    const documentRenderFunction = lambda.Function.fromFunctionArn(docsStack, 'Render', RENDER_ARN)
+    const apiStack = new ApiStack(app, 'TestApiDocGen', {
+      env,
+      documentRenderFunction,
+      ...(enabled === undefined ? {} : { documentGenerationEnabled: enabled }),
+    })
+    return Template.fromStack(apiStack)
+  }
+
+  const envs = (t: Template) =>
+    Object.entries(t.findResources('AWS::Lambda::Function')).map(([id, fn]) => ({
+      id,
+      vars: (fn.Properties?.Environment?.Variables ?? {}) as Record<string, unknown>,
+    }))
+  const invokesRender = (t: Template) =>
+    JSON.stringify(t.findResources('AWS::IAM::Policy')).includes('pegasus-staging-documents-Render')
+
+  it('is off by default and when false: no flag, no function name, no invoke grant', () => {
+    for (const enabled of [undefined, false]) {
+      const t = synth(enabled)
+      for (const { vars } of envs(t)) {
+        expect(vars).not.toHaveProperty('DOCUMENT_GENERATION_ENABLED')
+        expect(vars).not.toHaveProperty('DOCUMENT_RENDER_FUNCTION_NAME')
+      }
+      expect(invokesRender(t)).toBe(false)
+    }
+  })
+
+  it('sets the flag and render function on the api Lambda ONLY, and lets it invoke', () => {
+    const t = synth(true)
+    const holders = envs(t).filter((e) => e.vars['DOCUMENT_GENERATION_ENABLED'] === 'true')
+    // Not copied to the assistant / support-triage siblings: the api env is near 4 KB.
+    expect(holders.map((h) => h.id.replace(/[A-F0-9]{8}$/, ''))).toEqual(['ApiFunction'])
+    expect(holders[0]!.vars['DOCUMENT_RENDER_FUNCTION_NAME']).toBe(
+      'pegasus-staging-documents-Render',
+    )
+    expect(invokesRender(t)).toBe(true)
+    const docs = JSON.stringify(t.findResources('AWS::IAM::Policy'))
+    expect(docs).toContain('lambda:InvokeFunction')
+  })
+})

@@ -371,3 +371,25 @@ Every public step is written to `PortalAudit`, with the API Gateway source IP an
 user agent; the Phase 2 e-sign certificate is printed from it. Staging only (prod
 waits for counsel review). Plans: `plans/todo/customer-portal.md`,
 `plans/completed/customer-portal-access.md`.
+
+## Generated documents are immutable records, stored by version and hash (2026-12-04)
+
+`POST /api/v1/generated-documents` renders a platform template from caller-supplied
+JSON and stores the PDF in the documents bucket at `generated/<tenantId>/<id>.pdf`.
+The `GeneratedDocument` row records:
+
+- the S3 **VersionId**;
+- the PDF SHA-256, put with S3's `ChecksumSHA256`;
+- the data hash (canonical JSON);
+- the template-files hash, typst version and renderer version.
+
+The row has no update path. Reads fetch that exact version and re-hash it before
+issuing a 5-minute URL.
+
+**Why:** the stored bytes are the legal record (ESIGN 7001(d), 49 CFR 390.32(d)). A
+document is never re-rendered to reproduce it, and a tampered or swapped object must
+be detectable.
+
+**Not yet:** Object Lock. Signed records get a separate locked bucket (Governance, 3
+years) in Phase 2b. Lock configuration can't be undone, and drafts don't need 3-year
+retention. See `plans/in-progress/document-generation-api.md` K2.
