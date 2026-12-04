@@ -3582,7 +3582,7 @@ export function getOpenApiSpec() {
           summary: 'Create a task on an order (CreateTask, billable on both stores)',
           description:
             'Body: { orderId, taskType, title, dueDate?, description?, priority?, assigneeCode?, role?, dedupKey?, definition?, satisfiedWhen? }. ' +
-            "satisfiedWhen (cloud only): a task predicate (getPegiiTaskFacts); the platform closes the task as done when it holds. It wins over the definition's; a definition's appliesWhen is copied too. " +
+            "satisfiedWhen (cloud only): a task predicate (getTaskFactCatalog, GET /api/v1/task-facts); the platform closes the task as done when it holds. It wins over the definition's; a definition's appliesWhen is copied too. " +
             'A definition whose appliesWhen is definitely false for the order: 409 TASK_NOT_APPLICABLE, nothing created (a dedupKey replay is answered first; unknown creates the task). ' +
             TASK_STORES_NOTE +
             'definition (a task definition key, cloud only): taskType, title, role, description, priority and dueDate default from its latest live version (dueDate = today UTC + dueInDays), and the task keeps definitionKey + definitionVersion; explicit fields override. ' +
@@ -3692,7 +3692,7 @@ export function getOpenApiSpec() {
             'key: 1-64 lowercase letters, digits, - or _, starting with a letter or digit; it is also the taskType of the tasks it creates. ' +
             'Writes version + 1 (201, created: true) when the content differs from the latest live version, else answers that version unchanged (200, created: false). ' +
             'A PUT on a retired key revives it as a new live version. Open tasks keep the version they were created from. owningRole: operations or a Cedar role group. ' +
-            'appliesWhen / satisfiedWhen (optional, null = none): task predicates over the task fact catalog (getPegiiTaskFacts), checked on write (400 UNKNOWN_TASK_FACT for an unknown fact, VALIDATION_ERROR for a bad shape, operator or value) and copied onto each task created from this version. A change only to a predicate is a new version; the same predicate with its keys reordered is not.',
+            'appliesWhen / satisfiedWhen (optional, null = none): task predicates over the task fact catalog (getTaskFactCatalog, GET /api/v1/task-facts), checked on write (400 UNKNOWN_TASK_FACT for an unknown fact, VALIDATION_ERROR for a bad shape, operator or value) and copied onto each task created from this version. A change only to a predicate is a new version; the same predicate with its keys reordered is not.',
           tags: ['pegII'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
