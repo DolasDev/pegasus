@@ -3735,7 +3735,11 @@ class PegasusClient:
                  createdAt, closedAt,
                  store,                         # "legacy" | "cloud"
                  role,                          # the owner; None on legacy
-                 assigneeUnresolved}            # None | "NO_DISPATCHER" | "DISPATCHER_NOT_LINKED"
+                 assigneeUnresolved,            # None | "NO_DISPATCHER" | "DISPATCHER_NOT_LINKED"
+                 outcome,                       # None while open | "done" | "cancelled" (0.71.0+)
+                 blockedAt, blockReason,        # cloud: set while Blocked (0.71.0+)
+                 definitionKey, definitionVersion,  # cloud: the definition it came from
+                 appliesWhen, satisfiedWhen}    # cloud: its task predicates (0.75.0+)
 
             ``id``/``orderId`` are strings; a legacy id is digits, a cloud id a
             UUID. A MoveManager task reports its legacy code as ``taskType``
@@ -3744,8 +3748,12 @@ class PegasusClient:
             it, ``closedAt`` (UTC) only for a close made through the API, and
             ``completedAt`` is the site-local time MoveManager stamps on any
             completion. ``assigneeCode`` on a cloud task is the employee it was
-            assigned from (an ``operations`` task's dispatcher). An order with
-            no tasks is ``[]``.
+            assigned from (an ``operations`` task's dispatcher). A cloud task's
+            ``appliesWhen`` / ``satisfiedWhen`` are the predicates the platform
+            judges it by (a copy taken at create, see :meth:`get_task_facts`);
+            a task the platform closed itself has reason ``"auto: satisfied"``
+            (``outcome "done"``) or ``"auto: no longer applies"`` (``outcome
+            "cancelled"``). An order with no tasks is ``[]``.
 
         Raises:
             ValueError: When neither ``order_id`` nor ``task_type`` is given, or
@@ -3881,6 +3889,7 @@ class PegasusClient:
         role: str | None = None,
         dedup_key: str | None = None,
         definition: str | None = None,
+        satisfied_when: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Put a task on an order. Requires ``CreateTask``. Billable on both stores.
 
@@ -3906,6 +3915,19 @@ class PegasusClient:
         keeps ``definitionKey`` / ``definitionVersion``. Anything you pass
         explicitly wins. ``create_task(order_id, definition="confirm-oa")`` is
         enough.
+
+        **Predicates** (0.75.0+, cloud only). A definition's ``appliesWhen`` and
+        ``satisfiedWhen``, or this call's ``satisfied_when`` (which wins over the
+        definition's), are copied onto the task, and the platform re-evaluates
+        them about every 15 minutes: ``satisfiedWhen`` true closes the task as
+        done (reason ``"auto: satisfied"``); otherwise ``appliesWhen`` false
+        cancels it (reason ``"auto: no longer applies"``). A Workflow waiting in
+        :func:`pegasus_workflows.await_task` wakes with that ``outcome``. A
+        definition whose ``appliesWhen`` is already false for the order refuses
+        the create with 409 ``TASK_NOT_APPLICABLE`` (nothing created, not
+        billed); when it can't be decided yet (e.g. the order can't be read) the
+        task is created and the platform decides later. See
+        :meth:`get_task_facts` for the predicate language.
 
         Args:
             order_id: The order (pegII order number, digits).
@@ -3937,9 +3959,15 @@ class PegasusClient:
                 ``title`` optional. 404 ``TASK_DEFINITION_NOT_FOUND`` when it is
                 unknown or retired; 400 ``UNSUPPORTED_ON_LEGACY_STORE`` when its
                 role routes to legacy.
+            satisfied_when: A task predicate (0.75.0+, cloud only), e.g.
+                ``{"path": "documents.bol", "op": "eq", "value": True}``: the
+                platform closes the task as done once it holds. Overrides the
+                definition's ``satisfiedWhen``. Part of the request a
+                ``dedup_key`` replay compares.
 
         Returns:
-            The task row (see :meth:`list_tasks`, including ``store``) plus
+            The task row (see :meth:`list_tasks`, including ``store``, and the
+            ``appliesWhen`` / ``satisfiedWhen`` it will be judged by) plus
             ``alreadyExists``.
 
         Raises:
@@ -3949,9 +3977,14 @@ class PegasusClient:
             PegasusApiError: On 400 (``VALIDATION_ERROR``, ``UNKNOWN_ROLE``,
                 ``DUE_DATE_REQUIRED`` — the role routes to legacy,
                 ``UNSUPPORTED_ON_CLOUD_STORE``, ``UNSUPPORTED_ON_LEGACY_STORE``,
-                ``UNKNOWN_TASK_TYPE``, ``UNKNOWN_ASSIGNEE``, …); 403 (manifest
-                lacks ``CreateTask``); 404 ``ORDER_NOT_FOUND``; 409
-                ``IDEMPOTENCY_KEY_REUSED``, ``IDEMPOTENT_TASK_DELETED`` (the key's
+                ``UNKNOWN_TASK_TYPE``, ``UNKNOWN_ASSIGNEE``, ``UNKNOWN_TASK_FACT``
+                — a ``satisfied_when`` path outside :meth:`get_task_facts`, …;
+                ``satisfied_when`` on a role that routes to legacy is
+                ``UNSUPPORTED_ON_LEGACY_STORE``); 403 (manifest lacks
+                ``CreateTask``); 404 ``ORDER_NOT_FOUND``; 409
+                ``TASK_NOT_APPLICABLE`` (the definition's ``appliesWhen`` is
+                false for this order — an expected answer: catch it and move
+                on), ``IDEMPOTENCY_KEY_REUSED``, ``IDEMPOTENT_TASK_DELETED`` (the key's
                 task was deleted in MoveManager) or ``ASSIGNEE_UNRESOLVED`` (a
                 legacy ``operations`` task on an order with no dispatcher — pass
                 ``assignee_code``); 503 ``PEGII_CAPABILITY_MISSING`` or
@@ -3965,6 +3998,8 @@ class PegasusClient:
             )
         if definition is None and (task_type is None or title is None):
             raise ValueError("create_task needs task_type and title, or a definition")
+        if satisfied_when is not None and not isinstance(satisfied_when, dict):
+            raise ValueError("satisfied_when must be a predicate dict (see get_task_facts)")
         if definition is None and due_date is None and role is None:
             raise ValueError(
                 "create_task needs due_date: a task with no role goes on the MoveManager "
@@ -3990,6 +4025,8 @@ class PegasusClient:
             payload["assigneeCode"] = assignee_code
         if dedup_key is not None:
             payload["dedupKey"] = dedup_key
+        if satisfied_when is not None:
+            payload["satisfiedWhen"] = satisfied_when
         captured = self._capture_mutation(
             "CreateTask",
             "create_task",
@@ -4004,6 +4041,7 @@ class PegasusClient:
                 "role": role,
                 "dedup_key": dedup_key,
                 "definition": definition,
+                "satisfied_when": satisfied_when,
             },
             {
                 "id": "dry-run",
@@ -4019,6 +4057,8 @@ class PegasusClient:
                 # Which store is decided server-side by the tenant's routing.
                 "store": None,
                 "role": role,
+                # The definition's predicates are resolved server-side.
+                "satisfiedWhen": satisfied_when,
                 "alreadyExists": False,
                 "dryRun": True,
             },
@@ -4194,8 +4234,9 @@ class PegasusClient:
 
         Returns:
             ``[{key, version, title, owningRole, description, priority,
-            dueInDays, retired, retiredAt, createdAt, createdByUserId}]``,
-            sorted by key. Retired keys only with ``include_retired=True``.
+            dueInDays, appliesWhen, satisfiedWhen, retired, retiredAt,
+            createdAt, createdByUserId}]``, sorted by key. The predicates are
+            ``None`` when unset (0.75.0+). Retired keys only with ``include_retired=True``.
         """
         params = {"includeRetired": "true"} if include_retired else {}
         return self._get_json("/api/v1/pegii/task-definitions", **params)["data"]
@@ -4222,6 +4263,8 @@ class PegasusClient:
         description: str | None = None,
         priority: str | None = None,
         due_in_days: int | None = None,
+        applies_when: dict[str, Any] | None = None,
+        satisfied_when: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Write a new version of a task definition (0.71.0+).
 
@@ -4231,6 +4274,20 @@ class PegasusClient:
         the latest live version writes nothing and returns it with
         ``created: False``. Open tasks keep the version they were created from.
         A put on a retired key revives it. Not billed.
+
+        **A put replaces the whole definition.** A field you leave out is
+        unset in the new version — including ``applies_when`` and
+        ``satisfied_when``: re-send them on every put that should keep them
+        (read the current one with :meth:`get_task_definition` first).
+
+        Predicates (0.75.0+) use the language :meth:`get_task_facts` describes.
+        Each task made from the definition keeps a copy, so editing them never
+        changes open tasks. The platform re-evaluates an open cloud task about
+        every 15 minutes: ``satisfied_when`` true closes it as done;
+        otherwise ``applies_when`` false cancels it. At create time a false
+        ``applies_when`` refuses the task (409 ``TASK_NOT_APPLICABLE``).
+        Unknown facts (an order that can't be read, a date not set yet) never
+        count as false: nothing happens until the answer is definite.
 
         Args:
             key: 1-64 lowercase letters, digits, ``-`` or ``_``, starting with a
@@ -4243,18 +4300,29 @@ class PegasusClient:
             priority: ``"low"``, ``"normal"`` (default) or ``"high"``.
             due_in_days: The task is due this many days (0-365) after it is
                 created; ``None`` = no due date.
+            applies_when: A task predicate: when it becomes false the task is
+                cancelled, e.g. ``{"path": "tasks.paperwork.status", "op": "eq",
+                "value": "none"}``.
+            satisfied_when: A task predicate: when it becomes true the task is
+                done, e.g. ``{"path": "documents.bol", "op": "eq", "value": True}``.
 
         Returns:
             The definition plus ``created``.
 
         Raises:
-            ValueError: On a ``priority`` outside the vocabulary.
-            PegasusApiError: 400 ``VALIDATION_ERROR``; 403. Captured under dry-run.
+            ValueError: On a ``priority`` outside the vocabulary, or a predicate
+                that isn't a dict.
+            PegasusApiError: 400 ``VALIDATION_ERROR`` (bad shape, wrong value type,
+                too big) or ``UNKNOWN_TASK_FACT`` (a path outside
+                :meth:`get_task_facts`); 403. Captured under dry-run.
         """
         if priority is not None and priority not in TASK_PRIORITIES:
             raise ValueError(
                 f"priority must be one of {', '.join(TASK_PRIORITIES)}; got {priority!r}"
             )
+        for name, predicate in (("applies_when", applies_when), ("satisfied_when", satisfied_when)):
+            if predicate is not None and not isinstance(predicate, dict):
+                raise ValueError(f"{name} must be a predicate dict (see get_task_facts)")
         payload: dict[str, Any] = {"title": title, "owningRole": owning_role}
         if description is not None:
             payload["description"] = description
@@ -4262,6 +4330,10 @@ class PegasusClient:
             payload["priority"] = priority
         if due_in_days is not None:
             payload["dueInDays"] = due_in_days
+        if applies_when is not None:
+            payload["appliesWhen"] = applies_when
+        if satisfied_when is not None:
+            payload["satisfiedWhen"] = satisfied_when
         captured = self._capture_mutation(
             "ManageTaskDefinitions",
             "put_task_definition",
@@ -4274,6 +4346,31 @@ class PegasusClient:
             response = client.put(f"/api/v1/pegii/task-definitions/{key}", json=payload)
         _raise_for_status(response)
         return response.json()["data"]
+
+    def get_task_facts(self) -> dict[str, Any]:
+        """The task fact catalog: what a task predicate may read (0.75.0+). Public read.
+
+        A **task predicate** is ``{"path", "op", "value"}``, or ``{"all": [...]}``
+        / ``{"any": [...]}`` of predicates (depth <= 4, <= 20 rules). It is used
+        by a definition's ``applies_when`` / ``satisfied_when``
+        (:meth:`put_task_definition`) and by ``create_task(satisfied_when=)``.
+        Every ``path`` must match a catalog ``pattern``, and the operators
+        allowed depend on the fact's type.
+
+        Evaluation is **three-valued**: a fact whose source is unavailable (no
+        MoveManager site, a failed order read) or that has no value (no planned
+        date yet) is *unknown*, and so is any rule over it — never false.
+        ``all`` is unknown unless a child is false; ``any`` unless a child is
+        true. The platform acts only on a definite answer.
+
+        Returns:
+            ``{facts: [{pattern, type, source, description, values?, example}],
+            operators: {type: [op]}, limits: {maxDepth, maxRules, maxInValues},
+            shape, semantics, evaluation}``, read live from the API
+            (``GET /api/v1/task-facts``). ``source`` is ``"order"`` (read from
+            MoveManager) or ``"cloud"`` (the platform's own records).
+        """
+        return self._get_json("/api/v1/task-facts")["data"]
 
     def retire_task_definition(self, key: str) -> dict[str, Any]:
         """Retire every version of a task definition (0.71.0+).

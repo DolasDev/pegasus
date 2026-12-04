@@ -61,6 +61,7 @@ import {
   resolveTaskGatewayForStore,
   resolveCloudTaskGateway,
   hasLegacyTaskStore,
+  type TaskGatewayContext,
 } from '../gateways/task-gateway.factory'
 import { TaskStoreError, type TaskCreateInput, type TaskRecord } from '../gateways/task.gateway'
 import { isPegiiInt } from '../gateways/pegii-task.gateway'
@@ -89,6 +90,17 @@ import { PegiiApiError, pegiiApiErrorToHttp } from '../lib/pegii-api-client'
 import { logger } from '../lib/logger'
 import { taskDefinitionsHandler, TASK_DEFINITION_KEY_RE } from './task-definitions'
 import { createTaskDefinitionRepository } from '../repositories/task-definition.repository'
+import {
+  evaluateTaskPredicate,
+  needsOrderFacts,
+  taskFactResolver,
+  taskPredicatePaths,
+  validateTaskPredicate,
+  type OrderFacts,
+  type TaskPredicate,
+  type TaskPredicateResult,
+} from '@pegasus/domain'
+import { loadCloudOrderFacts, loadOrderFacts } from '../lib/task-facts'
 import { blockedCloudTaskRecipients, notifyCloudTaskBlocked } from '../lib/cloud-task-block'
 import { createCloudTaskGateway } from '../gateways/cloud-task.gateway'
 import { kickPushForwarder } from '../lib/push-forward-invoke'
@@ -185,6 +197,11 @@ const CreateTaskBody = z
       .string()
       .regex(TASK_DEFINITION_KEY_RE, 'definition must be a task definition key')
       .optional(),
+    /**
+     * A task predicate (3c-2; GET /api/v1/task-facts): the platform closes the
+     * task as done when it holds. Wins over the definition's. Cloud only.
+     */
+    satisfiedWhen: z.unknown().optional(),
     description: z
       .string()
       .trim()
@@ -227,7 +244,42 @@ const CreateTaskBody = z
  * they are a loud 400 UNSUPPORTED_ON_LEGACY_STORE (TQ-D4 guardrail 2). 3c-2
  * adds `satisfiedWhen`.
  */
-const CLOUD_ONLY_CREATE_FIELDS: readonly (keyof z.infer<typeof CreateTaskBody>)[] = ['definition']
+const CLOUD_ONLY_CREATE_FIELDS: readonly (keyof z.infer<typeof CreateTaskBody>)[] = [
+  'definition',
+  'satisfiedWhen',
+]
+
+/**
+ * Does `predicate` hold for the order right now (3c-2, create time)? Cloud facts
+ * always; the legacy order only when the predicate names `order.*` and the
+ * tenant has a MoveManager site, read as the caller. A failed read leaves the
+ * order facts unknown: the task is created and the sweeper decides later.
+ */
+async function appliesNow(
+  ctx: TaskGatewayContext,
+  tenantId: string,
+  orderNum: number,
+  predicate: TaskPredicate,
+): Promise<TaskPredicateResult> {
+  const cloud = (await loadCloudOrderFacts(ctx.db, tenantId, [orderNum])).get(orderNum) ?? null
+  let order: OrderFacts | null = null
+  if (
+    needsOrderFacts(taskPredicatePaths(predicate)) &&
+    (await hasLegacyTaskStore(ctx.db, tenantId))
+  ) {
+    try {
+      const orders = await resolveOrderGateway(ctx.db, tenantId, ctx.callerOf)
+      order = await loadOrderFacts(orders, orderNum, new Date())
+    } catch (err) {
+      logger.warn('appliesWhen: the order could not be read; treating its facts as unknown', {
+        tenantId,
+        orderNum,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+  return evaluateTaskPredicate(predicate, taskFactResolver({ order, cloud }))
+}
 
 /** `today` (UTC) plus `days`, as `YYYY-MM-DD`. */
 function utcDayPlus(days: number, now = new Date()): string {
@@ -886,6 +938,11 @@ pegiiRuntimeHandler.post(
     }
     const role = b.role ?? definition?.owningRole
 
+    const ownSatisfied = validateTaskPredicate(b.satisfiedWhen)
+    if (!ownSatisfied.ok) {
+      return c.json({ error: `satisfiedWhen: ${ownSatisfied.error}`, code: ownSatisfied.code }, 400)
+    }
+
     // A role-less create is legacy without reading routing: Pulse's path is exactly as before 3a.
     const store =
       role === undefined ? 'legacy' : resolveTaskStore(await taskRoutingFor(ctx.db, tenantId), role)
@@ -966,7 +1023,41 @@ pegiiRuntimeHandler.post(
       }
     }
 
+    // 3c-2: the predicates in force for this task, copied onto it (so a later
+    // definition edit never changes it). Its own satisfiedWhen wins.
+    const appliesWhen = (definition?.appliesWhen ?? null) as TaskPredicate | null
+    const satisfiedWhen = (b.satisfiedWhen ??
+      definition?.satisfiedWhen ??
+      null) as TaskPredicate | null
+    if (store === 'cloud' && (appliesWhen !== null || satisfiedWhen !== null)) {
+      input.predicates = { appliesWhen, satisfiedWhen }
+    }
+
     const gateway = await resolveTaskGatewayForStore(store, ctx)
+
+    // A task that definitely doesn't apply to this order isn't created (409).
+    // A dedupKey replay is answered first, so a retry after the facts change
+    // still returns the original task. Unknown (e.g. no site, a down site, no
+    // planned date yet) creates it; the sweeper decides later.
+    if (store === 'cloud' && appliesWhen !== null) {
+      const replay =
+        b.dedupKey !== undefined
+          ? await resolveCloudTaskGateway(ctx).findByIdempotencyKey(b.dedupKey)
+          : null
+      if (replay === null) {
+        const verdict = await appliesNow(ctx, tenantId, Number(b.orderId), appliesWhen)
+        if (verdict === false) {
+          return c.json(
+            {
+              error: `Task definition ${definition?.key} does not apply to order ${b.orderId} (its appliesWhen is false)`,
+              code: 'TASK_NOT_APPLICABLE',
+            },
+            409,
+          )
+        }
+      }
+    }
+
     const result = await gateway.createTask(b.orderId, input)
     if (!result.found) {
       return c.json({ error: `Order ${b.orderId} not found`, code: result.code }, 404)

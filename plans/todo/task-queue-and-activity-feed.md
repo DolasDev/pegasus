@@ -2,11 +2,11 @@
 
 **Branch (this plan):** none (the plan lives on `main`). Each phase gets its own `feat/` worktree and branch; earlier phase plans are in `plans/completed/`.
 **Goal:** Give drivers a To Do list and an Activity feed in the mobile app, then give office roles guided task queues on the web that replace legacy reports. Tenants control the tasks through their Workflows and through task definitions they can edit.
-**Status:** Design APPROVED by Steve 2026-11-12..14 (Q1–Q3 below). Phases 1, 2a and 2b are SHIPPED (merged, deployed to prod, Android vcode 25 on closed testing). **Phase 3a (#985) and 3b (#993) are shipped. Phase 3c-1 (task definitions + blocking) is BUILT on `feat/task-queue-definitions` (2026-12-01), PR pending; 3c-2 (predicates + sweeper lane) is next.**
+**Status:** Design APPROVED by Steve 2026-11-12..14 (Q1–Q3 below). Phases 1, 2a and 2b are SHIPPED (merged, deployed to prod, Android vcode 25 on closed testing). **Phase 3a (#985), 3b (#993) and 3c-1 (#1011, SDK 0.71.0) are shipped. 3c-2 (predicates + sweeper lane, SDK 0.75.0) is BUILT on `feat/task-queue-predicates` (2026-12-03), PR pending; see `plans/completed/28691b15-task-queue-predicates.md`.**
 
 ---
 
-## Resume here (2026-12-01; Phase 3c-1 built, PR pending)
+## Resume here (2026-12-03; Phase 3c-2 built, PR pending)
 
 - **3a** shipped as #985 and **3b** as #993 (SDK 0.69.0). Follow-ups:
   - #998: await_task fixes, SDK 0.69.1.
@@ -14,9 +14,9 @@
   - #1003 + #1005: `work_items.awaiting_execution_id` dropped (expand-contract).
 - **3b staging:** the cloud leg PASSED on AVP Smoke (2026-12-01). The legacy wake leg is unverified (no staging tenant has a MoveManager site).
 - **3c is split into two PRs** (Steve, Q1–Q4, 2026-12-01). The plan is `plans/completed/bc0b0cec-task-queue-definitions.md` (archived with the 3c-1 PR; 3c-2 starts a fresh in-progress plan from its Design and Q1–Q4 sections).
-  - **3c-1 (built, PR pending):** definitions CRUD + versioning, `create_task(definition=)`, `block_task` / `unblock_task`, the `outcome` field, Cedar `ReadTaskDefinition` / `ManageTaskDefinitions` / `BlockTask`, SDK 0.71.0.
-  - **3c-2 (next):** the `appliesWhen` / `satisfiedWhen` tri-state evaluator, the fact catalog + `GET /pegii/tasks/facts`, the sweeper lane (d) with a per-tenant `task_sweeper` service account, `satisfied_when=`.
-- **Still owed:** tag + publish SDK 0.71.0 after the 3c-1 merge, then the authoring repo's `CLAUDE.md` + pin.
+  - **3c-1 (shipped #1011, SDK 0.71.0 published, staging PASSED):** definitions CRUD + versioning, `create_task(definition=)`, `block_task` / `unblock_task`, the `outcome` field, Cedar `ReadTaskDefinition` / `ManageTaskDefinitions` / `BlockTask`, SDK 0.71.0.
+  - **3c-2 (built, PR pending; plan `plans/completed/28691b15-task-queue-predicates.md`):** the `appliesWhen` / `satisfiedWhen` tri-state evaluator, the public fact catalog `GET /api/v1/task-facts`, the sweeper lane (d) with a per-tenant `task_sweeper` service account, `satisfied_when=`, SDK 0.75.0.
+- **Still owed:** after the 3c-2 merge, tag + publish SDK 0.75.0, bump the authoring repo's pin (its `CLAUDE.md` is not a discovery surface), and run the staging check (step 9 of the 3c-2 plan). Then 3d: the tenant-web definition editor and the stdlib defaults.
 
 ### Shipped so far (all merged and deployed to prod)
 

@@ -34,6 +34,7 @@ import { workflowsHandler } from './handlers/workflows'
 import { workflowInternalHandler } from './handlers/workflow-internal'
 import { eventsHandler } from './handlers/events'
 import { eventCatalogHandler } from './handlers/event-catalog'
+import { taskFactsHandler } from './handlers/task-facts'
 import { eventTypesHandler } from './handlers/event-types'
 import { ordersHandler } from './handlers/orders'
 import { pegiiRuntimeHandler } from './handlers/pegii-runtime'
@@ -359,6 +360,8 @@ m2mV1.route('/internal', workflowInternalHandler)
 // handlers whose `use('*', dualAuthMiddleware)` would demand a token.
 // See handlers/event-catalog.ts.
 m2mV1.route('/event-catalog', eventCatalogHandler)
+// Public (no auth), same reason: the task fact catalog. See handlers/task-facts.ts.
+m2mV1.route('/task-facts', taskFactsHandler)
 m2mV1.route('/events', eventsHandler)
 m2mV1.route('/event-types', eventTypesHandler)
 m2mV1.route('/orders', ordersHandler)

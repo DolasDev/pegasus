@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { Prisma, type PrismaClient, type TaskDefinition } from '@prisma/client'
+import { canonicalJson, type TaskPredicate } from '@pegasus/domain'
 
 export type TaskDefinitionRow = TaskDefinition
 
@@ -23,6 +24,9 @@ export interface TaskDefinitionContent {
   description: string | null
   priority: string
   dueInDays: number | null
+  /** Validated with @pegasus/domain validateTaskPredicate before it gets here. */
+  appliesWhen: TaskPredicate | null
+  satisfiedWhen: TaskPredicate | null
 }
 
 export interface PutDefinitionResult {
@@ -40,9 +44,16 @@ function sameContent(row: TaskDefinitionRow, content: TaskDefinitionContent): bo
     row.owningRole === content.owningRole &&
     row.description === content.description &&
     row.priority === content.priority &&
-    row.dueInDays === content.dueInDays
+    row.dueInDays === content.dueInDays &&
+    // Canonical: the same predicate with its keys in another order is no change.
+    canonicalJson(row.appliesWhen) === canonicalJson(content.appliesWhen) &&
+    canonicalJson(row.satisfiedWhen) === canonicalJson(content.satisfiedWhen)
   )
 }
+
+/** A predicate for a nullable Json column: SQL NULL, not JSON null, when absent. */
+export const jsonOrDbNull = (p: TaskPredicate | null) =>
+  p === null ? Prisma.DbNull : (p as unknown as Prisma.InputJsonValue)
 
 export function createTaskDefinitionRepository(db: PrismaClient, tenantId: string) {
   async function latest(key: string): Promise<TaskDefinitionRow | null> {
@@ -98,7 +109,13 @@ export function createTaskDefinitionRepository(db: PrismaClient, tenantId: strin
               tenantId,
               key,
               version: (current?.version ?? 0) + 1,
-              ...content,
+              title: content.title,
+              owningRole: content.owningRole,
+              description: content.description,
+              priority: content.priority,
+              dueInDays: content.dueInDays,
+              appliesWhen: jsonOrDbNull(content.appliesWhen),
+              satisfiedWhen: jsonOrDbNull(content.satisfiedWhen),
               createdByUserId,
             },
           })

@@ -12,6 +12,13 @@ after the task is created). A Workflow then creates one with
 - ``task-definitions list`` / ``get confirm-oa`` read them (``ReadTaskDefinition``).
 - ``task-definitions retire confirm-oa`` stops new tasks from it; open ones are
   unaffected, and a later ``put`` revives it.
+- ``task-definitions facts`` lists what a predicate may read (0.75.0+): put
+  ``--satisfied-when '{"path": "documents.bol", "op": "eq", "value": true}'``
+  and the platform closes each open task as done once it holds;
+  ``--applies-when`` false cancels it. ``@file.json`` reads the JSON from a file.
+
+A ``put`` replaces the whole definition: an option you leave out (a predicate
+too) is unset in the new version.
 
 Definitions are for cloud tasks: their owning role must route to the cloud
 store (``get_task_routing``), else creating from one is a 400.
@@ -20,6 +27,8 @@ store (``get_task_routing``), else creating from one is a 400.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -50,10 +59,32 @@ def _line(row: dict) -> str:
     due = row.get("dueInDays")
     due_text = f"due +{due}d" if due is not None else "no due date"
     retired = "  [retired]" if row.get("retired") else ""
+    predicates = [
+        label
+        for label, field in (("applies-when", "appliesWhen"), ("satisfied-when", "satisfiedWhen"))
+        if row.get(field) is not None
+    ]
+    pred_text = f"  [{', '.join(predicates)}]" if predicates else ""
     return (
         f"{row.get('key')}  v{row.get('version')}  {row.get('owningRole')}  "
-        f"{row.get('priority')}  {due_text}  {row.get('title')}{retired}"
+        f"{row.get('priority')}  {due_text}  {row.get('title')}{retired}{pred_text}"
     )
+
+
+def _predicate(raw: str | None, option: str) -> dict[str, Any] | None:
+    """Parse a predicate option: inline JSON, or ``@path`` to a JSON file."""
+    if raw is None:
+        return None
+    try:
+        text = Path(raw[1:]).read_text(encoding="utf-8") if raw.startswith("@") else raw
+        value = json.loads(text)
+    except (OSError, json.JSONDecodeError) as exc:
+        typer.secho(f"{option}: not valid JSON ({exc})", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not isinstance(value, dict):
+        typer.secho(f"{option}: must be a JSON object", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    return value
 
 
 @task_definitions_app.command("put")
@@ -72,11 +103,30 @@ def task_definitions_put_command(
     due_in_days: int | None = typer.Option(
         None, "--due-in-days", help="Due this many days (0-365) after the task is created."
     ),
+    applies_when: str | None = typer.Option(
+        None,
+        "--applies-when",
+        help="A task predicate (JSON, or @file.json): when it turns false, open tasks "
+        "are cancelled, and a create is refused (409 TASK_NOT_APPLICABLE). "
+        "See `task-definitions facts`.",
+    ),
+    satisfied_when: str | None = typer.Option(
+        None,
+        "--satisfied-when",
+        help="A task predicate (JSON, or @file.json): when it turns true, open tasks "
+        "are closed as done. See `task-definitions facts`.",
+    ),
     token: str = token_option(),
     base_url: str = base_url_option(),
     profile: str = profile_option(),
 ) -> None:
-    """Write a new version of a task definition (needs ManageTaskDefinitions)."""
+    """Write a new version of a task definition (needs ManageTaskDefinitions).
+
+    A put replaces the whole definition: an option you leave out, a predicate
+    included, is unset in the new version. The same content writes nothing.
+    """
+    applies = _predicate(applies_when, "--applies-when")
+    satisfied = _predicate(satisfied_when, "--satisfied-when")
     client = _client(token, base_url, profile)
     try:
         row = client.put_task_definition(
@@ -86,6 +136,8 @@ def task_definitions_put_command(
             description=description,
             priority=priority,
             due_in_days=due_in_days,
+            applies_when=applies,
+            satisfied_when=satisfied,
         )
     except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
@@ -160,3 +212,34 @@ def task_definitions_retire_command(
         return
     note = " (already retired)" if row.get("alreadyRetired") else ""
     typer.secho(f"retired {key}{note}", fg=typer.colors.GREEN)
+
+
+@task_definitions_app.command("facts")
+def task_definitions_facts_command(
+    as_json: bool = typer.Option(False, "--json", help="Print the whole catalog as JSON."),
+    token: str = token_option(),
+    base_url: str = base_url_option(),
+    profile: str = profile_option(),
+) -> None:
+    """List the facts a task predicate (--applies-when / --satisfied-when) may read."""
+    client = _client(token, base_url, profile)
+    try:
+        catalog = client.get_task_facts()
+    except PegasusApiError as exc:
+        _fail(exc)
+        return
+    if as_json:
+        typer.echo(json.dumps(catalog, indent=2))
+        return
+    facts = catalog.get("facts") or []
+    operators = catalog.get("operators") or {}
+    width = max((len(f["pattern"]) for f in facts), default=0)
+    for f in facts:
+        ops = " ".join(operators.get(f["type"], []))
+        values = f" ({' | '.join(f['values'])})" if f.get("values") else ""
+        typer.echo(f"{f['pattern']:<{width}}  {f['type']}{values}  [{ops}]  {f['source']}")
+        typer.echo(f"{'':<{width}}  {f.get('description', '')}")
+    typer.echo("")
+    typer.echo(f"Shape: {catalog.get('shape', '')}")
+    typer.echo(catalog.get("semantics", ""))
+    typer.echo(catalog.get("evaluation", ""))

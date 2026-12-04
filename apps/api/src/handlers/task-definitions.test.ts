@@ -143,7 +143,7 @@ describe.skipIf(!hasDb)('/pegii/task-definitions (integration)', () => {
       ['a negative dueInDays', { ...CONFIRM, dueInDays: -1 }],
       ['a fractional dueInDays', { ...CONFIRM, dueInDays: 1.5 }],
       ['no title', { owningRole: 'coordinator' }],
-      ['an unknown field', { ...CONFIRM, appliesWhen: { path: 'x', op: 'exists' } }],
+      ['an unknown field', { ...CONFIRM, dueBase: 'delivery.planned' }],
     ])('400 VALIDATION_ERROR for %s', async (_name, body) => {
       const res = await call('PUT', '/confirm-oa', body)
       expect(res.status).toBe(400)
