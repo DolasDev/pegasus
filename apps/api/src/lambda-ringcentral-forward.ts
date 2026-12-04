@@ -36,6 +36,7 @@ import {
   markForwardFailed,
   parkForward,
 } from './repositories/messaging.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-forward')
 
@@ -81,6 +82,8 @@ function isOnPremUnreachable(err: unknown): boolean {
 }
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const pending = await listPendingForwards(db, BATCH_LIMIT)
   if (pending.length === 0) {
     logger.info('No pending forwards')

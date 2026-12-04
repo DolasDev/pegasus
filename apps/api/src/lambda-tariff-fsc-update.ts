@@ -29,6 +29,7 @@ import {
 import { db } from './db'
 import { createLogger } from './lib/logger'
 import { upsertTariffFuelSurcharge } from './repositories'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-tariff-fsc-update')
 const cloudwatch = new CloudWatchClient({})
@@ -114,6 +115,8 @@ async function publishMetric(metricName: string): Promise<void> {
 }
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const apiKey = await readEiaApiKey()
   if (!apiKey) {
     logger.info('EIA API key not configured — skipping fuel-surcharge refresh')

@@ -21,6 +21,7 @@
 import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch'
 import { db } from './db'
 import { createLogger } from './lib/logger'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-metrics')
 const cloudwatch = new CloudWatchClient({})
@@ -28,6 +29,8 @@ const cloudwatch = new CloudWatchClient({})
 const METRIC_NAMESPACE = 'Pegasus/RingCentral'
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const now = Date.now()
 
   const [outboxPending, outboxDead, subscriptionsDead, connectionsUnhealthy, oldestCursor] =

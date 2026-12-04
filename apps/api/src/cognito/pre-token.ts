@@ -53,16 +53,24 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
 import { SSO_ERROR_NO_EMAIL, SSO_ERROR_NOT_ROSTERED } from '@pegasus/domain'
 import { createLogger } from '../lib/logger'
+import { ensureRuntimeSecrets } from '../lib/runtime-secrets'
 
 const logger = createLogger('pegasus-pre-token')
 
 // Use a shared client to pool connections across warm invocations.
 // Prisma 7 requires an explicit driver adapter for database connections.
-// In Lambda, DATABASE_URL is always injected by CDK. The fallback prevents
-// a module-level throw that would break test mocking (vi.mock replaces the
-// PrismaClient constructor, but process.env is checked before it runs).
-const adapter = new PrismaPg({ connectionString: process.env['DATABASE_URL'] ?? '' })
-const db = new PrismaClient({ adapter })
+let _db: PrismaClient | undefined
+// Created on first use, after ensureRuntimeSecrets() has put DATABASE_URL in
+// process.env (CDK passes only the secret's name: lib/runtime-secrets.ts). The
+// '' fallback keeps a missing value from throwing at construction.
+const db: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    _db ??= new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env['DATABASE_URL'] ?? '' }),
+    })
+    return Reflect.get(_db, prop, _db) as unknown
+  },
+})
 const ssm = new SSMClient({})
 
 // ---------------------------------------------------------------------------
@@ -206,6 +214,8 @@ export const handler: PreTokenGenerationTriggerHandler = async (event) => {
   // -------------------------------------------------------------------------
   // TENANT / MOBILE APP CLIENT — full tenant resolution flow.
   // -------------------------------------------------------------------------
+  // The tenant flow reads Postgres; the admin flow above never does.
+  await ensureRuntimeSecrets()
   const email = event.request.userAttributes.email
   const sub = event.request.userAttributes.sub
 

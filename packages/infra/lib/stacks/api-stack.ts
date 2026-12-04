@@ -1072,7 +1072,7 @@ export class ApiStack extends cdk.Stack {
           handler: 'handler',
           environment: {
             NODE_ENV: 'production',
-            DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+            DATABASE_URL_SECRET_ID: dbSecret.secretName,
             LOG_LEVEL: 'INFO',
             TEMPORAL_ADDRESS: props.temporalAddress,
             TEMPORAL_NAMESPACE: props.temporalNamespace,
@@ -1159,7 +1159,7 @@ export class ApiStack extends cdk.Stack {
           handler: 'handler',
           environment: {
             NODE_ENV: 'production',
-            DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+            DATABASE_URL_SECRET_ID: dbSecret.secretName,
             LOG_LEVEL: 'INFO',
             TEMPORAL_ADDRESS: props.temporalAddress,
             TEMPORAL_NAMESPACE: props.temporalNamespace,
@@ -1255,7 +1255,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
           TEMPORAL_ADDRESS: props.temporalAddress,
           TEMPORAL_NAMESPACE: props.temporalNamespace,
@@ -1350,7 +1350,7 @@ export class ApiStack extends cdk.Stack {
           handler: 'handler',
           environment: {
             NODE_ENV: 'production',
-            DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+            DATABASE_URL_SECRET_ID: dbSecret.secretName,
             LOG_LEVEL: 'INFO',
             ENV_NAME: envName,
             WORKFLOW_TOKEN_KMS_KEY_ID: workflowTokenKey.keyId,
@@ -1786,7 +1786,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
       },
       bundling: {
@@ -1845,7 +1845,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
         EIA_API_KEY_SECRET_NAME: eiaApiKeySecretName,
       },
@@ -1916,7 +1916,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
       },
       bundling: {
@@ -1983,7 +1983,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
           RINGCENTRAL_SECRET_PREFIX: ringcentralSecretPrefix,
         },
@@ -2039,7 +2039,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
         RINGCENTRAL_SECRET_PREFIX: ringcentralSecretPrefix,
       },
@@ -2085,7 +2085,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
         RINGCENTRAL_SECRET_PREFIX: ringcentralSecretPrefix,
       },
@@ -2146,7 +2146,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
           RINGCENTRAL_SECRET_PREFIX: ringcentralSecretPrefix,
         },
@@ -2196,7 +2196,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
         },
         bundling: { minify: true, sourceMap: true, externalModules: ['@aws-sdk/*'] },
@@ -2244,7 +2244,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
       },
       bundling: {
@@ -2327,7 +2327,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
         },
         bundling: { minify: true, sourceMap: true, externalModules: ['@aws-sdk/*'] },
@@ -2370,7 +2370,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
         },
         bundling: { minify: true, sourceMap: true, externalModules: ['@aws-sdk/*'] },
@@ -2412,7 +2412,7 @@ export class ApiStack extends cdk.Stack {
         handler: 'handler',
         environment: {
           NODE_ENV: 'production',
-          DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+          DATABASE_URL_SECRET_ID: dbSecret.secretName,
           LOG_LEVEL: 'INFO',
         },
         bundling: { minify: true, sourceMap: true, externalModules: ['@aws-sdk/*'] },
@@ -2475,7 +2475,7 @@ export class ApiStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
       },
       bundling: {

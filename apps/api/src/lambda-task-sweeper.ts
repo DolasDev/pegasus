@@ -54,6 +54,7 @@ import { workItemToRecord } from './gateways/cloud-task.gateway'
 import type { TaskGateway } from './gateways/task.gateway'
 import { createTaskAwaitRepository } from './repositories/task-await.repository'
 import { TERMINAL_STATUSES } from './repositories/workflow-execution.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-task-sweeper')
 const cloudwatch = new CloudWatchClient({})
@@ -371,6 +372,8 @@ async function emitMetrics(counts: SweepCounts): Promise<void> {
 }
 
 export async function handler(): Promise<SweepCounts> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const counts = await sweepTaskAwaits()
   try {
     await emitMetrics(counts)

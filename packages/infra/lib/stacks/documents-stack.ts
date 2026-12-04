@@ -101,7 +101,7 @@ export class DocumentsStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
         DOCUMENTS_BUCKET_NAME: bucket.bucketName,
       },

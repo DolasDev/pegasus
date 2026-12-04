@@ -96,7 +96,7 @@ export class OutboxRelayStack extends cdk.Stack {
       enableKeyRotation: true,
     })
 
-    // ── DB secret — read by the mapper Lambda for DATABASE_URL ──────────────────
+    // ── DB secret — the mapper Lambda reads it at runtime (DATABASE_URL_SECRET_ID) ─
     const dbSecret = secretsmanager.Secret.fromSecretNameV2(
       this,
       'NeonDatabaseUrl',
@@ -228,7 +228,7 @@ export class OutboxRelayStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
         LOG_LEVEL: 'INFO',
       },
       bundling: { minify: true, sourceMap: true, externalModules: ['@aws-sdk/*'] },

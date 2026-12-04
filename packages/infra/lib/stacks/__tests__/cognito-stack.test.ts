@@ -304,12 +304,12 @@ describe('CognitoStack — Lambda triggers', () => {
     })
   })
 
-  it('pre-token Lambda has DATABASE_URL environment variable set', () => {
+  it('pre-token Lambda gets the DB secret NAME, never its value', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       MemorySize: 256,
       Environment: Match.objectLike({
         Variables: Match.objectLike({
-          DATABASE_URL: Match.anyValue(),
+          DATABASE_URL_SECRET_ID: Match.anyValue(),
         }),
       }),
     })

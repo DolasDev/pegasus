@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import * as path from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Template, Match } from 'aws-cdk-lib/assertions'
@@ -103,6 +103,17 @@ describe('ApiStack — Lambda function', () => {
         }),
       },
     })
+  })
+
+  it('no stack bakes a secret value into a Lambda (no unsafeUnwrap)', () => {
+    // Secrets reach Lambdas by NAME (<VAR>_SECRET_ID) and are read at runtime by
+    // apps/api/src/lib/runtime-secrets.ts. unsafeUnwrap() puts the plaintext in
+    // the function configuration and against Lambda's 4 KB env cap.
+    const dir = path.resolve(__dirname, '..')
+    const offenders = readdirSync(dir)
+      .filter((f) => f.endsWith('.ts'))
+      .filter((f) => readFileSync(path.join(dir, f), 'utf8').includes('unsafeUnwrap('))
+    expect(offenders).toEqual([])
   })
 
   it('passes the api functions the DB secret NAME, never its value', () => {
@@ -780,14 +791,14 @@ describe('ApiStack — tariff coverage-check cron', () => {
 
   it('provisions a 256 MB / 30s DB-reading Lambda for the coverage check', () => {
     const template = synthApiStack()
-    // Matches the shipped cron shape (FSC/AVP): 256/30, DATABASE_URL injected,
+    // Matches the shipped cron shape (FSC/AVP): 256/30, DB secret name injected,
     // no VPC. Not unique on its own, but paired with the daily schedule + the
     // Pegasus/Rating grant above it pins the coverage cron's function config.
     template.hasResourceProperties('AWS::Lambda::Function', {
       MemorySize: 256,
       Timeout: 30,
       Environment: {
-        Variables: Match.objectLike({ DATABASE_URL: Match.anyValue() }),
+        Variables: Match.objectLike({ DATABASE_URL_SECRET_ID: Match.anyValue() }),
       },
     })
   })
@@ -849,7 +860,7 @@ describe('ApiStack — RingCentral credential health-check cron', () => {
     })
     template.hasResourceProperties('AWS::Lambda::Function', {
       Handler: 'index.handler',
-      Environment: { Variables: Match.objectLike({ DATABASE_URL: Match.anyValue() }) },
+      Environment: { Variables: Match.objectLike({ DATABASE_URL_SECRET_ID: Match.anyValue() }) },
       LoggingConfig: Match.objectLike({
         LogGroup: { Ref: Match.stringLikeRegexp('^UsageStatementCloseLogGroup') },
       }),
@@ -1125,12 +1136,12 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
     if (actions.includes('kms:Encrypt')) throw new Error('reconcile poller must not kms:Encrypt')
   })
 
-  it('wires the poller Lambda with DATABASE_URL + the Temporal env trio + API key', () => {
+  it('wires the poller Lambda with the DB secret name + the Temporal env trio + API key', () => {
     const template = synthTemporal()
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: {
         Variables: Match.objectLike({
-          DATABASE_URL: Match.anyValue(),
+          DATABASE_URL_SECRET_ID: Match.anyValue(),
           TEMPORAL_ADDRESS: 'pegasus-staging.chgel.tmprl.cloud:7233',
           TEMPORAL_NAMESPACE: 'pegasus-staging.chgel',
           TEMPORAL_TASK_QUEUE: 'pegasus-stdlib-staging',
@@ -1223,7 +1234,7 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
     })
   })
 
-  it('wires the dispatcher Lambda with DATABASE_URL + Temporal env + the workflow-token KMS key', () => {
+  it('wires the dispatcher Lambda with the DB secret name + Temporal env + the workflow-token KMS key', () => {
     const template = synthTemporal()
     // WORKFLOW_TOKEN_KMS_KEY_ID disambiguates the dispatcher from the
     // reconcile poller (which shares the rest of the env surface) — the
@@ -1231,7 +1242,7 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: {
         Variables: Match.objectLike({
-          DATABASE_URL: Match.anyValue(),
+          DATABASE_URL_SECRET_ID: Match.anyValue(),
           TEMPORAL_ADDRESS: 'pegasus-staging.chgel.tmprl.cloud:7233',
           TEMPORAL_NAMESPACE: 'pegasus-staging.chgel',
           TEMPORAL_TASK_QUEUE: 'pegasus-stdlib-staging',
@@ -1414,7 +1425,7 @@ describe('ApiStack — task-await sweeper (task queue Phase 3b)', () => {
       TUNNEL_PROXY_FUNCTION_NAME: 'pegasus-tunnel-proxy-staging',
     })
     for (const key of [
-      'DATABASE_URL',
+      'DATABASE_URL_SECRET_ID',
       'TEMPORAL_CLOUD_SECRET_ARN',
       'WORKFLOW_TOKEN_KMS_KEY_ID',
       'PEGII_TOKEN_KMS_KEY_IDS',
@@ -1720,7 +1731,7 @@ describe('ApiStack — Temporal namespace provisioner (Phase 3b)', () => {
       expect(vars(fn)).toMatchObject({
         ENV_NAME: 'staging',
         TEMPORAL_PROVISIONER_SECRET_ARN: PROVISIONER_ARN,
-        DATABASE_URL: expect.anything(),
+        DATABASE_URL_SECRET_ID: expect.anything(),
         WORKFLOW_TOKEN_KMS_KEY_ID: expect.anything(),
       })
       // The key is read at runtime, never injected as a plaintext env var.

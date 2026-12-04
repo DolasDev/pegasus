@@ -1,13 +1,15 @@
 // ---------------------------------------------------------------------------
-// Runtime secrets for the api Lambda family (ApiFunction, AssistantFunction,
-// SupportTriageFunction).
+// Runtime secrets for every Lambda built from apps/api (the API, assistant and
+// support-triage functions, the crons and queue workers, the Cognito triggers,
+// the document converter and the integration-event mapper).
 //
 // CDK used to bake these secrets into the functions' environment as plaintext
 // (`secretValue.unsafeUnwrap()`): anyone with lambda:GetFunctionConfiguration
 // could read them, and they counted against Lambda's 4 KB environment cap,
 // which the api function hit in #1023. CDK now passes each secret's NAME in a
 // `<VAR>_SECRET_ID` env var, and the entry points await `prepareRuntime()`
-// before handling an event. It fetches every named secret in parallel and
+// before handling an event (the other Lambdas await ensureRuntimeSecrets(),
+// which skips the API's env validation). It fetches every named secret in parallel and
 // writes the value to `process.env[<VAR>]`, so the rest of the code (db.ts,
 // workflow-internal.ts) keeps reading process.env unchanged.
 //
@@ -58,6 +60,21 @@ export async function loadRuntimeSecrets(): Promise<void> {
   )
 }
 
+let _loaded: Promise<void> | null = null
+
+/**
+ * Resolve once the runtime secrets are in process.env. For the cron, queue and
+ * trigger Lambdas, which do not run the API's validateEnv(). Memoized per
+ * container; a rejection is not cached, so the next invocation retries.
+ */
+export function ensureRuntimeSecrets(): Promise<void> {
+  _loaded ??= loadRuntimeSecrets().catch((err: unknown) => {
+    _loaded = null
+    throw err
+  })
+  return _loaded
+}
+
 let _ready: Promise<void> | null = null
 
 /**
@@ -65,7 +82,7 @@ let _ready: Promise<void> | null = null
  * Memoized per container; a rejection is not cached.
  */
 export function prepareRuntime(): Promise<void> {
-  _ready ??= loadRuntimeSecrets()
+  _ready ??= ensureRuntimeSecrets()
     .then(() => {
       validateEnv()
     })
@@ -79,5 +96,6 @@ export function prepareRuntime(): Promise<void> {
 /** Test hook: swap the Secrets Manager read and reset the memo. */
 export function _setSecretFetcherForTesting(fetcher: SecretFetcher | null): void {
   _fetcher = fetcher ?? fetchSecretString
+  _loaded = null
   _ready = null
 }

@@ -14,6 +14,7 @@
 import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwatch'
 import { db } from './db'
 import { createLogger } from './lib/logger'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-avp-store-count')
 const cloudwatch = new CloudWatchClient({})
@@ -22,6 +23,8 @@ const METRIC_NAMESPACE = 'Pegasus/Authorization'
 const METRIC_NAME = 'PolicyStoreCount'
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const count = await db.tenant.count({ where: { policyStoreId: { not: null } } })
 
   logger.info('Emitting AVP policy-store count metric', { count })
