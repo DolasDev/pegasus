@@ -21,6 +21,7 @@ import { adminVpnRouter } from './vpn'
 import { adminVpnDiagnoseRouter } from './vpn-diagnose'
 import { adminTenantUsageRouter } from './tenant-usage'
 import { adminTemporalNamespaceRouter } from './temporal-namespace'
+import { adminTenantPaymentsRouter } from './tenant-payments'
 
 const TenantStatusSchema = z.enum(['ACTIVE', 'SUSPENDED', 'OFFBOARDED'])
 
@@ -796,6 +797,14 @@ adminTenantsRouter.route('/:tenantId/vpn', adminVpnDiagnoseRouter)
 //         POST /api/admin/tenants/:tenantId/temporal-namespace/deprovision
 // ---------------------------------------------------------------------------
 adminTenantsRouter.route('/:tenantId/temporal-namespace', adminTemporalNamespaceRouter)
+
+// ---------------------------------------------------------------------------
+// Mount the tenant online-payments sub-router (online-payments Phase 1b)
+//
+// Routes: GET /api/admin/tenants/:tenantId/payment-account
+//         PUT /api/admin/tenants/:tenantId/payment-account/fee
+// ---------------------------------------------------------------------------
+adminTenantsRouter.route('/:tenantId/payment-account', adminTenantPaymentsRouter)
 
 // ---------------------------------------------------------------------------
 // Mount tenant usage sub-router (automation plan + billable-action usage)

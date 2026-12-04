@@ -155,6 +155,9 @@ const ALLOWED_BASE_CLIENT_HANDLERS: ReadonlySet<string> = new Set([
   // usage (platform admin, cross-tenant); every query names tenantId.
   'admin/tenant-usage.ts',
   'admin/tenant-users.ts',
+  // admin/tenant-payments.ts reads ANY tenant's Stripe payment account and sets
+  // its platform fee (platform admin, cross-tenant); every query names tenantId.
+  'admin/tenant-payments.ts',
   // admin/temporal-namespace.ts manages ANY tenant's Temporal namespace row
   // (platform admin, cross-tenant; TenantTemporalNamespace is
   // INTENTIONALLY_UNSCOPED); every query names tenantId.

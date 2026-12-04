@@ -260,11 +260,20 @@ anyone typing it in.
 
 ### Phase 1b: tenant-web Payments card
 
-- [ ] A "Payments" card on `settings.app.billing.tsx` (currently an
-      `EmptySectionCard`), shown when the `payments` capability is on: Connect /
-      Continue setup, current status, what Stripe still needs, a link to the Stripe
-      dashboard.
-- [ ] Platform admin: set a tenant's `feeBps` / `feeFlatCents` (admin-web).
+- [x] A "Payments" card on `settings.app.billing.tsx`
+      (`features/settings/app/Payments`), shown only when the `payments` capability
+      is explicitly `true` (not the fail-open `hasCapability`: with the flag off the
+      API is 404) and the user has `payment_account:manage`: Set up / Continue
+      setup, status, test-mode badge, what Stripe still needs, Refresh status, a
+      link to the Stripe dashboard. `?stripe=return` re-syncs once;
+      `?stripe=refresh` gets a fresh link and goes straight back to Stripe; both
+      then drop the param.
+- [x] Platform admin: `GET /api/admin/tenants/:tenantId/payment-account` and
+      `PUT .../payment-account/fee` (`handlers/admin/tenant-payments.ts`, audit
+      action `SET_PLATFORM_FEE`), shown as "Online payments" on the admin-web
+      tenant page. The fee lives on the account row, so it can be set only once
+      the tenant has started onboarding (404 `PAYMENT_ACCOUNT_NOT_FOUND` before;
+      it is 0 until then anyway).
 
 ### Phase 2: Pay against a legacy order (hosted Checkout)
 
