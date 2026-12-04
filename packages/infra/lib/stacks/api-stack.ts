@@ -981,8 +981,15 @@ export class ApiStack extends cdk.Stack {
     // needs SES, scoped to the env's sending identity and configuration set.
     if (props.customerPortalEnabled) {
       addApiEnvironment('CUSTOMER_PORTAL_ENABLED', 'true')
-      if (props.customerPortalPublicWebUrl) {
-        addApiEnvironment('CUSTOMER_PORTAL_PUBLIC_WEB_URL', props.customerPortalPublicWebUrl)
+      // The api Lambda's environment is capped at 4 KB (the #1023 deploy failed at
+      // 4118 bytes). portalUrl() falls back to the crew-link, then the feedback
+      // origin, so only set the portal's own var when neither carries it.
+      const portalOrigin = props.customerPortalPublicWebUrl
+      const originAlreadySet =
+        (props.crewLeaderLinkEnabled && props.crewLeaderLinkPublicWebUrl === portalOrigin) ||
+        (props.feedbackEnabled && props.feedbackPublicWebUrl === portalOrigin)
+      if (portalOrigin && !originAlreadySet) {
+        addApiEnvironment('CUSTOMER_PORTAL_PUBLIC_WEB_URL', portalOrigin)
       }
       if (props.portalEmailFromAddress) {
         addApiEnvironment('PORTAL_EMAIL_FROM_ADDRESS', props.portalEmailFromAddress)
@@ -997,8 +1004,10 @@ export class ApiStack extends cdk.Stack {
           // pins the sender.
           `arn:aws:ses:${this.region}:${this.account}:identity/*`,
         ]
+        // No env var: the api names this set as a constant
+        // (PORTAL_EMAIL_CONFIGURATION_SET in apps/api/src/lib/portal-access.ts);
+        // api-stack.test.ts pins the two together.
         if (props.portalEmailConfigurationSet) {
-          addApiEnvironment('PORTAL_EMAIL_CONFIGURATION_SET', props.portalEmailConfigurationSet)
           resources.push(
             `arn:aws:ses:${this.region}:${this.account}:configuration-set/${props.portalEmailConfigurationSet}`,
           )

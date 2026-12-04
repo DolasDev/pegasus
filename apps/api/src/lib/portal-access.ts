@@ -47,11 +47,30 @@ export function isPortalEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['CUSTOMER_PORTAL_ENABLED'] === 'true'
 }
 
-/** The page a customer opens: `<tenant SPA origin>/portal/<token>`. */
+/**
+ * The page a customer opens: `<tenant SPA origin>/portal/<token>`.
+ *
+ * The origin is the tenant SPA, which the crew-link and feedback features
+ * already carry in env. The api Lambda's environment is capped at 4 KB (the
+ * #1023 deploy failed at 4118 bytes), so CDK sets CUSTOMER_PORTAL_PUBLIC_WEB_URL
+ * only when it differs from those, and this falls back to them.
+ */
 export function portalUrl(token: string, env: NodeJS.ProcessEnv = process.env): string {
-  const base = (env['CUSTOMER_PORTAL_PUBLIC_WEB_URL'] ?? '').replace(/\/+$/, '')
-  return `${base}/portal/${token}`
+  const origin =
+    env['CUSTOMER_PORTAL_PUBLIC_WEB_URL'] ||
+    env['CREW_LEADER_LINK_PUBLIC_WEB_URL'] ||
+    env['FEEDBACK_PUBLIC_WEB_URL'] ||
+    ''
+  return `${origin.replace(/\/+$/, '')}/portal/${token}`
 }
+
+/**
+ * SES configuration set for the code email, built by dolas-infra for the invite
+ * rollout. A constant, not env, to keep the api Lambda's environment under 4 KB;
+ * packages/infra grants `ses:SendEmail` on this same name and its test pins the
+ * two together.
+ */
+export const PORTAL_EMAIL_CONFIGURATION_SET = 'pegasus-invite-emails'
 
 /** `j•••@example.com` — enough for the customer to recognise their address. */
 export function emailHint(email: string): string {
@@ -140,13 +159,12 @@ export const defaultPortalDeps: PortalDeps = {
   async sendCodeEmail(e) {
     const from = process.env['PORTAL_EMAIL_FROM_ADDRESS']
     if (!from) throw new Error('PORTAL_EMAIL_FROM_ADDRESS environment variable is not set')
-    const configurationSet = process.env['PORTAL_EMAIL_CONFIGURATION_SET'] || undefined
     const { subject, text, html } = codeEmailContent(e)
     await (_ses ??= new SESv2Client({})).send(
       new SendEmailCommand({
         FromEmailAddress: `${displayName(e.fromName)} <${from}>`,
         Destination: { ToAddresses: [e.to] },
-        ConfigurationSetName: configurationSet,
+        ConfigurationSetName: PORTAL_EMAIL_CONFIGURATION_SET,
         Content: {
           Simple: {
             Subject: { Data: subject, Charset: 'UTF-8' },

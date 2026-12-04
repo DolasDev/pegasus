@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import * as path from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Template, Match } from 'aws-cdk-lib/assertions'
 import * as ec2 from 'aws-cdk-lib/aws-ec2'
@@ -1982,18 +1984,52 @@ describe('ApiStack — customer portal switch (customerPortalEnabled)', () => {
     expect(sesStatements(template)).toEqual([])
   })
 
+  const portalEnvs = (template: Template) =>
+    Object.values(template.findResources('AWS::Lambda::Function'))
+      .map((fn) => (fn.Properties?.Environment?.Variables ?? {}) as Record<string, unknown>)
+      .filter((v) => v.CUSTOMER_PORTAL_ENABLED === 'true')
+
   it('sets the flag, URL and sender only on the api Lambda (and its assistant twin)', () => {
-    const fns = Object.values(synthEnabled().findResources('AWS::Lambda::Function'))
-    const enabled = fns.filter((fn) => {
-      const v = fn.Properties?.Environment?.Variables ?? {}
-      return (
-        v.CUSTOMER_PORTAL_ENABLED === 'true' &&
-        v.CUSTOMER_PORTAL_PUBLIC_WEB_URL === 'https://pegasus-qa.dolas.dev' &&
-        v.PORTAL_EMAIL_FROM_ADDRESS === 'no-reply@pegasus-qa.dolas.dev' &&
-        v.PORTAL_EMAIL_CONFIGURATION_SET === 'pegasus-invite-emails'
-      )
-    })
-    expect(enabled).toHaveLength(2)
+    const envs = portalEnvs(synthEnabled())
+    expect(envs).toHaveLength(2)
+    for (const v of envs) {
+      expect(v.CUSTOMER_PORTAL_PUBLIC_WEB_URL).toBe('https://pegasus-qa.dolas.dev')
+      expect(v.PORTAL_EMAIL_FROM_ADDRESS).toBe('no-reply@pegasus-qa.dolas.dev')
+      // The api Lambda's env is capped at 4 KB: the set name is a constant in the api.
+      expect(v).not.toHaveProperty('PORTAL_EMAIL_CONFIGURATION_SET')
+    }
+  })
+
+  it('skips the portal URL var when the crew-link or feedback origin already carries it', () => {
+    const origin = 'https://pegasus-qa.dolas.dev'
+    for (const extra of [
+      { crewLeaderLinkEnabled: true, crewLeaderLinkPublicWebUrl: origin },
+      { feedbackEnabled: true, feedbackPublicWebUrl: origin },
+    ]) {
+      const envs = portalEnvs(synthEnabled(extra))
+      expect(envs).toHaveLength(2)
+      for (const v of envs) expect(v).not.toHaveProperty('CUSTOMER_PORTAL_PUBLIC_WEB_URL')
+    }
+    // A different origin, or one whose feature is off, is not a fallback.
+    for (const extra of [
+      { crewLeaderLinkEnabled: true, crewLeaderLinkPublicWebUrl: 'https://other.example' },
+      { feedbackEnabled: false, feedbackPublicWebUrl: origin },
+    ]) {
+      for (const v of portalEnvs(synthEnabled(extra))) {
+        expect(v.CUSTOMER_PORTAL_PUBLIC_WEB_URL).toBe(origin)
+      }
+    }
+  })
+
+  it('grants SES on the same configuration set the api names as a constant', () => {
+    const src = readFileSync(
+      path.resolve(__dirname, '../../../../../apps/api/src/lib/portal-access.ts'),
+      'utf8',
+    )
+    const m = /export const PORTAL_EMAIL_CONFIGURATION_SET = '([^']+)'/.exec(src)
+    expect(m?.[1]).toBe('pegasus-invite-emails')
+    const appSrc = readFileSync(path.resolve(__dirname, '../../../bin/app.ts'), 'utf8')
+    expect(appSrc).toContain(`portalEmailConfigurationSet: '${m?.[1]}'`)
   })
 
   it('grants ses:SendEmail pinned to the portal sender address', () => {
