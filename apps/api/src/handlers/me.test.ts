@@ -148,7 +148,7 @@ describe('GET /permissions', () => {
       const body = (await res.json()) as { capabilities: { longhaul: boolean } }
       expect(body.capabilities).toEqual({
         longhaul: true,
-        reporting: false,
+        reporting: true,
         assistant: false,
         support: false,
         payments: false,
@@ -164,7 +164,7 @@ describe('GET /permissions', () => {
       const body = (await res.json()) as { capabilities: { longhaul: boolean } }
       expect(body.capabilities).toEqual({
         longhaul: false,
-        reporting: false,
+        reporting: true,
         assistant: false,
         support: false,
         payments: false,
@@ -181,7 +181,7 @@ describe('GET /permissions', () => {
       const body = (await res.json()) as { capabilities: { longhaul: boolean } }
       expect(body.capabilities).toEqual({
         longhaul: false,
-        reporting: false,
+        reporting: true,
         assistant: false,
         support: false,
         payments: false,

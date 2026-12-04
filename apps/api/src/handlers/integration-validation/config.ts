@@ -15,7 +15,7 @@
 // resolveIntegrationDefinition applies a tenant's own config over GLOBAL over the
 // built-in baseline, per request. On success the GLOBAL overlay cache is also
 // refreshed so the platform-scoped (null-tenant) validate path picks up a GLOBAL
-// publish immediately. Mutations are gated behind INTEGRATION_CONFIG_PUBLISH_ENABLED.
+// publish immediately. Mutations require PublishIntegrationConfig.
 //
 // There is no tenant-plane audit table (writeAuditLog is admin-only); publish,
 // rollback and delete emit a structured logger.info, the convention on this plane.
@@ -44,7 +44,6 @@ import {
 } from '../../integration-validation/registry'
 import { listIntegrationSummaries } from '../../integration-validation/summaries'
 import { runGatePipeline, type GateCorpusCase } from '../../integration-validation/gate-pipeline'
-import { isIntegrationConfigPublishEnabled } from '../../lib/integration-config-feature'
 import {
   RequirementSchema,
   loadPresenceSets,
@@ -141,10 +140,6 @@ function toSummary(row: IntegrationConfigRow) {
   }
 }
 
-function featureDisabled(): boolean {
-  return !isIntegrationConfigPublishEnabled()
-}
-
 /**
  * The stored fields a copy-forward publish — **fork** and **rollback** — must
  * carry from its source row.
@@ -229,12 +224,6 @@ integrationConfigHandler.post(
     return r.data
   }),
   async (c) => {
-    if (featureDisabled()) {
-      return c.json(
-        { error: 'Integration config publishing is not enabled', code: 'FEATURE_DISABLED' },
-        403,
-      )
-    }
     const integrationId = c.req.param('integrationId') ?? ''
     const tenantId = c.get('tenantId')
     if (!tenantId) throw new DomainError('Tenant context required', 'UNAUTHENTICATED')
@@ -420,12 +409,6 @@ integrationConfigHandler.post(
   '/integrations/:integrationId/config/rollback/:version',
   requirePermission(Actions.PublishIntegrationConfig),
   async (c) => {
-    if (featureDisabled()) {
-      return c.json(
-        { error: 'Integration config publishing is not enabled', code: 'FEATURE_DISABLED' },
-        403,
-      )
-    }
     const integrationId = c.req.param('integrationId') ?? ''
     const tenantId = c.get('tenantId')
     if (!tenantId) throw new DomainError('Tenant context required', 'UNAUTHENTICATED')
@@ -501,7 +484,7 @@ integrationConfigHandler.post(
 // caller's tenant scope: copy its mapping/rules/corpus, re-run the gate against the
 // current built-in, and publish it as the tenant's own TENANT config (v1) stamped
 // with fork provenance. Mirrors the workflow "fork to my store" flow. Reuses the
-// PublishIntegrationConfig permission and the INTEGRATION_CONFIG_PUBLISH_ENABLED flag.
+// PublishIntegrationConfig permission.
 //
 // `?force=true` makes fork a REFRESH as well as a seed (sdk-feedback 0030 part B).
 // Without it a tenant that already owns an overlay gets 409 and is stuck: fork is
@@ -515,12 +498,6 @@ integrationConfigHandler.post(
   '/integrations/:integrationId/config/fork',
   requirePermission(Actions.PublishIntegrationConfig),
   async (c) => {
-    if (featureDisabled()) {
-      return c.json(
-        { error: 'Integration config publishing is not enabled', code: 'FEATURE_DISABLED' },
-        403,
-      )
-    }
     const integrationId = c.req.param('integrationId') ?? ''
     const tenantId = c.get('tenantId')
     if (!tenantId) throw new DomainError('Tenant context required', 'UNAUTHENTICATED')
@@ -655,12 +632,6 @@ integrationConfigHandler.delete(
   '/integrations/:integrationId/config',
   requirePermission(Actions.PublishIntegrationConfig),
   async (c) => {
-    if (featureDisabled()) {
-      return c.json(
-        { error: 'Integration config publishing is not enabled', code: 'FEATURE_DISABLED' },
-        403,
-      )
-    }
     const integrationId = c.req.param('integrationId') ?? ''
     const tenantId = c.get('tenantId')
     if (!tenantId) throw new DomainError('Tenant context required', 'UNAUTHENTICATED')

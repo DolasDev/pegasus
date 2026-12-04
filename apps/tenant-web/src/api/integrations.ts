@@ -175,7 +175,7 @@ export async function getIntegrationConfig(integrationId: string): Promise<Integ
 // Mutations — fork / validate / publish / versions / rollback.
 //
 // All live on the dual-auth m2m plane and accept a Cognito session, gated by
-// PublishIntegrationConfig + the INTEGRATION_CONFIG_PUBLISH_ENABLED flag.
+// PublishIntegrationConfig.
 // Mirror apps/api/src/handlers/integration-validation/config.ts.
 // ---------------------------------------------------------------------------
 

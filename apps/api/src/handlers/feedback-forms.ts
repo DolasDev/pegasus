@@ -12,9 +12,6 @@
 // definition is a question list, validated by lib/feedback-form. There is no
 // golden-corpus/gate pipeline — the "does a response satisfy this" contract is
 // the compiled payload-schema the public endpoint enforces at submit time.
-//
-// The whole surface is gated by FEEDBACK_ENABLED — every route 404s when the
-// feature is off, so the registry simply does not exist until ops flips it.
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
@@ -26,7 +23,6 @@ import type { AppEnv } from '../types'
 import { Actions } from '../authz/actions'
 import { dualAuthMiddleware } from '../middleware/dual-auth'
 import { requirePermission } from '../middleware/rbac'
-import { isFeedbackEnabled } from '../lib/feedback-feature'
 import { validateFormDefinition } from '../lib/feedback-form'
 import {
   createFeedbackFormRepository,
@@ -76,14 +72,6 @@ function toSummary(row: FeedbackFormRow) {
 export const feedbackFormsHandler = new Hono<AppEnv>()
 
 feedbackFormsHandler.use('*', dualAuthMiddleware)
-
-// Feature gate: the entire surface 404s when the master switch is off.
-feedbackFormsHandler.use('*', async (c, next) => {
-  if (!isFeedbackEnabled()) {
-    return c.json({ error: 'Feedback is not enabled', code: 'NOT_FOUND' }, 404)
-  }
-  await next()
-})
 
 function validKey(formKey: string): boolean {
   return FORM_KEY_RE.test(formKey)

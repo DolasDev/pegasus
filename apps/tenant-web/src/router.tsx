@@ -266,11 +266,10 @@ const invoicesRoute = createRoute({
 
 // Reporting deliberately carries NO requireRole guard. The action is granted to
 // the viewer baseline and every human persona, so a role list here would be
-// vacuous. The meaningful gates are server-side: the Cedar action, each
-// dataset's own permission, and the REPORTING_ENABLED flag. The nav entry is
-// hidden via `report:read` + the `reporting` capability (AppShell), and the page
-// itself degrades to an "not available" message when the catalog endpoint 404s,
-// so reaching this route directly with the feature off is handled.
+// vacuous. The meaningful gates are server-side: the Cedar action and each
+// dataset's own permission. The nav entry is hidden via `report:read` + the
+// `reporting` capability (AppShell), and the page degrades to a "not available"
+// message if the catalog endpoint fails.
 const reportingRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/reporting',

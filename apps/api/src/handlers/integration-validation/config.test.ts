@@ -11,8 +11,6 @@
 //     covered by dual-auth.test.ts. buildApp picks roleNames/userId per test.
 //   - requirePermission is NOT mocked — the real implementation enforces RBAC.
 //
-// The INTEGRATION_CONFIG_PUBLISH_ENABLED master switch is driven via process.env:
-// enabled by default in beforeEach, flipped off for the FEATURE_DISABLED cases.
 // ---------------------------------------------------------------------------
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -233,7 +231,6 @@ describe('integration-config handler', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     process.env['AUTHZ_OFFLINE'] = 'true'
-    process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'true'
     _clearAuthzCache()
     mockGetBuiltInDefinition.mockReturnValue(baseDef)
     mockGetFloor.mockReturnValue({ floor: 'shipment_status_update' })
@@ -314,12 +311,6 @@ describe('integration-config handler', () => {
       expect(((await json(res)).data as JsonBody)['ok']).toBe(false)
     })
 
-    it('is available even when the publish master switch is off', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      const res = await buildApp().request(`${PATH}/validate`, post(validBody))
-      expect(res.status).toBe(200)
-    })
-
     it('hands a fetch block to the gate on the DRY-RUN path too', async () => {
       // Its own test because this is a SEPARATE handler from the publish path,
       // with the same trap: `fetch` undestructured resolves to the global fetch
@@ -344,14 +335,6 @@ describe('integration-config handler', () => {
   // ── POST /config (publish) ──────────────────────────────────────────────────
 
   describe('POST /config', () => {
-    it('returns 403 FEATURE_DISABLED when the master switch is off', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      const res = await buildApp().request(PATH, post(validBody))
-      expect(res.status).toBe(403)
-      expect((await json(res)).code).toBe('FEATURE_DISABLED')
-      expect(mockRepo.publish).not.toHaveBeenCalled()
-    })
-
     it('returns 400 on a malformed body', async () => {
       const res = await buildApp().request(PATH, post({ mapping: {}, rules: {}, corpus: 'nope' }))
       expect(res.status).toBe(400)
@@ -548,13 +531,6 @@ describe('integration-config handler', () => {
       expect(res.status).toBe(404)
       expect((await json(res)).code).toBe('NOT_FOUND')
     })
-
-    it('is readable when the publish master switch is off (read is not gated)', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      mockRepo.findActiveForScope.mockResolvedValue(configRow)
-      const res = await buildApp().request(PATH)
-      expect(res.status).toBe(200)
-    })
   })
 
   // ── GET /config/versions ─────────────────────────────────────────────────────
@@ -588,13 +564,6 @@ describe('integration-config handler', () => {
   describe('POST /config/rollback/:version', () => {
     beforeEach(() => {
       mockRepo.findVersion.mockResolvedValue(configRow)
-    })
-
-    it('returns 403 FEATURE_DISABLED when the master switch is off', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      const res = await buildApp().request(`${PATH}/rollback/2`, post())
-      expect(res.status).toBe(403)
-      expect((await json(res)).code).toBe('FEATURE_DISABLED')
     })
 
     it('returns 403 without PublishIntegrationConfig (viewer)', async () => {
@@ -675,14 +644,6 @@ describe('integration-config handler', () => {
         forkedFromConfigId: globalRow.id,
         forkedFromVersion: globalRow.version,
       })
-    })
-
-    it('returns 403 FEATURE_DISABLED when the master switch is off', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      const res = await buildApp().request(FORK, post())
-      expect(res.status).toBe(403)
-      expect((await json(res)).code).toBe('FEATURE_DISABLED')
-      expect(mockRepo.publish).not.toHaveBeenCalled()
     })
 
     it('returns 403 without PublishIntegrationConfig (viewer)', async () => {
@@ -924,14 +885,6 @@ describe('integration-config handler', () => {
       mockRepo.countScope.mockResolvedValue(2)
       mockRepo.countOtherTenantOverlays.mockResolvedValue(0)
       mockRepo.deleteScope.mockResolvedValue(2)
-    })
-
-    it('returns 403 FEATURE_DISABLED when the master switch is off', async () => {
-      process.env['INTEGRATION_CONFIG_PUBLISH_ENABLED'] = 'false'
-      const res = await buildApp().request(DEL, del())
-      expect(res.status).toBe(403)
-      expect((await json(res)).code).toBe('FEATURE_DISABLED')
-      expect(mockRepo.deleteScope).not.toHaveBeenCalled()
     })
 
     it('returns 403 without PublishIntegrationConfig (viewer can read but not delete)', async () => {

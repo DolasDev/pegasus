@@ -28,8 +28,8 @@
 // costs nothing; only a cold/scaled-out container pays a DB read + KMS decrypt
 // (~15-50ms) in place of a token round-trip (~100-500ms).
 //
-// L2 is opt-in via OUTBOUND_OAUTH_SHARED_CACHE_ENABLED (default off) — see
-// lib/outbound-oauth-feature.ts for why it ships dark.
+// L2 is always on (its OUTBOUND_OAUTH_SHARED_CACHE_ENABLED switch was retired
+// once it ran in staging and prod); lib/outbound-call.ts wires it.
 //
 // Every outcome emits a structured log line (`outbound oauth token`) carrying the
 // container id, because before this there was NO production signal distinguishing

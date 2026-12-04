@@ -4380,3 +4380,9 @@ and the documents/outbox stacks still bake `DATABASE_URL` in.
 Measure the live size with:
 
     aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"
+
+Five master switches that had been on in staging and prod for months were retired
+(~175 bytes): `FEEDBACK_ENABLED`, `CREW_LEADER_LINK_ENABLED`, `REPORTING_ENABLED`,
+`INTEGRATION_CONFIG_PUBLISH_ENABLED`, `OUTBOUND_OAUTH_SHARED_CACHE_ENABLED`. When a
+staging-only switch reaches prod and has stayed on, retire it the same way: delete the
+check, the CDK prop and the env var.

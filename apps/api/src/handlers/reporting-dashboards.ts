@@ -32,10 +32,7 @@ import { isValidSlug, validateDefinition } from '../reporting/definition-validat
 
 export const reportingDashboardsHandler = new Hono<AppEnv>()
 
-// No feature gate here: this router is mounted INSIDE reportingHandler (see
-// handlers/reporting.ts), whose `use('*')` REPORTING_ENABLED gate therefore
-// already covers every route below. Adding a second one would be dead code that
-// reads as though it were load-bearing.
+// Mounted INSIDE reportingHandler (see handlers/reporting.ts).
 
 async function permissionSet(c: Context<AppEnv>): Promise<Set<string>> {
   const principal = c.get('principal')

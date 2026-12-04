@@ -207,7 +207,6 @@ describe.skipIf(!hasDb)('crew links (integration)', () => {
   })
 
   beforeEach(async () => {
-    process.env['CREW_LEADER_LINK_ENABLED'] = 'true'
     process.env['CREW_LEADER_LINK_PUBLIC_WEB_URL'] = 'https://tenant.example/'
     process.env['RINGCENTRAL_ENABLED'] = 'true'
     exec.mockReset()
@@ -287,8 +286,6 @@ describe.skipIf(!hasDb)('crew links (integration)', () => {
     process.env['RINGCENTRAL_ENABLED'] = 'false'
     expect(await available('driver')).toBe(false)
     process.env['RINGCENTRAL_ENABLED'] = 'true'
-    process.env['CREW_LEADER_LINK_ENABLED'] = 'false'
-    expect(await available('driver')).toBe(false)
   })
 
   it('mints a link to the tenant SPA, storing only the hash', async () => {
@@ -488,12 +485,6 @@ describe.skipIf(!hasDb)('crew links (integration)', () => {
     // Storage work has no customer address.
     expect(job.activities[1]!.address).toBeNull()
     expect(JSON.stringify(job)).not.toContain('Customer Name')
-  })
-
-  it('404s the whole surface when the feature is off', async () => {
-    const { token, session } = await signIn()
-    process.env['CREW_LEADER_LINK_ENABLED'] = 'false'
-    expect((await getJob(token, session)).status).toBe(404)
   })
 
   // ── Writes ─────────────────────────────────────────────────────────────────
