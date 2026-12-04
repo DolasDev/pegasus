@@ -1142,16 +1142,16 @@ export class ApiStack extends cdk.Stack {
         'TemporalCloudSecret',
         props.temporalCloudSecretArn,
       )
-      // Inject the apiKey JSON field as a plaintext env var. CloudFormation
-      // resolves the secretsmanager:GetSecretValue dynamic reference at
-      // deploy time; the Lambda boots with a literal string and the client
-      // (lib/temporal-client.ts) reads it from `process.env`. Matches the
-      // DATABASE_URL pattern above — no AWS SDK call needed at runtime.
-      addApiEnvironment(
-        'TEMPORAL_CLOUD_API_KEY',
-        temporalSecret.secretValueFromJson('apiKey').unsafeUnwrap(),
-      )
+      // The ARN, not the key: lib/temporal-client.ts reads the `apiKey` field at
+      // runtime and re-reads it every 5 minutes. Baking the key in as plaintext
+      // (426 bytes) put the api Lambda's environment over Lambda's 4 KB cap, and
+      // a runtime read lets a rotated key reach warm containers without a
+      // redeploy. addApiEnvironment copies the var to the assistant and
+      // support-triage functions, so they get the read grant too.
+      addApiEnvironment('TEMPORAL_CLOUD_SECRET_ARN', temporalSecret.secretArn)
       temporalSecret.grantRead(apiFunction)
+      temporalSecret.grantRead(assistantFunction)
+      if (supportTriageFunction) temporalSecret.grantRead(supportTriageFunction)
 
       // -----------------------------------------------------------------------
       // Workflow-execution reconcile poller (Phase 2 Unit 6.5)
@@ -1189,7 +1189,7 @@ export class ApiStack extends cdk.Stack {
             TEMPORAL_ADDRESS: props.temporalAddress,
             TEMPORAL_NAMESPACE: props.temporalNamespace,
             TEMPORAL_TASK_QUEUE: props.temporalTaskQueue,
-            TEMPORAL_CLOUD_API_KEY: temporalSecret.secretValueFromJson('apiKey').unsafeUnwrap(),
+            TEMPORAL_CLOUD_SECRET_ARN: temporalSecret.secretArn,
           },
           bundling: {
             minify: true,
@@ -1276,7 +1276,7 @@ export class ApiStack extends cdk.Stack {
             TEMPORAL_ADDRESS: props.temporalAddress,
             TEMPORAL_NAMESPACE: props.temporalNamespace,
             TEMPORAL_TASK_QUEUE: props.temporalTaskQueue,
-            TEMPORAL_CLOUD_API_KEY: temporalSecret.secretValueFromJson('apiKey').unsafeUnwrap(),
+            TEMPORAL_CLOUD_SECRET_ARN: temporalSecret.secretArn,
             WORKFLOW_TOKEN_KMS_KEY_ID: workflowTokenKey.keyId,
           },
           bundling: {
@@ -1372,7 +1372,7 @@ export class ApiStack extends cdk.Stack {
           TEMPORAL_ADDRESS: props.temporalAddress,
           TEMPORAL_NAMESPACE: props.temporalNamespace,
           TEMPORAL_TASK_QUEUE: props.temporalTaskQueue,
-          TEMPORAL_CLOUD_API_KEY: temporalSecret.secretValueFromJson('apiKey').unsafeUnwrap(),
+          TEMPORAL_CLOUD_SECRET_ARN: temporalSecret.secretArn,
           WORKFLOW_TOKEN_KMS_KEY_ID: workflowTokenKey.keyId,
           PEGII_TOKEN_KMS_KEY_IDS: pegiiTokenSigningKey.keyId,
           ...(props.pegiiTokenIssuer ? { PEGII_TOKEN_ISSUER: props.pegiiTokenIssuer } : {}),

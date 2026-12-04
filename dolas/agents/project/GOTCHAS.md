@@ -4369,7 +4369,9 @@ functions. Before adding one:
 - or put a fixed value in code as a constant;
 - or read it from Secrets Manager or SSM at runtime.
 
-The biggest single var is `TEMPORAL_CLOUD_API_KEY` (426 bytes, a plaintext secret).
+The Temporal platform key (426 bytes, once baked in as plaintext) moved to a runtime
+read from `TEMPORAL_CLOUD_SECRET_ARN` in the next PR, freeing ~330 bytes. `DATABASE_URL`
+and `WORKFLOW_BROKER_SECRET` are still baked in.
 Measure the live size with:
 
     aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"
