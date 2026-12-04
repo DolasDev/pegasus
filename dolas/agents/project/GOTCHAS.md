@@ -4352,3 +4352,24 @@ lockfile diff shows a package you didn't touch, name it in the PR.
 `@aws-sdk/core` / `@smithy/*` packages beside the ones the other clients use (19 extra
 packages here). Install with the exact version the existing clients resolve to (e.g.
 `@3.1161.0`), then confirm the lockfile adds only the one package.
+
+## The api Lambda's environment is at the 4 KB limit
+
+Lambda caps a function's environment at 4 KB, measured as the serialized JSON of
+names plus values. Staging's `ApiFunction` was at 3904 bytes when #1023 added four
+portal vars, and the merge's Deploy failed at **4118 bytes** (`UPDATE_FAILED ...
+exceeded the 4KB limit`). Unit and CDK tests can't catch this, because the values are
+tokens until deploy. #1023's follow-up dropped two of those vars, which left about
+100 bytes of headroom.
+
+`addApiEnvironment` also copies every var to the assistant and support-triage
+functions. Before adding one:
+
+- reuse a value that's already set;
+- or put a fixed value in code as a constant;
+- or read it from Secrets Manager or SSM at runtime.
+
+The biggest single var is `TEMPORAL_CLOUD_API_KEY` (426 bytes, a plaintext secret).
+Measure the live size with:
+
+    aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"

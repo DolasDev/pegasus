@@ -24,6 +24,26 @@ describe('portal-access helpers', () => {
     )
   })
 
+  it('falls back to the crew-link, then the feedback origin (4 KB env cap)', () => {
+    const crew = 'https://crew.example/'
+    const feedback = 'https://feedback.example'
+    expect(
+      portalUrl('cpl_x', {
+        CREW_LEADER_LINK_PUBLIC_WEB_URL: crew,
+        FEEDBACK_PUBLIC_WEB_URL: feedback,
+      }),
+    ).toBe('https://crew.example/portal/cpl_x')
+    expect(portalUrl('cpl_x', { FEEDBACK_PUBLIC_WEB_URL: feedback })).toBe(
+      'https://feedback.example/portal/cpl_x',
+    )
+    expect(
+      portalUrl('cpl_x', {
+        CUSTOMER_PORTAL_PUBLIC_WEB_URL: 'https://a.example',
+        CREW_LEADER_LINK_PUBLIC_WEB_URL: crew,
+      }),
+    ).toBe('https://a.example/portal/cpl_x')
+  })
+
   it('hints an address without revealing it', () => {
     expect(emailHint('jane@example.com')).toBe('j•••@example.com')
     expect(emailHint('broken')).toBe('•••')
@@ -60,7 +80,6 @@ describe('defaultPortalDeps (AWS calls)', () => {
 
   it('sends the code email through SES with the configured sender and config set', async () => {
     process.env['PORTAL_EMAIL_FROM_ADDRESS'] = 'no-reply@pegasus-qa.dolas.dev'
-    process.env['PORTAL_EMAIL_CONFIGURATION_SET'] = 'pegasus-invite-emails'
     const send = vi.spyOn(SESv2Client.prototype, 'send').mockResolvedValue({} as never)
     await defaultPortalDeps.sendCodeEmail({
       to: 'jane@example.com',
