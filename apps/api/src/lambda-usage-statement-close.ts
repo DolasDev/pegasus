@@ -15,10 +15,13 @@ import type { PrismaClient } from '@prisma/client'
 import { db } from './db'
 import { createLogger } from './lib/logger'
 import { closeUsageStatements } from './lib/usage/statement-close'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-usage-statement-close')
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const result = await closeUsageStatements(db as unknown as PrismaClient)
 
   logger.info('Usage statement close complete', {

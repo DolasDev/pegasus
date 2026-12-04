@@ -51,15 +51,24 @@ import {
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { createLogger } from '../lib/logger'
+import { ensureRuntimeSecrets } from '../lib/runtime-secrets'
 import { escapeFilterValue } from './list-users-filter'
 
 const logger = createLogger('pegasus-pre-sign-up')
 
-// Shared clients pool connections across warm invocations. As in pre-token.ts,
-// the DATABASE_URL fallback prevents a module-level throw that would break test
-// mocking (vi.mock replaces the constructor, but process.env is read first).
-const adapter = new PrismaPg({ connectionString: process.env['DATABASE_URL'] ?? '' })
-const db = new PrismaClient({ adapter })
+// Shared clients pool connections across warm invocations.
+let _db: PrismaClient | undefined
+// Created on first use, after ensureRuntimeSecrets() has put DATABASE_URL in
+// process.env (CDK passes only the secret's name: lib/runtime-secrets.ts). The
+// '' fallback keeps a missing value from throwing at construction.
+const db: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    _db ??= new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env['DATABASE_URL'] ?? '' }),
+    })
+    return Reflect.get(_db, prop, _db) as unknown
+  },
+})
 const cognitoClient = new CognitoIdentityProviderClient({})
 
 // ---------------------------------------------------------------------------
@@ -124,6 +133,10 @@ export const handler: PreSignUpTriggerHandler = async (event) => {
   if (event.triggerSource !== 'PreSignUp_ExternalProvider') {
     return event
   }
+
+  // After the native branch, so a Secrets Manager failure can never block an
+  // invited user's account creation.
+  await ensureRuntimeSecrets()
 
   const userPoolId = event.userPoolId
   const userName = event.userName

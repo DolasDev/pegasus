@@ -28,6 +28,7 @@ import {
   markWebhookEventFailed,
 } from './repositories/messaging.repository'
 import type { CaptureJob } from './lib/ringcentral-queue'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-capture')
 
@@ -88,6 +89,8 @@ async function processRecord(record: SQSRecord): Promise<number> {
 }
 
 export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const batchItemFailures: { itemIdentifier: string }[] = []
   let emitted = 0
   for (const record of event.Records) {

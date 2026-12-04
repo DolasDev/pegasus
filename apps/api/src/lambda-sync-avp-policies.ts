@@ -15,6 +15,7 @@
 
 import { syncAllTenantPolicies } from './lib/authz-sync'
 import { createLogger } from './lib/logger'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-sync-avp-policies')
 
@@ -22,6 +23,8 @@ export async function handler(): Promise<{
   tenantsAttempted: number
   tenantsSucceeded: number
 }> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const result = await syncAllTenantPolicies()
 
   logger.info('Reconciliation finished', {

@@ -4375,8 +4375,14 @@ and `WORKFLOW_BROKER_SECRET` followed: the api functions get `<VAR>_SECRET_ID` (
 secret's name) and `apps/api/src/lib/runtime-secrets.ts` loads the value into
 `process.env` before the first event (~120 bytes freed). To add another secret, add its
 var to `RUNTIME_SECRET_VARS` and pass `<VAR>_SECRET_ID` plus `grantRead` in CDK; never
-`unsafeUnwrap()` into the api env. The other api-stack Lambdas, the Cognito triggers,
-and the documents/outbox stacks still bake `DATABASE_URL` in.
+`unsafeUnwrap()` into the api env. Every other Lambda built from apps/api (crons, queue
+workers, the Cognito triggers, the document converter, the integration-event mapper)
+followed too: each awaits `ensureRuntimeSecrets()` first thing in its handler, and the
+Cognito triggers create their Prisma client lazily (pre-sign-up only after its
+native-sign-up early return, so a Secrets Manager failure never blocks an invite). An
+infra test fails if any stack calls `unsafeUnwrap()`. A NEW Lambda entry point must
+await `ensureRuntimeSecrets()` (or `prepareRuntime()`) before touching `db`, or it
+throws "DATABASE_URL environment variable is not set".
 Measure the live size with:
 
     aws lambda get-function-configuration ... --query Environment.Variables | python3 -c "import json,sys;print(len(json.dumps(json.load(sys.stdin),separators=(',',':'))))"

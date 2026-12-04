@@ -11,6 +11,7 @@ import {
   markVariantFailed,
 } from './repositories/document-variant.repository'
 import { db } from './db'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-document-converter')
 const s3 = new S3Client({})
@@ -18,6 +19,8 @@ const s3 = new S3Client({})
 const VARIANTS: DocumentVariantKind[] = ['THUMB', 'WEB']
 
 export async function handler(event: S3Event): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   for (const record of event.Records) {
     const bucket = record.s3.bucket.name
     const key = decodeURIComponent(record.s3.object.key.replace(/\+/g, ' '))

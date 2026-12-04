@@ -32,6 +32,7 @@ import { CloudWatchClient, PutMetricDataCommand } from '@aws-sdk/client-cloudwat
 import { db } from './db'
 import { createLogger } from './lib/logger'
 import { getActiveTariffCoverageDays } from './repositories'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-tariff-check')
 const cloudwatch = new CloudWatchClient({})
@@ -103,6 +104,8 @@ async function probeNextArtifact(nextRateYear: number): Promise<void> {
 }
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   // Reliable duty: publish the coverage-days gauge (0 when nothing is ACTIVE).
   const coverageDays = await getActiveTariffCoverageDays(db, TARIFF_CODE)
   logger.info('400NG tariff coverage checked', { tariffCode: TARIFF_CODE, coverageDays })

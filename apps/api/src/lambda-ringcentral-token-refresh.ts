@@ -33,6 +33,7 @@ import {
   markTokenExpired,
   updateConnectionHealth,
 } from './repositories/messaging.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-credential-check')
 
@@ -40,6 +41,8 @@ const logger = createLogger('pegasus-ringcentral-credential-check')
 export const EXTENSION_INFO_PATH = '/restapi/v1.0/account/~/extension/~'
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const config = readOAuthConfig()
   if (!config) {
     logger.info('RingCentral integration disabled — skipping credential check')

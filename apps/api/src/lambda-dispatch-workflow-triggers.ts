@@ -150,6 +150,7 @@ import {
 import { createWorkflowRepository } from './repositories/workflow.repository'
 import { createWorkflowExecutionRepository } from './repositories/workflow-execution.repository'
 import type { WorkflowTriggerMode } from './repositories/workflow-trigger.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-dispatch-workflow-triggers')
 const cloudwatch = new CloudWatchClient({})
@@ -874,6 +875,8 @@ export async function handler(event?: unknown): Promise<{
   scheduleFired: number
   runnersLaunched: number
 }> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const counts: MetricCounts = {
     dispatched: 0,
     fired: 0,

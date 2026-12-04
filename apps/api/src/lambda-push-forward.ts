@@ -35,6 +35,7 @@ import { db } from './db'
 import { createLogger } from './lib/logger'
 import { deliverPushRows } from './lib/push-deliver'
 import { listPendingPush } from './repositories/push-outbox.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-push-forward')
 
@@ -42,6 +43,8 @@ const logger = createLogger('pegasus-push-forward')
 const BATCH_LIMIT = 100
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const pending = await listPendingPush(db, BATCH_LIMIT)
   if (pending.length === 0) {
     logger.info('No pending push notifications')

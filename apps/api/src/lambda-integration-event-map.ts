@@ -32,6 +32,7 @@ import { db } from './db'
 import { emitTenantEvent } from './lib/domain-events'
 import { applyPaperworkTaskCompleted } from './lib/paperwork-received'
 import { createLogger } from './lib/logger'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-integration-event-map')
 
@@ -147,6 +148,8 @@ async function processRecord(record: SQSRecord): Promise<void> {
 }
 
 export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const batchItemFailures: { itemIdentifier: string }[] = []
   for (const record of event.Records) {
     try {

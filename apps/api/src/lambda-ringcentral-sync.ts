@@ -19,10 +19,13 @@ import { kickTriggerDispatcher } from './lib/trigger-dispatch-kick'
 import { syncConnection } from './services/ringcentral/sync'
 import { RateLimitError } from './services/ringcentral/client'
 import { listActiveConnections } from './repositories/messaging.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-sync')
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const config = readOAuthConfig()
   if (!config) {
     logger.info('RingCentral integration disabled — skipping reconciliation sync')
