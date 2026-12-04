@@ -117,6 +117,23 @@ Staff can see the link, its tasks and its audit trail on the order.
 - SES production access + DMARC (Phase 0): needs Steve's AWS SSO. Until then the real
   sender can only reach verified addresses.
 - Staging smoke of the Typst render Lambda (PR #1020), also needs AWS SSO.
-- Archive `plans/in-progress/typst-render.md` after that smoke.
+- Archive `plans/completed/typst-render.md` after that smoke.
 - Staging smoke of this branch after merge: ensure a link with a verified address,
   receive the code, sign in.
+
+## After merge (2026-12-04)
+
+- **#1023 broke Deploy.** Staging's api Lambda environment measured 4118 bytes, over
+  Lambda's 4 KB cap. **#1027** dropped `CUSTOMER_PORTAL_PUBLIC_WEB_URL` (the url falls
+  back to the crew-link, then the feedback origin) and `PORTAL_EMAIL_CONFIGURATION_SET`
+  (now a code constant). **#1028** moved the Temporal platform key to a runtime
+  Secrets Manager read for headroom. GOTCHAS records the cap.
+- **SDK 0.74.0 published** (`sdk-python-v0.74.0`, release run success).
+- **Staging smoke PASSED.**
+  - Link `SMOKE-PORTAL-1` was ensured through the SDK (`qa` profile): created, KMS
+    seal OK, url on the crew-link origin.
+  - The code email arrived from `no-reply@pegasus-qa.dolas.dev` at a
+    sandbox-verified address. Steve signed in and saw the home page.
+  - Audit trail: `link.created` → `otp.sent` → `otp.verified`, with the API Gateway
+    source IP and user agent.
+  - The link was revoked afterwards.

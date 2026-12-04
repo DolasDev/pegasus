@@ -28,7 +28,7 @@ import {
 //   3. Home: the company, the order reference and the customer's open tasks.
 //      Phase 1 has no task kinds yet; e-signing arrives next.
 //
-// Built for a phone first. Plan: plans/in-progress/customer-portal-access.md.
+// Built for a phone first. Plan: plans/completed/customer-portal-access.md.
 // ---------------------------------------------------------------------------
 
 const RESEND_COOLDOWN_S = 30

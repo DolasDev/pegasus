@@ -2,7 +2,7 @@
 // Template lint — friendly, early errors before a compile is attempted.
 //
 // NOT the security boundary. A computed import (`"@pre" + "view/..."`) slips
-// past any text scan (spike, plans/in-progress/typst-render.md); what actually
+// past any text scan (spike, plans/completed/typst-render.md); what actually
 // stops a package download is the render Lambda having no network, plus the
 // child process's blackholed proxy env (child.ts). This lint exists so a
 // template author gets "packages are not available" instead of a network

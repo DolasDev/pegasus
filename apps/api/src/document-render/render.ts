@@ -5,7 +5,7 @@
 // with no time limit, and `worker.terminate()` does not return while it runs
 // (spike: still blocked after 40 s). Only SIGKILL on a process bounds it.
 //
-// Sandbox layers (plans/in-progress/typst-render.md K3/K4):
+// Sandbox layers (plans/completed/typst-render.md K3/K4):
 //   1. The render Lambda has no network (isolated subnets, no egress rules) —
 //      the control that actually stops `@preview` package downloads.
 //   2. The child gets an EMPTY environment plus a blackholed proxy, so even
