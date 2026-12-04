@@ -2,9 +2,9 @@
 # rotate-platform-key.sh — rotate the PLATFORM Temporal key of one env, the key
 # in pegasus/<env>/temporal-cloud that the API, reconcile and dispatcher
 # Lambdas, the stdlib worker and the tenant runners use. It is the one Temporal
-# key that can't rotate itself: CloudFormation bakes it into the Lambdas at
-# deploy time and ECS injects it at task start (see scripts/temporal/README.md,
-# "Keys that expire"). The daily provisioner run alarms 30 days before it
+# key that can't rotate itself. The Lambdas re-read it from the secret every
+# 5 minutes; ECS injects it at task start, so the worker needs a restart (see
+# scripts/temporal/README.md, "Keys that expire"). The daily provisioner run alarms 30 days before it
 # expires (pegasus-temporal-key-expiry-platform), reading the secret's
 # `expiresAt` TAG, which this script keeps current.
 #
@@ -19,7 +19,7 @@
 #   3. PutSecretValue on pegasus/<env>/temporal-cloud, keeping every other JSON
 #      field. AWSPREVIOUS keeps the old value.
 #   4. Tags the secret expiresAt=<new expiry> and keyId=<new id>.
-#   5. PRINTS (doesn't run) the follow-up: redeploy, restart the worker, and
+#   5. PRINTS (doesn't run) the follow-up: wait for the Lambdas, restart the worker, and
 #      only then, at least 24 h later, delete the old key.
 #
 # --tag-only: sets the expiresAt/keyId tags from the key Temporal Cloud has
@@ -152,10 +152,10 @@ cat <<EOF
 Done ($E): $SECRET_NAME now holds key $NEW_ID (expires $NEW_EXPIRY).
 Nothing uses it yet. Finish the rotation, in order:
 
-  1. Redeploy the API stack (it bakes the key into the API, reconcile and
-     dispatcher Lambdas): GitHub → Actions → Deploy → Run workflow, target = api.
-     That deploys staging, then prod; the other env re-deploys with its own
-     unchanged key.
+  1. Nothing to deploy for the Lambdas: the API, assistant, reconcile,
+     dispatcher and task-sweeper Lambdas re-read the secret within 5 minutes
+     (lib/temporal-client.ts). Their logs show "temporal platform key changed
+     in Secrets Manager" when a warm container switches.
   2. Restart the stdlib worker so its tasks re-read the secret:
        aws ecs update-service --profile $PROFILE --region $REGION \\
          --cluster pegasus-temporal-worker-$E --service pegasus-temporal-worker-$E \\
@@ -167,5 +167,5 @@ Nothing uses it yet. Finish the rotation, in order:
 
 Rollback before step 4: the old key still works. Restore it with
   aws secretsmanager update-secret-version-stage ... (AWSPREVIOUS → AWSCURRENT),
-re-tag with --tag-only, and redeploy.
+re-tag with --tag-only, and restart the worker (the Lambdas follow within 5 minutes).
 EOF

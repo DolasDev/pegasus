@@ -9,13 +9,16 @@
 // ────────────────
 // * Production (staging / prod): API-key auth against Temporal Cloud. The key
 //   lives in Secrets Manager at `pegasus/{env}/temporal-cloud` as JSON
-//   `{ "apiKey": "<jwt>" }`. CDK extracts the `apiKey` field via Secrets
-//   Manager dynamic reference and injects it as the env var
-//   TEMPORAL_CLOUD_API_KEY — the same pattern DATABASE_URL uses. No AWS
-//   SDK call required at runtime. `Connection.connect({ tls: true, apiKey,
-//   metadata: { 'temporal-namespace': namespace } })` is the Cloud shape
-//   (see hello-world-mtls samples; mTLS uses certs but API-key auth replaces
-//   the cert pair with the apiKey field).
+//   `{ "apiKey": "<jwt>" }`. CDK passes the secret's ARN as
+//   TEMPORAL_CLOUD_SECRET_ARN and the key is read at RUNTIME, re-read every
+//   SHARED_KEY_TTL_MS. It used to be baked into the env as plaintext, but the
+//   api Lambda's environment hit Lambda's 4 KB cap, and a runtime read also
+//   lets a rotated key (scripts/temporal/rotate-platform-key.sh) reach warm
+//   containers without a redeploy. The connection takes `apiKey` as a
+//   FUNCTION, so the cached connection picks up a refreshed key on its next
+//   RPC. TEMPORAL_CLOUD_API_KEY, when set, still wins (local runs).
+//   `Connection.connect({ tls: true, apiKey, metadata: { 'temporal-namespace':
+//   namespace } })` is the Cloud shape.
 // * Local dev: when `TEMPORAL_ADDRESS` is unset (or set to localhost),
 //   connects without TLS or auth — matches `docker-compose.temporal.yml`'s
 //   bare dev server on `localhost:7233`.
@@ -47,6 +50,7 @@
 //     retries the call ONCE.
 // ---------------------------------------------------------------------------
 
+import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { Client, Connection, isGrpcServiceError } from '@temporalio/client'
 import { db } from '../db'
 import {
@@ -253,8 +257,74 @@ export function temporalTaskQueue(): string {
   return process.env['TEMPORAL_TASK_QUEUE'] || 'pegasus-stdlib-dev'
 }
 
-function temporalCloudApiKey(): string | undefined {
-  return process.env['TEMPORAL_CLOUD_API_KEY'] || undefined
+// ---------------------------------------------------------------------------
+// Shared (platform) API key
+// ---------------------------------------------------------------------------
+
+/** How long a key read from Secrets Manager is used before it is re-read. */
+export const SHARED_KEY_TTL_MS = 5 * 60_000
+
+let _sharedKey: { value: string; at: number } | null = null
+let _sharedKeyRefresh: Promise<string> | null = null
+let _secrets: SecretsManagerClient | null = null
+
+async function readSharedKeyFromSecret(secretArn: string): Promise<string> {
+  _secrets ??= new SecretsManagerClient({})
+  const out = await _secrets.send(new GetSecretValueCommand({ SecretId: secretArn }))
+  const parsed: unknown = JSON.parse(out.SecretString ?? '{}')
+  const apiKey = (parsed as { apiKey?: unknown }).apiKey
+  if (typeof apiKey !== 'string' || apiKey.length === 0) {
+    throw new Error('Temporal Cloud secret has no apiKey field')
+  }
+  return apiKey
+}
+
+/**
+ * The platform key, fresh to within SHARED_KEY_TTL_MS.
+ *
+ * TEMPORAL_CLOUD_API_KEY wins when set (local runs). Otherwise the `apiKey`
+ * field of the secret TEMPORAL_CLOUD_SECRET_ARN names. A failed re-read keeps
+ * the key already held (logged), so a Secrets Manager blip can't take Temporal
+ * down; with no key held yet it throws.
+ */
+export async function loadSharedTemporalApiKey(now: number = Date.now()): Promise<string> {
+  const fromEnv = process.env['TEMPORAL_CLOUD_API_KEY']
+  if (fromEnv) return fromEnv
+  if (_sharedKey && now - _sharedKey.at < SHARED_KEY_TTL_MS) return _sharedKey.value
+
+  const secretArn = process.env['TEMPORAL_CLOUD_SECRET_ARN']
+  if (!secretArn) {
+    throw new Error(
+      'Neither TEMPORAL_CLOUD_API_KEY nor TEMPORAL_CLOUD_SECRET_ARN is set — cannot connect to Temporal Cloud',
+    )
+  }
+  _sharedKeyRefresh ??= readSharedKeyFromSecret(secretArn).finally(() => {
+    _sharedKeyRefresh = null
+  })
+  try {
+    const value = await _sharedKeyRefresh
+    if (_sharedKey && _sharedKey.value !== value) {
+      logger.info('temporal platform key changed in Secrets Manager; using the new key')
+    }
+    _sharedKey = { value, at: now }
+    return value
+  } catch (err) {
+    if (!_sharedKey) throw err
+    logger.warn('temporal platform key re-read failed; keeping the key already held', {
+      error: String(err),
+    })
+    _sharedKey = { value: _sharedKey.value, at: now }
+    return _sharedKey.value
+  }
+}
+
+/** Test hook: forget the cached platform key and Secrets Manager client. */
+export function _resetSharedTemporalApiKeyForTesting(
+  client: SecretsManagerClient | null = null,
+): void {
+  _sharedKey = null
+  _sharedKeyRefresh = null
+  _secrets = client
 }
 
 /** True when we should connect via Temporal Cloud (API key + TLS). */
@@ -290,13 +360,12 @@ export function _setTemporalClientForTesting(client: Client | null): void {
  * lifetime — the gRPC connection is long-lived and safe to reuse.
  */
 export async function getTemporalClient(): Promise<Client> {
+  // Keep the platform key fresh: the cached connection reads it per RPC.
+  if (_client && usesTemporalCloud()) await loadSharedTemporalApiKey()
   if (_client) return _client
   _client = (async () => {
     if (usesTemporalCloud()) {
-      const apiKey = temporalCloudApiKey()
-      if (!apiKey) {
-        throw new Error('TEMPORAL_CLOUD_API_KEY is not set — cannot connect to Temporal Cloud')
-      }
+      await loadSharedTemporalApiKey()
       const address = temporalAddress()
       if (!address) {
         throw new Error('TEMPORAL_ADDRESS unset despite Cloud mode being on')
@@ -305,7 +374,13 @@ export async function getTemporalClient(): Promise<Client> {
       const connection = await Connection.connect({
         address,
         tls: true,
-        apiKey,
+        // A function, called per RPC: a key re-read by loadSharedTemporalApiKey()
+        // takes effect on the cached connection without reconnecting.
+        apiKey: () => {
+          const key = process.env['TEMPORAL_CLOUD_API_KEY'] || _sharedKey?.value
+          if (!key) throw new Error('Temporal platform key not loaded')
+          return key
+        },
         // Temporal Cloud uses the metadata header to disambiguate the
         // namespace — required when the API key is account-scoped.
         metadata: { 'temporal-namespace': namespace },

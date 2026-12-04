@@ -1221,10 +1221,50 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
           TEMPORAL_ADDRESS: 'pegasus-staging.chgel.tmprl.cloud:7233',
           TEMPORAL_NAMESPACE: 'pegasus-staging.chgel',
           TEMPORAL_TASK_QUEUE: 'pegasus-stdlib-staging',
-          TEMPORAL_CLOUD_API_KEY: Match.anyValue(),
+          TEMPORAL_CLOUD_SECRET_ARN: Match.anyValue(),
         }),
       },
     })
+  })
+
+  it('never bakes the Temporal key into a Lambda env; every ARN holder may read it', () => {
+    const template = synthTemporal()
+    const fns = template.findResources('AWS::Lambda::Function')
+    // A dynamic reference to the secret in an env var would put the key in the
+    // function's configuration as plaintext (and over the api's 4 KB cap).
+    for (const [id, fn] of Object.entries(fns)) {
+      const env = JSON.stringify(fn.Properties?.Environment ?? {})
+      expect(env, id).not.toContain('temporal-cloud-aBcDeF:SecretString')
+      expect(fn.Properties?.Environment?.Variables ?? {}, id).not.toHaveProperty(
+        'TEMPORAL_CLOUD_API_KEY',
+      )
+    }
+    const holders = Object.entries(fns).filter(
+      ([, fn]) =>
+        fn.Properties?.Environment?.Variables?.TEMPORAL_CLOUD_SECRET_ARN ===
+        temporalProps.temporalCloudSecretArn,
+    )
+    // api + assistant + reconcile + dispatcher + task sweeper
+    expect(holders.map(([id]) => id.replace(/[A-F0-9]{8}$/, '')).sort()).toEqual(
+      [
+        'ApiFunction',
+        'AssistantFunction',
+        'DispatchWorkflowTriggersFunction',
+        'ReconcileWorkflowExecutionsFunction',
+        'TaskSweeperFunction',
+      ].sort(),
+    )
+    const policies = Object.values(template.findResources('AWS::IAM::Policy'))
+    for (const [id, fn] of holders) {
+      const roleRef = (fn.Properties?.Role as { 'Fn::GetAtt'?: string[] })['Fn::GetAtt']?.[0]
+      const docs = JSON.stringify(
+        policies
+          .filter((pol) => JSON.stringify(pol.Properties?.Roles ?? []).includes(String(roleRef)))
+          .map((pol) => pol.Properties?.PolicyDocument),
+      )
+      expect(docs, id).toContain('secretsmanager:GetSecretValue')
+      expect(docs, id).toContain(temporalProps.temporalCloudSecretArn)
+    }
   })
 
   it('grants cloudwatch:PutMetricData scoped to the Pegasus/Workflows namespace', () => {
@@ -1282,7 +1322,7 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
           TEMPORAL_ADDRESS: 'pegasus-staging.chgel.tmprl.cloud:7233',
           TEMPORAL_NAMESPACE: 'pegasus-staging.chgel',
           TEMPORAL_TASK_QUEUE: 'pegasus-stdlib-staging',
-          TEMPORAL_CLOUD_API_KEY: Match.anyValue(),
+          TEMPORAL_CLOUD_SECRET_ARN: Match.anyValue(),
           WORKFLOW_TOKEN_KMS_KEY_ID: Match.anyValue(),
         }),
       },
@@ -1462,7 +1502,7 @@ describe('ApiStack — task-await sweeper (task queue Phase 3b)', () => {
     })
     for (const key of [
       'DATABASE_URL',
-      'TEMPORAL_CLOUD_API_KEY',
+      'TEMPORAL_CLOUD_SECRET_ARN',
       'WORKFLOW_TOKEN_KMS_KEY_ID',
       'PEGII_TOKEN_KMS_KEY_IDS',
     ]) {
