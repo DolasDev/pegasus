@@ -33,6 +33,9 @@ Resources
 ``pegasus://reference/document-kinds``
     Live list of the document kinds a workflow can generate, each with its data
     contract (JSON Schema) and a sample payload that renders.
+``pegasus://reference/task-facts``
+    Live task fact catalog: what a task predicate (a definition's appliesWhen /
+    satisfiedWhen, or create_task's satisfied_when) may read, and the operators.
 ``pegasus://reference/openapi``
     The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint.
 
@@ -399,11 +402,35 @@ Task definitions and blocking (0.71.0+; cloud tasks only):
 - ``list_task_definitions(include_retired=False)`` / ``get_task_definition(key,
   version=None)`` read them (``ReadTaskDefinition``; a runtime key has it).
 - ``put_task_definition(key, *, title, owning_role, description=None,
-  priority=None, due_in_days=None)`` writes a new version (same content = no-op,
-  ``created: False``); ``retire_task_definition(key)`` stops new tasks from it.
-  Both need ``ManageTaskDefinitions`` (``workflow_developer`` / ``tenant_admin``,
-  NOT a runtime key): publish definitions with the CLI, ``pegasus-workflows
-  task-definitions put|list|get|retire``.
+  priority=None, due_in_days=None, applies_when=None, satisfied_when=None)`` writes
+  a new version (same content = no-op, ``created: False``);
+  ``retire_task_definition(key)`` stops new tasks from it. Both need
+  ``ManageTaskDefinitions`` (``workflow_developer`` / ``tenant_admin``, NOT a
+  runtime key): publish definitions with the CLI, ``pegasus-workflows
+  task-definitions put|list|get|retire|facts``. A put REPLACES the whole
+  definition: a field left out (a predicate too) is unset in the new version.
+
+Task predicates (0.75.0+; cloud tasks only) — the platform closes tasks for you:
+
+- A definition's ``applies_when`` / ``satisfied_when``, or
+  ``create_task(..., satisfied_when=...)`` (wins over the definition's), is a
+  predicate: ``{"path", "op", "value"}`` or ``{"all": [...]}`` / ``{"any": [...]}``.
+  The paths, their types and the operators each type allows are in the LIVE catalog:
+  the ``pegasus://reference/task-facts`` resource, ``client.get_task_facts()``, or
+  ``pegasus-workflows task-definitions facts``. A path outside it: 400
+  ``UNKNOWN_TASK_FACT``.
+- Each task keeps a copy (``appliesWhen`` / ``satisfiedWhen`` on the task row), so
+  editing a definition never changes open tasks. About every 15 minutes the platform
+  re-evaluates each open cloud task: ``satisfiedWhen`` true -> closed, ``outcome
+  "done"``, reason ``"auto: satisfied"``; otherwise ``appliesWhen`` false ->
+  ``outcome "cancelled"``, reason ``"auto: no longer applies"``. ``await_task``
+  wakes with that task: check ``outcome``.
+- THREE-VALUED: a fact that can't be read (no MoveManager site, a failed read) or has
+  no value (no planned date yet) is UNKNOWN, never false, and nothing happens on
+  unknown. ``all`` is unknown unless a child is false; ``any`` unless one is true.
+- At create, a definition whose ``appliesWhen`` is already false for the order is
+  409 ``TASK_NOT_APPLICABLE`` (nothing created, not billed): an expected answer to
+  catch, not a failure. A ``dedup_key`` replay returns the original task first.
 - ``block_task(task_id, reason)`` / ``unblock_task(task_id)`` (``BlockTask``, not
   billed): andon. A blocked task stays ``status: "open"``; the first block notifies
   the assignee, else the owning role, in Activity. Blocking does NOT wake
@@ -1219,6 +1246,29 @@ def resource_reference_document_kinds() -> str:
     return "".join(parts)
 
 
+def resource_reference_task_facts() -> str:
+    """Live task fact catalog: what a task predicate may read. Fetched from the API."""
+    body = _fetch_public("/api/v1/task-facts")
+    header = (
+        "# Task fact catalog (live)\n\n"
+        "What a task predicate may read: a task definition's ``applies_when`` / "
+        "``satisfied_when`` (``put_task_definition``, ``pegasus-workflows task-definitions "
+        "put --applies-when/--satisfied-when``) and ``create_task(satisfied_when=)``. A "
+        'predicate is ``{"path", "op", "value"}`` or ``{"all": [...]}`` / ``{"any": [...]}``; '
+        "``path`` must match a ``pattern`` below (``<milestone>``, ``<type>``, ``<actCode>`` "
+        "and ``<definitionKey>`` are placeholders), and ``op`` must be one the fact's type "
+        "allows (``operators``). ``semantics`` and ``evaluation`` say when the platform "
+        "closes a task: only on a definite answer, never on an unknown fact.\n\n"
+        f"Source: ``GET {_public_base_url()}/api/v1/task-facts``\n\n"
+    )
+    if body:
+        return header + "```json\n" + body + "\n```\n"
+    return header + (
+        "_(Unreachable from this server — set ``PEGASUS_BASE_URL`` or call "
+        "``client.get_task_facts()`` directly.)_\n"
+    )
+
+
 def resource_reference_openapi() -> str:
     """The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint."""
     body = _fetch_public("/openapi.json")
@@ -1540,6 +1590,9 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
     @server.resource("pegasus://reference/document-kinds")
     def _res_reference_document_kinds() -> str:
         return resource_reference_document_kinds()
+    @server.resource("pegasus://reference/task-facts")
+    def _res_reference_task_facts() -> str:
+        return resource_reference_task_facts()
 
     @server.resource("pegasus://reference/openapi")
     def _res_reference_openapi() -> str:

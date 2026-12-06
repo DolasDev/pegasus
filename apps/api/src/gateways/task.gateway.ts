@@ -61,6 +61,13 @@ export interface TaskRecord {
   /** The TaskDefinition (key, version) it was created from. Cloud only. */
   definitionKey?: string | null
   definitionVersion?: number | null
+  /**
+   * The predicates this task is judged by (3c-2): a snapshot taken at create
+   * time (the definition's, with the request's own satisfiedWhen winning), so a
+   * definition edit never changes an open task. Cloud only; null on legacy.
+   */
+  appliesWhen?: unknown | null
+  satisfiedWhen?: unknown | null
   /** Cloud only, internal (not on the wire): the assigned TenantUser. */
   assigneeUserId?: string | null
 }
@@ -92,6 +99,12 @@ export interface TaskCreateInput {
   idempotencyKey?: string
   /** Cloud only: the TaskDefinition version the task is created from (3c). */
   definition?: { key: string; version: number }
+  /**
+   * Cloud only (3c-2): the predicates in force for this task, already validated
+   * (the definition's, with the request's own satisfiedWhen winning). Any
+   * predicate schedules the task for the sweeper's re-evaluation lane.
+   */
+  predicates?: { appliesWhen: unknown | null; satisfiedWhen: unknown | null }
   /**
    * What "the same request" means for idempotency, when the resolved fields
    * can drift between retries (a definition's due date is relative to today,

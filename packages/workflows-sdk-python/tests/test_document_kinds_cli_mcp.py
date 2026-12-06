@@ -1,4 +1,4 @@
-"""Document kinds discovery (0.75.0): the CLI (``documents kinds`` / ``documents kind``)
+"""Document kinds discovery (0.76.0): the CLI (``documents kinds`` / ``documents kind``)
 and the MCP resource ``pegasus://reference/document-kinds``. The API's
 ``GET /api/v1/document-kinds`` is the only source.
 """

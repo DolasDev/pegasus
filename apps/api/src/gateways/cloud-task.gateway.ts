@@ -27,9 +27,11 @@ import {
   type TaskGateway,
   type TaskRecord,
   type TaskAssigneeUnresolved,
+  type TaskCloseResult,
 } from './task.gateway'
 import { isPegiiInt } from './pegii-task.gateway'
 import { logger } from '../lib/logger'
+import { canonicalJson } from '@pegasus/domain'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -89,6 +91,8 @@ export function workItemToRecord(row: WorkItem): TaskRecord {
     blockReason: row.blockReason,
     definitionKey: row.definitionKey,
     definitionVersion: row.definitionVersion,
+    appliesWhen: row.appliesWhen ?? null,
+    satisfiedWhen: row.satisfiedWhen ?? null,
     assigneeUserId: row.assigneeUserId,
   }
 }
@@ -103,6 +107,12 @@ function requestHash(orderNum: number, input: TaskCreateInput): string {
     input.priority ?? 'normal',
     input.dueDate ?? null,
     input.role ?? null,
+    // 3c-2: a different satisfiedWhen is a different request (canonical, so key
+    // order doesn't matter). Appended ONLY when present, so every request
+    // without one hashes exactly as before and existing dedup keys still replay.
+    ...(input.predicates?.satisfiedWhen != null
+      ? [canonicalJson(input.predicates.satisfiedWhen)]
+      : []),
   ])
   return createHash('sha256').update(canonical).digest('hex')
 }
@@ -139,6 +149,33 @@ export interface CloudTaskGateway extends TaskGateway {
   blockTask(taskId: string, reason: string): Promise<TaskBlockResult | null>
   /** Clear the block. `changed` is false when it wasn't blocked. */
   unblockTask(taskId: string): Promise<TaskBlockResult | null>
+  /** The task an idempotency key already created, if any (3c-2: replay before appliesWhen). */
+  findByIdempotencyKey(key: string): Promise<TaskRecord | null>
+  /**
+   * Cancel an open or blocked task: it no longer applies (3c-2). Like closeTask:
+   * conditional on still being open, and it signals the Workflows awaiting it
+   * (outcome `cancelled`). Null when there is no such task.
+   */
+  cancelTask(taskId: string, reason: string): Promise<TaskCloseResult | null>
+}
+
+/** The WorkItem predicate columns for a create (SQL NULL when absent). */
+function predicateColumns(
+  predicates: TaskCreateInput['predicates'],
+  at: Date,
+): {
+  appliesWhen: Prisma.InputJsonValue | typeof Prisma.DbNull
+  satisfiedWhen: Prisma.InputJsonValue | typeof Prisma.DbNull
+  nextEvalAt: Date | null
+} {
+  const applies = predicates?.appliesWhen ?? null
+  const satisfied = predicates?.satisfiedWhen ?? null
+  return {
+    appliesWhen: applies === null ? Prisma.DbNull : (applies as Prisma.InputJsonValue),
+    satisfiedWhen: satisfied === null ? Prisma.DbNull : (satisfied as Prisma.InputJsonValue),
+    // Evaluated on the sweeper's next tick; null = never (no predicate).
+    nextEvalAt: applies === null && satisfied === null ? null : at,
+  }
 }
 
 export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): CloudTaskGateway {
@@ -261,6 +298,7 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): CloudTask
             requestHash: key === undefined ? null : hash,
             definitionKey: input.definition?.key ?? null,
             definitionVersion: input.definition?.version ?? null,
+            ...predicateColumns(input.predicates, now()),
           },
         })
         return { found: true, task: workItemToRecord(row), alreadyExists: false }
@@ -288,6 +326,7 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): CloudTask
           doneAt: now(),
           closeReason: reason,
           closedByUserId: opts.actorUserId ?? null,
+          nextEvalAt: null,
         },
       })
       const after = await findOne(taskId)
@@ -301,6 +340,44 @@ export function createCloudTaskGateway(opts: CloudTaskGatewayOptions): CloudTask
           await opts.onClosed(task)
         } catch (err) {
           logger.error('cloud task onClosed hook failed; the close stands', {
+            tenantId,
+            taskId: row.id,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+      return { task, alreadyClosed: count === 0 }
+    },
+
+    async findByIdempotencyKey(key) {
+      const row = await db.workItem.findFirst({ where: { tenantId, dedupKey: key } })
+      return row ? workItemToRecord(row) : null
+    },
+
+    async cancelTask(taskId, reason) {
+      const row = await findOne(taskId)
+      if (row === null) return null
+      if (row.status === 'done' || row.status === 'cancelled') {
+        return { task: workItemToRecord(row), alreadyClosed: true }
+      }
+      const { count } = await db.workItem.updateMany({
+        where: { id: row.id, tenantId, status: { in: ['open', 'blocked'] } },
+        data: {
+          status: 'cancelled',
+          cancelledAt: now(),
+          closeReason: reason,
+          closedByUserId: opts.actorUserId ?? null,
+          nextEvalAt: null,
+        },
+      })
+      const after = await findOne(taskId)
+      if (after === null) return null
+      const task = workItemToRecord(after)
+      if (count === 1 && opts.onClosed) {
+        try {
+          await opts.onClosed(task)
+        } catch (err) {
+          logger.error('cloud task onClosed hook failed; the cancel stands', {
             tenantId,
             taskId: row.id,
             error: err instanceof Error ? err.message : String(err),

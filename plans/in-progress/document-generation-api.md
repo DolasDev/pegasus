@@ -105,7 +105,7 @@ pageCount}`, added to the event catalog.
       event catalog.
 - [x] CDK: flag (staging only), render invoke grant + function name on the api
       function only, tests (157).
-- [x] SDK 0.75.0: `generate_document`, `get_generated_document`, `document_kinds`,
+- [x] SDK 0.76.0 (#1032 took 0.75.0): `generate_document`, `get_generated_document`, `document_kinds`,
       `document_kind`; README, CHANGELOG, harness; tests (764).
 - [x] Tests:
   - integration `handlers/generated-documents.test.ts` (9, real DB);

@@ -4386,3 +4386,11 @@ Five master switches that had been on in staging and prod for months were retire
 `INTEGRATION_CONFIG_PUBLISH_ENABLED`, `OUTBOUND_OAUTH_SHARED_CACHE_ENABLED`. When a
 staging-only switch reaches prod and has stayed on, retire it the same way: delete the
 check, the CDK prop and the env var.
+
+## A task predicate's unknown is never false
+
+Task predicates (`packages/domain/src/tasks/predicate.ts`) are three-valued: a fact whose source
+could not be read, or that has no value yet (no planned date), is `unknown`, and so is every rule
+over it, for every operator. Don't add an `exists` operator or a default that turns a missing value
+into `false`: `appliesWhen: daysUntilPlanned lte 7` on an order with no plan would then cancel the
+task for good. The sweeper acts only on a definite `true` / `false`.

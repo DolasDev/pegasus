@@ -3844,6 +3844,12 @@ model WorkItem {
   definitionVersion    Int?           @map("definition_version")
   closeReason          String?        @map("close_reason") @db.VarChar(1000)
   closedByUserId       String?        @map("closed_by_user_id")
+  /// The predicates in force for this task (3c-2), copied at create time from
+  /// its definition (its own satisfiedWhen wins), so a definition edit never
+  /// changes an open task. The sweeper re-evaluates it at nextEvalAt.
+  appliesWhen          Json?          @map("applies_when")
+  satisfiedWhen        Json?          @map("satisfied_when")
+  nextEvalAt           DateTime?      @map("next_eval_at") @db.Timestamptz(6)
   /// Andon. Set and notified from Phase 3b/3c; columns only in 3a.
   blockedAt            DateTime?      @map("blocked_at") @db.Timestamptz(6)
   blockReason          String?        @map("block_reason") @db.VarChar(500)
@@ -3860,6 +3866,7 @@ model WorkItem {
   @@index([tenantId, orderNum])
   @@index([tenantId, owningRole, status, dueDate])
   @@index([tenantId, taskType, status])
+  @@index([nextEvalAt])
   @@map("work_items")
   @@schema("public")
 }
@@ -3943,6 +3950,10 @@ model TaskDefinition {
   priority        String    @default("normal") @db.VarChar(10)
   /// Due this many days after the task is created; null = no due date.
   dueInDays       Int?      @map("due_in_days")
+  /// Task predicates (3c-2; @pegasus/domain validateTaskPredicate): when a task
+  /// still applies, and when it is done. null = always applies / closed by hand.
+  appliesWhen     Json?     @map("applies_when")
+  satisfiedWhen   Json?     @map("satisfied_when")
   /// The TenantUser (person or service account) that wrote this version.
   createdByUserId String?   @map("created_by_user_id")
   retiredAt       DateTime? @map("retired_at") @db.Timestamptz(6)

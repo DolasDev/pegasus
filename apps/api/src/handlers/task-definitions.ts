@@ -13,7 +13,9 @@
 //
 // Versions are immutable; a task keeps the (key, version) it was created from
 // (Steve, Q4). Not billable: it changes nothing outside the platform.
-// Predicates (appliesWhen / satisfiedWhen) arrive with their evaluator in 3c-2.
+// Predicates (3c-2): `appliesWhen` / `satisfiedWhen` are checked against the
+// task fact catalog (@pegasus/domain validateTaskPredicate; GET
+// GET /api/v1/task-facts lists it) and copied onto each task at create time.
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
@@ -28,6 +30,7 @@ import {
   type TaskDefinitionRow,
 } from '../repositories/task-definition.repository'
 import { logger } from '../lib/logger'
+import { validateTaskPredicate, type TaskPredicate } from '@pegasus/domain'
 
 /** A definition key: also the task type of the tasks it creates, so ≤ 64 chars. */
 export const TASK_DEFINITION_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
@@ -44,6 +47,8 @@ export function toTaskDefinitionResponse(row: TaskDefinitionRow) {
     description: row.description,
     priority: row.priority,
     dueInDays: row.dueInDays,
+    appliesWhen: row.appliesWhen ?? null,
+    satisfiedWhen: row.satisfiedWhen ?? null,
     retired: row.retiredAt !== null,
     retiredAt: row.retiredAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -77,6 +82,9 @@ const PutBody = z
       .max(365, 'dueInDays must be 0-365')
       .nullable()
       .optional(),
+    /** A task predicate (validated against the fact catalog below); null = none. */
+    appliesWhen: z.unknown().optional(),
+    satisfiedWhen: z.unknown().optional(),
   })
   .strict()
 
@@ -152,6 +160,11 @@ taskDefinitionsHandler.put(
     const b = c.req.valid('json')
     const actor = c.get('apiClient')?.actsAsUserId ?? c.get('userId') ?? null
 
+    for (const field of ['appliesWhen', 'satisfiedWhen'] as const) {
+      const check = validateTaskPredicate(b[field])
+      if (!check.ok) return c.json({ error: `${field}: ${check.error}`, code: check.code }, 400)
+    }
+
     const repo = createTaskDefinitionRepository(c.get('db'), tenantId)
     const { definition, created } = await repo.put(
       key,
@@ -161,6 +174,8 @@ taskDefinitionsHandler.put(
         description: b.description ?? null,
         priority: b.priority ?? 'normal',
         dueInDays: b.dueInDays ?? null,
+        appliesWhen: (b.appliesWhen ?? null) as TaskPredicate | null,
+        satisfiedWhen: (b.satisfiedWhen ?? null) as TaskPredicate | null,
       },
       actor,
     )

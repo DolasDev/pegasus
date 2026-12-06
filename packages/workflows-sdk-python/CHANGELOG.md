@@ -3,7 +3,7 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
-## 0.75.0
+## 0.76.0
 
 ### Added — document generation
 
@@ -25,6 +25,35 @@ follows [Semantic Versioning](https://semver.org/).
 - The templates are still drafts. Every PDF carries a draft banner, and the
   estimate's liability notice is a placeholder until counsel review, so don't use
   them with real customers yet.
+
+## 0.75.0
+
+### Added — task predicates (task queue 3c-2, cloud tasks)
+
+- `put_task_definition(..., applies_when=, satisfied_when=)`: predicates the platform
+  re-evaluates on each open cloud task about every 15 minutes. `satisfied_when` true
+  closes the task as done (reason `"auto: satisfied"`); otherwise `applies_when`
+  false cancels it (reason `"auto: no longer applies"`). A Workflow in `await_task`
+  wakes with that `outcome`.
+- `create_task(..., satisfied_when=)` sets or overrides the predicate for one task.
+- `get_task_facts()`: the live fact catalog (`GET /api/v1/task-facts`, public): each
+  path pattern, its type, its source, and the operators each type allows, plus the
+  shape, limits and semantics. CLI `pegasus-workflows task-definitions facts`
+  (`--json`); MCP resource `pegasus://reference/task-facts`.
+- CLI `task-definitions put --applies-when / --satisfied-when` take JSON inline or
+  `@file.json`. `task-definitions list` marks definitions that have predicates.
+- Every cloud task row carries `appliesWhen` / `satisfiedWhen`: the copy taken at
+  create, which is what it is judged by. A definition edit never changes it.
+- Errors: 409 `TASK_NOT_APPLICABLE` (the definition's `applies_when` is already false
+  for the order; nothing created or billed); 400 `UNKNOWN_TASK_FACT` (a path outside
+  the catalog).
+
+### Semantics
+
+- Three-valued: an unreadable or unset fact is unknown, never false, and the platform
+  acts only on a definite answer.
+- A put replaces the whole definition, as before. A predicate left out of a put is
+  unset in the new version.
 
 ## 0.74.0
 

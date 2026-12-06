@@ -157,6 +157,20 @@ export const TASK_AWAIT_DELIVERY_FAILED_METRIC_NAME = 'TaskAwaitDeliveryFailed'
 /** (tenant, order) legacy polls that failed this tick (tunnel / site / identity). */
 export const TASK_AWAIT_LEGACY_POLL_FAILED_METRIC_NAME = 'TaskAwaitLegacyPollFailed'
 
+// Task predicate lane (d), task queue 3c-2: cloud tasks the sweeper closed or
+// cancelled from their predicates, and the legacy order reads that failed (the
+// order's facts were then unknown, so nothing acted). No alarm, for the same
+// reason as the legacy poll: a down site is a site outage.
+
+/** Cloud tasks closed as done because their satisfiedWhen held. */
+export const TASK_AUTO_DONE_METRIC_NAME = 'TaskAutoDone'
+
+/** Cloud tasks cancelled because their appliesWhen was definitely false. */
+export const TASK_AUTO_CANCELLED_METRIC_NAME = 'TaskAutoCancelled'
+
+/** Legacy order reads for task predicates that failed this tick. */
+export const TASK_EVAL_ORDER_READ_FAILED_METRIC_NAME = 'TaskEvalOrderReadFailed'
+
 // ---------------------------------------------------------------------------
 // Tenant-runner orchestration metrics (Phase 3 Unit 9).
 //

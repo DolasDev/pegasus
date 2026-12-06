@@ -126,6 +126,7 @@ _READS: dict[str, Callable[[tuple, dict], Any] | None] = {
     "list_tasks": None,
     "get_task_routing": None,
     "list_task_definitions": None,
+    "get_task_facts": None,
     "list_memo_types": None,
     "list_salesmen": None,
     "list_driver_ratings": None,

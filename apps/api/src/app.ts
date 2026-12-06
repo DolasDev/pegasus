@@ -34,6 +34,7 @@ import { workflowsHandler } from './handlers/workflows'
 import { workflowInternalHandler } from './handlers/workflow-internal'
 import { eventsHandler } from './handlers/events'
 import { eventCatalogHandler } from './handlers/event-catalog'
+import { taskFactsHandler } from './handlers/task-facts'
 import { eventTypesHandler } from './handlers/event-types'
 import { ordersHandler } from './handlers/orders'
 import { pegiiRuntimeHandler } from './handlers/pegii-runtime'
@@ -365,6 +366,8 @@ m2mV1.route('/event-catalog', eventCatalogHandler)
 // as JSON Schema plus a sample. Same placement rule as /event-catalog.
 // See handlers/document-kinds.ts.
 m2mV1.route('/document-kinds', documentKindsHandler)
+// Public (no auth), same reason: the task fact catalog. See handlers/task-facts.ts.
+m2mV1.route('/task-facts', taskFactsHandler)
 m2mV1.route('/events', eventsHandler)
 m2mV1.route('/event-types', eventTypesHandler)
 m2mV1.route('/orders', ordersHandler)

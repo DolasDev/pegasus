@@ -730,6 +730,8 @@ describe('GET /pegii/tasks', () => {
       blockReason: null,
       definitionKey: null,
       definitionVersion: null,
+      appliesWhen: null,
+      satisfiedWhen: null,
     })
     expect(data[0]).toMatchObject({ id: '10', taskType: 'PACK', priority: null, createdAt: null })
     expect(data.every((t) => !('stub' in t))).toBe(true)

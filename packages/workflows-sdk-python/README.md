@@ -587,7 +587,7 @@ async def portal_link_activity(order: dict) -> str:
 Codes are limited to 3 per link per hour and 10 per address per day. The feature is
 server-gated behind `CUSTOMER_PORTAL_ENABLED`; staging only for now.
 
-### Generating documents (0.75.0+)
+### Generating documents (0.76.0+)
 
 Pegasus renders move documents from data your workflow supplies. It never reads your
 order data itself. Ask what a kind needs, fill it, generate it.
@@ -1430,8 +1430,10 @@ task = client.create_task(order_id, definition="confirm-oa", dedup_key=f"oa:{ord
   `get_task_definition(key, version=None)` need `ReadTaskDefinition`, which a
   Workflow's runtime key has.
 - **Writing:** `put_task_definition(key, *, title, owning_role, description=None,
-priority=None, due_in_days=None)` writes a new version; the same content as the
-  latest live version writes nothing (`created: False`). `retire_task_definition(key)`
+priority=None, due_in_days=None, applies_when=None, satisfied_when=None)` writes a
+  new version; the same content as the latest live version writes nothing
+  (`created: False`). **A put replaces the whole definition:** a field you leave
+  out, a predicate included, is unset in the new version. `retire_task_definition(key)`
   stops new tasks from it; open tasks are unaffected, and a later put revives it.
   Both need `ManageTaskDefinitions`, held by `workflow_developer` and
   `tenant_admin`, **not** by a runtime key. Not billed.
@@ -1448,8 +1450,53 @@ priority=None, due_in_days=None)` writes a new version; the same content as the
 - A legacy (digits) id is 400 `UNSUPPORTED_ON_LEGACY_STORE`; a closed task is 409
   `TASK_CLOSED`.
 
-Coming next (3c-2): `appliesWhen` / `satisfiedWhen` predicates on a definition, so
-the platform completes or cancels its tasks itself.
+#### Task predicates: the platform closes tasks for you (0.75.0+, cloud tasks)
+
+A definition can say when its tasks are finished, or no longer needed, and the
+platform closes them itself:
+
+```bash
+pegasus-workflows task-definitions facts          # what a predicate may read
+pegasus-workflows task-definitions put get-bol --title "Get the BOL" --role coordinator \
+  --satisfied-when '{"path": "documents.bol", "op": "eq", "value": true}' \
+  --applies-when '{"path": "order.delivery.actualSet", "op": "eq", "value": false}'
+```
+
+- `satisfied_when` true → the task is closed, `outcome: "done"`, reason
+  `"auto: satisfied"`. Otherwise `applies_when` false → `outcome: "cancelled"`,
+  reason `"auto: no longer applies"`. Open cloud tasks with a predicate are
+  re-evaluated about every 15 minutes. A Workflow in `await_task` wakes with that
+  task, so check `outcome`.
+- A predicate is `{"path", "op", "value"}`, or `{"all": [...]}` / `{"any": [...]}`
+  of predicates (depth ≤ 4, ≤ 20 rules). The paths, their types and the operators each
+  type allows are in the **live** fact catalog: `client.get_task_facts()`,
+  `pegasus-workflows task-definitions facts`, the MCP resource
+  `pegasus://reference/task-facts`, or `GET /api/v1/task-facts` (public). A path
+  outside it is 400 `UNKNOWN_TASK_FACT`.
+- **Three-valued.** A fact that can't be read (no MoveManager site, a failed order
+  read) or has no value yet (no planned date) is _unknown_, never false, and so is any
+  rule over it. `all` is unknown unless a child is false; `any` unless a child is
+  true. The platform acts only on a definite answer, so an outage never cancels work.
+- Each task keeps a **copy** of its predicates (`appliesWhen` / `satisfiedWhen` on
+  the task row): editing the definition never changes open tasks.
+- `create_task(..., satisfied_when=...)` sets (or overrides) the predicate for one
+  task. It is part of what a `dedup_key` replay compares.
+- At create, a definition whose `applies_when` is already false for the order is a
+  409 `TASK_NOT_APPLICABLE`: nothing is created or billed. That is an expected
+  answer, so catch it:
+
+```python
+try:
+    client.create_task(order_id, definition="get-bol", dedup_key=f"bol:{order_id}")
+except PegasusApiError as err:
+    if err.code != "TASK_NOT_APPLICABLE":
+        raise
+```
+
+A `dedup_key` replay returns the original task before `applies_when` is checked.
+
+- Legacy (MoveManager) tasks are never closed by the platform; `satisfied_when` on a
+  role that routes to legacy is 400 `UNSUPPORTED_ON_LEGACY_STORE`.
 
 #### Order memos (`add_order_memo`, 0.53.0+)
 
