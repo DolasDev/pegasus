@@ -350,6 +350,7 @@ model Tenant {
   crewAccessLinks      CrewAccessLink[]
   portalLinks          PortalLink[]
   portalTasks          PortalTask[]
+  generatedDocuments   GeneratedDocument[]
 
   // Longhaul — archived (rejected/canceled) trip snapshots
   archivedTrips ArchivedTrip[]
@@ -4727,6 +4728,53 @@ model PortalTask {
   @@index([linkId, status])
   @@index([tenantId, status])
   @@map("portal_tasks")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------
+// Generated documents (plans/in-progress/document-generation-api.md K1).
+// One row per render the API stored. IMMUTABLE: no updatedAt and no update
+// path. The stored bytes are the record (ESIGN 15 USC 7001(d), 49 CFR
+// 390.32(d)); a document is never re-rendered to reproduce it. Reads fetch
+// the exact S3 version and check pdfSha256.
+// ---------------------------------------------------------------------------
+model GeneratedDocument {
+  id         String  @id @default(uuid())
+  tenantId   String  @map("tenant_id")
+  /// Platform template kind, e.g. `rights-receipt`, `estimate`.
+  kind       String
+  /// The caller's subject, usually the order reference (as on PortalLink).
+  subjectRef String? @map("subject_ref")
+  /// Caller-chosen idempotency key: a retried generate returns this row.
+  requestKey String? @map("request_key")
+
+  /// `platform` until tenant templates arrive (Phase 3).
+  templateSource         String @map("template_source")
+  /// Canonical SHA-256 of the template files the renderer used.
+  templateSha256         String @map("template_sha256")
+  typstVersion           String @map("typst_version")
+  rendererPackageVersion String @map("renderer_package_version")
+  /// SHA-256 of the canonical JSON of the data the caller posted.
+  dataSha256             String @map("data_sha256")
+  pdfSha256              String @map("pdf_sha256")
+  pageCount              Int    @map("page_count")
+  sizeBytes              Int    @map("size_bytes")
+  /// E-sign field metadata the template declared (EsignField[]).
+  fields                 Json
+
+  s3Key       String @map("s3_key")
+  s3VersionId String @map("s3_version_id")
+
+  /// The principal that asked for it (a user or service-account id).
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, requestKey])
+  @@index([tenantId, subjectRef])
+  @@index([tenantId, kind, createdAt])
+  @@map("generated_documents")
   @@schema("public")
 }
 

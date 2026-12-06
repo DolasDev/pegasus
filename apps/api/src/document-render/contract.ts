@@ -62,6 +62,25 @@ export const RenderRequest = z
   .strict()
 export type RenderRequest = z.infer<typeof RenderRequest>
 
+/** The platform template kinds the renderer ships (assets/templates/<kind>/). */
+export const PLATFORM_TEMPLATE_KINDS = ['rights-receipt', 'estimate', 'bill-of-lading'] as const
+export type PlatformTemplateKind = (typeof PLATFORM_TEMPLATE_KINDS)[number]
+
+/**
+ * Render a PLATFORM template by kind. Only the render Lambda's bundle carries
+ * the platform templates, so the API names the kind instead of sending files
+ * (plans/in-progress/document-generation-api.md K3). The renderer expands it
+ * into a RenderRequest with entry `main.typ`.
+ */
+export const PlatformRenderRequest = z
+  .object({
+    platform: z.object({ kind: z.enum(PLATFORM_TEMPLATE_KINDS) }).strict(),
+    data: z.unknown(),
+    creationTimestamp: z.number().int().nonnegative(),
+  })
+  .strict()
+export type PlatformRenderRequest = z.infer<typeof PlatformRenderRequest>
+
 /**
  * One e-sign field as the stdlib `field()` records it
  * (`assets/stdlib/pegasus/esign.typ`). Coordinates: PostScript points, origin
@@ -113,7 +132,8 @@ export type RenderErrorCode =
   | 'MEMORY_LIMIT'
   | 'RENDERER_CRASHED'
 
-export interface RenderSuccess {
+/** What one compile produces (child process → parent). */
+export interface CompileSuccess {
   ok: true
   pdfBase64: string
   /** Hex SHA-256 of the PDF bytes. */
@@ -132,6 +152,18 @@ export interface RenderFailure {
   code: RenderErrorCode
   message: string
   diagnostics: RenderDiagnostic[]
+}
+
+export type CompileResult = CompileSuccess | RenderFailure
+
+/** What the render Lambda returns: a compile result plus the template identity. */
+export interface RenderSuccess extends CompileSuccess {
+  /**
+   * Hex SHA-256 over the template files used, canonical: for each file in
+   * path order, `path NUL bytes NUL`. The identity of the template that made
+   * this PDF, stored with every generated document.
+   */
+  templateSha256: string
 }
 
 export type RenderResult = RenderSuccess | RenderFailure

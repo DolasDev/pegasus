@@ -462,6 +462,16 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
     'Status of a minted feedback request (poll for the response)',
     { tags: ['Feedback'], path: ['id'], responseDescription: '{data: FeedbackRequestStatus}' },
   ),
+  '/api/v1/generated-documents/{id}': apiKeyGet(
+    'getGeneratedDocument',
+    'A generated document: metadata and a 5-minute URL to the exact stored PDF (ReadGeneratedDocument)',
+    {
+      tags: ['Documents'],
+      path: ['id'],
+      responseDescription:
+        '{data: { id, kind, subjectRef, requestKey, pageCount, sizeBytes, pdfSha256, dataSha256, template: { source, sha256, typstVersion, rendererPackageVersion }, fields[], createdBy, createdAt, url, urlExpiresInSeconds }}. The stored bytes are hashed against pdfSha256 before the URL is issued; a mismatch is 500 INTEGRITY_FAILED.',
+    },
+  ),
   '/api/v1/portal/links/{orderRef}': apiKeyGet(
     'getPortalLink',
     "An order's customer-portal link: status, contact, tasks and audit trail (ReadPortalLink). The url is not repeated; ensure the link to get it",
@@ -3983,6 +3993,60 @@ export function getOpenApiSpec() {
             '200': { description: '{data: { ...link, url, created: false, reissued }}' },
             '400': { $ref: '#/components/responses/ValidationError' },
             '404': { description: 'Customer portal not enabled' },
+          },
+        },
+      },
+      '/api/v1/document-kinds': {
+        get: {
+          operationId: 'listDocumentKinds',
+          summary: 'List the platform document kinds (public)',
+          description:
+            'Each kind: kind, title, description, generatable (false for kinds listed but not available yet, with unavailableReason). Also fieldKinds: the e-sign field kinds a template can declare. SDK: PegasusClient.document_kinds.',
+          tags: ['Documents'],
+          responses: {
+            '200': {
+              description:
+                '{data: [{kind, title, description, generatable, unavailableReason?}], fieldKinds}',
+            },
+          },
+        },
+      },
+      '/api/v1/document-kinds/{kind}': {
+        get: {
+          operationId: 'getDocumentKind',
+          summary: "A document kind's data contract: JSON Schema and a sample (public)",
+          description:
+            'schema is the JSON Schema the generate route validates `data` against (null when the kind is not generatable yet); sample is a payload that validates and renders. SDK: PegasusClient.document_kind.',
+          tags: ['Documents'],
+          parameters: [{ name: 'kind', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': {
+              description:
+                '{data: {kind, title, description, generatable, schema, sample, fieldKinds}}',
+            },
+            '404': { description: 'Unknown kind' },
+          },
+        },
+      },
+      '/api/v1/generated-documents': {
+        post: {
+          operationId: 'generateDocument',
+          summary: 'Generate and store a document from a platform template (GenerateDocument)',
+          description:
+            "Body: { kind, data, subjectRef?, requestKey? }. `data` must match the kind's schema (GET /document-kinds/{kind}). The PDF is rendered in a sandbox, stored immutably, hashed, and recorded; `document.generated` fires. requestKey (1-128 of [A-Za-z0-9._:-]) makes retries safe: the same key with the same data returns the stored document (200, created: false); with different data, 409 REQUEST_KEY_CONFLICT. Errors: 422 DATA_INVALID (issues[]), 422 KIND_NOT_AVAILABLE, 422 RENDER_FAILED (renderCode, diagnostics[]), 503 RENDERER_UNAVAILABLE (retry). SDK: PegasusClient.generate_document.",
+          tags: ['Documents'],
+          security: [{ ApiKeyAuth: [] }],
+          responses: {
+            '201': {
+              description:
+                '{data: { ...document, created: true }} - see GET /generated-documents/{id}',
+            },
+            '200': { description: '{data: { ...document, created: false }} - a requestKey replay' },
+            '400': { $ref: '#/components/responses/ValidationError' },
+            '404': { description: 'Document generation not enabled' },
+            '409': { description: 'REQUEST_KEY_CONFLICT' },
+            '422': { description: 'DATA_INVALID | KIND_NOT_AVAILABLE | RENDER_FAILED' },
+            '503': { description: 'RENDERER_UNAVAILABLE' },
           },
         },
       },

@@ -140,6 +140,8 @@ import { feedbackPublicHandler } from './handlers/feedback-public'
 import { crewLinkPublicHandler } from './handlers/crew-link-public'
 import { portalPublicHandler } from './handlers/portal-public'
 import { portalLinksHandler } from './handlers/portal-links'
+import { documentKindsHandler } from './handlers/document-kinds'
+import { generatedDocumentsHandler } from './handlers/generated-documents'
 import { integrationsHandler } from './handlers/integrations/list'
 import { logger } from './lib/logger'
 import { getOpenApiSpec } from './lib/openapi-spec'
@@ -360,6 +362,10 @@ m2mV1.route('/internal', workflowInternalHandler)
 // handlers whose `use('*', dualAuthMiddleware)` would demand a token.
 // See handlers/event-catalog.ts.
 m2mV1.route('/event-catalog', eventCatalogHandler)
+// Public (no auth): the platform document kinds — each template's data contract
+// as JSON Schema plus a sample. Same placement rule as /event-catalog.
+// See handlers/document-kinds.ts.
+m2mV1.route('/document-kinds', documentKindsHandler)
 // Public (no auth), same reason: the task fact catalog. See handlers/task-facts.ts.
 m2mV1.route('/task-facts', taskFactsHandler)
 m2mV1.route('/events', eventsHandler)
@@ -465,6 +471,11 @@ m2mV1.route('/feedback-requests', feedbackRequestsHandler)
 // workflow_runtime) and delivers the url itself; staff read the link, tasks and
 // audit trail (ReadPortalLink). Dual-auth + RBAC inside; CUSTOMER_PORTAL_ENABLED.
 m2mV1.route('/portal', portalLinksHandler)
+// Generated documents: a workflow posts a kind's contract JSON and gets back a
+// stored, hashed PDF (GenerateDocument / ReadGeneratedDocument, workflow_runtime).
+// Not under /documents (the session-only document-management handler owns it).
+// Dual-auth + RBAC inside; DOCUMENT_GENERATION_ENABLED.
+m2mV1.route('/generated-documents', generatedDocumentsHandler)
 
 app.route('/api/v1', m2mV1)
 

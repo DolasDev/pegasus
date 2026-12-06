@@ -20,9 +20,17 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { RENDER_LIMITS, RenderRequest, failure, type RenderResult } from './contract'
+import {
+  PlatformRenderRequest,
+  RENDER_LIMITS,
+  RenderRequest,
+  failure,
+  type CompileResult,
+  type RenderResult,
+} from './contract'
 import { lintTemplate } from './lint'
-import { assetsRoot } from './assets'
+import { assetsRoot, templatesDir } from './assets'
+import { loadPlatformTemplate, templateSha256 } from './templates'
 import type { ChildInput } from './child'
 
 /** argv marker telling the Lambda bundle to act as the render child. */
@@ -40,6 +48,42 @@ export interface RenderOptions {
   tmpRoot?: string
   /** Child RSS cap; default RENDER_LIMITS.maxChildRssBytes. */
   maxRssBytes?: number
+  /** Where platform templates live; default the assets' templates dir. */
+  templatesRoot?: string
+}
+
+/**
+ * A request in either form, as a files-form RenderRequest. A `platform` request
+ * names a kind and is expanded from the bundled templates; anything else must
+ * be a valid files-form request.
+ */
+function toRenderRequest(
+  input: unknown,
+  templatesRoot: string | undefined,
+): { ok: true; request: RenderRequest } | { ok: false; result: RenderResult } {
+  const isPlatform = typeof input === 'object' && input !== null && Object.hasOwn(input, 'platform')
+  const parsed = isPlatform
+    ? PlatformRenderRequest.safeParse(input)
+    : RenderRequest.safeParse(input)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      result: failure(
+        'INVALID_REQUEST',
+        'render request is invalid',
+        parsed.error.issues.map((i) => ({
+          severity: 'error' as const,
+          message: `${i.path.join('.') || '(root)'}: ${i.message}`,
+        })),
+      ),
+    }
+  }
+  if ('platform' in parsed.data) {
+    const { platform, data, creationTimestamp } = parsed.data
+    const t = loadPlatformTemplate(platform.kind, templatesRoot ?? templatesDir())
+    return { ok: true, request: { entry: 'main.typ', files: t.files, data, creationTimestamp } }
+  }
+  return { ok: true, request: parsed.data }
 }
 
 /** A proxy nothing listens on: the compiler's HTTP client honours *_PROXY. */
@@ -67,18 +111,9 @@ export function inputBytes(req: RenderRequest): number {
 }
 
 export async function renderDocument(input: unknown, opts: RenderOptions): Promise<RenderResult> {
-  const parsed = RenderRequest.safeParse(input)
-  if (!parsed.success) {
-    return failure(
-      'INVALID_REQUEST',
-      'render request is invalid',
-      parsed.error.issues.map((i) => ({
-        severity: 'error',
-        message: `${i.path.join('.') || '(root)'}: ${i.message}`,
-      })),
-    )
-  }
-  const request = parsed.data
+  const resolved = toRenderRequest(input, opts.templatesRoot)
+  if (!resolved.ok) return resolved.result
+  const request = resolved.request
 
   const fileCount = Object.keys(request.files).length
   if (fileCount > RENDER_LIMITS.maxFiles) {
@@ -99,13 +134,14 @@ export async function renderDocument(input: unknown, opts: RenderOptions): Promi
   try {
     const workspace = path.join(jail, 'ws')
     fs.mkdirSync(workspace)
-    return await runInChild({ workspace, request }, jail, opts)
+    const result = await runInChild({ workspace, request }, jail, opts)
+    return result.ok ? { ...result, templateSha256: templateSha256(request.files) } : result
   } finally {
     fs.rmSync(jail, { recursive: true, force: true })
   }
 }
 
-function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promise<RenderResult> {
+function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promise<CompileResult> {
   const timeoutMs = opts.timeoutMs ?? RENDER_LIMITS.timeoutMs
   const maxRssBytes = opts.maxRssBytes ?? RENDER_LIMITS.maxChildRssBytes
   return new Promise((resolve) => {
@@ -131,8 +167,8 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
     const stdout: Buffer[] = []
     let stdoutBytes = 0
     let stderr = ''
-    let verdict: RenderResult | null = null
-    const kill = (result: RenderResult) => {
+    let verdict: CompileResult | null = null
+    const kill = (result: CompileResult) => {
       verdict ??= result
       child.kill('SIGKILL')
     }
@@ -178,7 +214,7 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
       if (verdict) return resolve(verdict)
       const out = Buffer.concat(stdout).toString('utf8')
       try {
-        resolve(JSON.parse(out) as RenderResult)
+        resolve(JSON.parse(out) as CompileResult)
       } catch {
         resolve(
           failure(

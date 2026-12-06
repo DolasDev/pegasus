@@ -595,6 +595,21 @@ export const Actions = {
     resourceType: 'Portal',
     permission: 'portal:manage',
   },
+  // ── Generated documents (plans/in-progress/document-generation-api.md K9) ──
+  // GenerateDocument renders a platform template from caller data and stores it;
+  // ReadGeneratedDocument returns its metadata and a short-lived download URL.
+  // Generated PDFs hold customer data, so neither is on the viewer baseline:
+  // workflow_runtime gets both, and tenant_admin has them via permit-everything.
+  GenerateDocument: {
+    id: 'GenerateDocument',
+    resourceType: 'Document',
+    permission: 'documents:generate',
+  },
+  ReadGeneratedDocument: {
+    id: 'ReadGeneratedDocument',
+    resourceType: 'Document',
+    permission: 'documents:read_generated',
+  },
 
   // ── Reporting (dashboards) ────────────────────────────────────────────────
   // Gates the reporting surface as a whole: the dataset catalog and the batched

@@ -118,6 +118,17 @@ const DOMAIN_ENTRIES = {
       },
     }),
   },
+  'document.generated': {
+    description:
+      'A document was generated from a platform template and stored (POST /api/v1/documents/generate). Not fired for a requestKey replay.',
+    payloadSchema: closed({
+      documentId: str('The GeneratedDocument; fetch it with GET /api/v1/documents/generated/:id.'),
+      kind: str('The template kind, e.g. "estimate".'),
+      subjectRef: nullableStr('The subject the caller gave, usually the order reference.'),
+      pdfSha256: str('Hex SHA-256 of the stored PDF.'),
+      pageCount: int('Pages in the PDF.'),
+    }),
+  },
   'sms.received': {
     description:
       "A new inbound text arrived on the tenant's RingCentral number. Never for outbound texts or a connect-time backfill.",

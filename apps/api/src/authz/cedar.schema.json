@@ -545,6 +545,12 @@
       "ManagePortalLink": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Portal"] }
       },
+      "GenerateDocument": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Document"] }
+      },
+      "ReadGeneratedDocument": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Document"] }
+      },
       "ReadReportingDataset": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Report"] }
       },

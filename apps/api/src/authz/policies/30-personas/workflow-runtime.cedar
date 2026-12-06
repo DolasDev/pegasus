@@ -50,6 +50,8 @@
 // belongs to a WORKFLOW-kind row, so Automations still can't start each other.
 // Read/ManagePortalLink let a workflow ensure an order's customer-portal link
 // (it delivers the url itself) and read its tasks and audit trail.
+// GenerateDocument / ReadGeneratedDocument let a workflow render a platform
+// document from the data it supplies and fetch the stored PDF.
 // Read/WriteDriverRating let a feed workflow list drivers and set the
 // Availability screen's driver rating, and nothing else on that row.
 permit (
@@ -93,6 +95,8 @@ permit (
     Pegasus::Action::"CreateFeedbackRequest",
     Pegasus::Action::"ReadPortalLink",
     Pegasus::Action::"ManagePortalLink",
+    Pegasus::Action::"GenerateDocument",
+    Pegasus::Action::"ReadGeneratedDocument",
     Pegasus::Action::"ReadUsage",
     Pegasus::Action::"RunAutomationStep"
   ],

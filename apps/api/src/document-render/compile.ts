@@ -16,7 +16,7 @@ import {
   failure,
   type RenderDiagnostic,
   type RenderRequest,
-  type RenderResult,
+  type CompileResult,
 } from './contract'
 import { STDLIB_DIR } from './lint'
 
@@ -93,7 +93,7 @@ export function compileInWorkspace(
   workspace: string,
   req: RenderRequest,
   assets: CompileAssets,
-): RenderResult {
+): CompileResult {
   const compiler = NodeCompiler.create({
     workspace,
     fontArgs: [{ fontPaths: [assets.fontsDir] }],

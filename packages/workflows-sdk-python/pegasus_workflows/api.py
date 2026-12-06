@@ -2578,6 +2578,110 @@ class PegasusClient:
         _raise_for_status(response)
         return response.json()["data"]
 
+    def document_kinds(self) -> dict[str, Any]:
+        """List the platform document kinds a workflow can generate.
+
+        Each kind has ``kind``, ``title``, ``description`` and ``generatable``.
+        A kind listed with ``generatable: False`` (for example
+        ``bill-of-lading`` until e-signing ships) also has ``unavailableReason``.
+        ``fieldKinds`` lists the e-sign field kinds templates declare. Public:
+        needs no particular action.
+
+        Returns:
+            ``{"data": [{kind, title, description, generatable, ...}], "fieldKinds": [...]}``.
+        """
+        return self._get_json("/api/v1/document-kinds")
+
+    def document_kind(self, kind: str) -> dict[str, Any]:
+        """A document kind's data contract: its JSON Schema and a sample payload.
+
+        ``schema`` is the JSON Schema :meth:`generate_document` validates
+        ``data`` against (``None`` while the kind isn't generatable). ``sample``
+        is a payload that validates and renders: start from it. Public.
+
+        Raises:
+            PegasusApiError: On 404 (unknown kind).
+        """
+        return self._get_json(f"/api/v1/document-kinds/{kind}")["data"]
+
+    def generate_document(
+        self,
+        kind: str,
+        data: dict[str, Any],
+        *,
+        subject_ref: str | None = None,
+        request_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Render a platform document from your data and store it immutably.
+
+        The data must match the kind's contract (:meth:`document_kind`). The PDF
+        is rendered in a sandbox, hashed and stored; the stored bytes are the
+        record and are never re-rendered. ``document.generated`` fires for each
+        NEW document. Requires the ``GenerateDocument`` action.
+
+        Pass ``request_key`` from an activity so a retry is safe: the same key
+        with the same data returns the stored document (``created: False``);
+        the same key with different data raises a 409
+        (``REQUEST_KEY_CONFLICT``).
+
+        Args:
+            kind: A generatable kind, e.g. ``"rights-receipt"`` or ``"estimate"``.
+            data: The contract JSON for that kind. Amounts are integer cents.
+            subject_ref: What the document is about, usually the order
+                reference: 1-64 of ``[A-Za-z0-9._-]``.
+            request_key: Idempotency key, 1-128 of ``[A-Za-z0-9._:-]``, unique
+                per tenant (e.g. ``f"{execution_id}:estimate"``).
+
+        Returns:
+            ``{id, kind, subjectRef, requestKey, pageCount, sizeBytes, pdfSha256,
+            dataSha256, template: {source, sha256, typstVersion,
+            rendererPackageVersion}, fields, createdBy, createdAt, created}``.
+            ``fields`` are the e-sign fields with their page positions.
+
+        Raises:
+            PegasusApiError: 422 ``DATA_INVALID`` (``issues`` lists each bad
+                field), ``KIND_NOT_AVAILABLE`` or ``RENDER_FAILED``
+                (``diagnostics``); 409 ``REQUEST_KEY_CONFLICT``; 503
+                ``RENDERER_UNAVAILABLE`` (retry); 404 when generation isn't
+                enabled.
+        """
+        captured = self._capture_mutation(
+            "GenerateDocument",
+            "generate_document",
+            {
+                "kind": kind,
+                "data": data,
+                "subject_ref": subject_ref,
+                "request_key": request_key,
+            },
+            {"id": "dry-run", "kind": kind, "created": False, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        body: dict[str, Any] = {"kind": kind, "data": data}
+        if subject_ref is not None:
+            body["subjectRef"] = subject_ref
+        if request_key is not None:
+            body["requestKey"] = request_key
+        with self._client() as client:
+            response = client.post("/api/v1/generated-documents", json=body)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def get_generated_document(self, document_id: str) -> dict[str, Any]:
+        """Fetch a generated document's metadata and a short-lived download URL.
+
+        ``url`` points at the exact stored PDF and expires after
+        ``urlExpiresInSeconds`` (5 minutes). The stored bytes are checked
+        against ``pdfSha256`` before the URL is issued. Requires
+        ``ReadGeneratedDocument``.
+
+        Raises:
+            PegasusApiError: On 404 (no such document, or generation not enabled)
+                or 500 ``INTEGRITY_FAILED``.
+        """
+        return self._get_json(f"/api/v1/generated-documents/{document_id}")["data"]
+
     def map_to_external(
         self, integration_id: str, data: Any, *, action: str | None = None
     ) -> dict[str, Any]:

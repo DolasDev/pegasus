@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { compileInWorkspace, disallowedFonts, embeddedFonts, writeWorkspace } from './compile'
 import { defaultAssets } from './assets'
-import type { RenderRequest, RenderResult, RenderSuccess } from './contract'
+import type { RenderRequest, CompileResult, CompileSuccess } from './contract'
 
 let ws: string
 beforeEach(() => {
@@ -21,7 +21,7 @@ function compile(
   main: string,
   data: unknown = {},
   extra: RenderRequest['files'] = {},
-): RenderResult {
+): CompileResult {
   const req: RenderRequest = {
     entry: 'main.typ',
     files: { 'main.typ': { text: main }, ...extra },
@@ -32,7 +32,7 @@ function compile(
   return compileInWorkspace(ws, req, assets)
 }
 
-function ok(r: RenderResult): RenderSuccess {
+function ok(r: CompileResult): CompileSuccess {
   if (!r.ok) throw new Error(`expected success, got ${r.code}: ${r.message}`)
   return r
 }

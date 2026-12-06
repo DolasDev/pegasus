@@ -3,6 +3,29 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.76.0
+
+### Added — document generation
+
+- `PegasusClient.generate_document(kind, data, *, subject_ref=None, request_key=None)`:
+  render a platform document (`rights-receipt` or `estimate`) from the contract JSON
+  your workflow supplies, and store it immutably. Returns the document with its
+  `pdfSha256`, template identity and e-sign `fields`. Pass `request_key` so an
+  activity retry returns the stored document instead of making a second one. Needs
+  `GenerateDocument`. `document.generated` fires for each new document.
+- `PegasusClient.get_generated_document(document_id)`: metadata and a 5-minute URL to
+  the exact stored PDF, issued only after the bytes match `pdfSha256`. Needs
+  `ReadGeneratedDocument`.
+- `PegasusClient.document_kinds()` / `document_kind(kind)`: the kinds and each one's
+  JSON Schema and sample payload (public).
+- CLI `pegasus-workflows documents kinds` / `documents kind NAME [--sample]`, and the
+  MCP resource `pegasus://reference/document-kinds`. Both read the live API.
+- The offline test harness serves `document_kinds`, `document_kind` and
+  `get_generated_document`, and records `generate_document` under `GenerateDocument`.
+- The templates are still drafts. Every PDF carries a draft banner, and the
+  estimate's liability notice is a placeholder until counsel review, so don't use
+  them with real customers yet.
+
 ## 0.75.0
 
 ### Added — task predicates (task queue 3c-2, cloud tasks)
