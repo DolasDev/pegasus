@@ -161,6 +161,7 @@ describe.skipIf(!hasDb)('task queue 3c-2 predicates on /pegii (integration)', ()
       expect(row.appliesWhen).toEqual(NO_SIBLING)
       expect(row.satisfiedWhen).toEqual(BOL_DONE)
       expect(row.nextEvalAt).toBeInstanceOf(Date)
+      expect(row.needsOrderFacts).toBe(false) // cloud facts only
       // The snapshot is on the wire, so an author can see what the task is judged by.
       expect(data(res.body)['appliesWhen']).toEqual(NO_SIBLING)
       expect(data(res.body)['satisfiedWhen']).toEqual(BOL_DONE)
@@ -183,6 +184,7 @@ describe.skipIf(!hasDb)('task queue 3c-2 predicates on /pegii (integration)', ()
       })
       const row = await db.workItem.findFirstOrThrow({ where: { tenantId } })
       expect(row.satisfiedWhen).toEqual(ORDER_DELIVERED)
+      expect(row.needsOrderFacts).toBe(true) // waits in the sweeper's tunnel window
     })
 
     it('a task with no predicate is never scheduled', async () => {
