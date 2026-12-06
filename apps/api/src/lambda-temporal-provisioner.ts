@@ -40,6 +40,7 @@ import {
   type ProvisionerResult,
 } from './lib/temporal-provisioner'
 import { createTenantTemporalNamespaceRepository } from './repositories/tenant-temporal-namespace.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-temporal-provisioner')
 const secretsManager = new SecretsManagerClient({})
@@ -111,6 +112,8 @@ function isProvisionerEvent(event: unknown): event is ProvisionerEvent {
 }
 
 export async function handler(event: unknown): Promise<ProvisionerResult> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   if (!isProvisionerEvent(event)) {
     logger.error('temporal_provisioner.bad_event', { event })
     throw new Error('invalid provisioner event')

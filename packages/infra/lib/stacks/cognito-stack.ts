@@ -239,7 +239,7 @@ export class CognitoStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
       },
       bundling: {
         minify: true,
@@ -273,7 +273,7 @@ export class CognitoStack extends cdk.Stack {
       handler: 'handler',
       environment: {
         NODE_ENV: 'production',
-        DATABASE_URL: dbSecret.secretValue.unsafeUnwrap(),
+        DATABASE_URL_SECRET_ID: dbSecret.secretName,
       },
       bundling: {
         minify: true,

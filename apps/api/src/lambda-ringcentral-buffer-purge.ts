@@ -27,6 +27,7 @@ import {
   hardDeleteForwarded,
   purgeReceivedEventBodies,
 } from './repositories/messaging.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-buffer-purge')
 
@@ -37,6 +38,8 @@ const RETENTION_DAYS = 30
 const EVENT_BODY_RETENTION_HOURS = 72
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const now = new Date()
 
   const bodiesPurged = await purgeForwardedBodies(db, now)

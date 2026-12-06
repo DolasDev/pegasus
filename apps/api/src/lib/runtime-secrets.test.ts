@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   _setSecretFetcherForTesting,
@@ -91,5 +93,32 @@ describe('runtime secrets', () => {
   it('prepareRuntime validates the env after loading', async () => {
     // No DATABASE_URL and no secret to load it from.
     await expect(prepareRuntime()).rejects.toThrow(/DATABASE_URL/)
+  })
+})
+
+describe('Lambda entry points', () => {
+  // CDK passes DATABASE_URL_SECRET_ID, not DATABASE_URL, to every apps/api
+  // Lambda. An entry that never loads it throws "DATABASE_URL environment
+  // variable is not set" on its first query, in production only.
+  const NO_DATABASE = new Set([
+    'lambda-document-render.ts', // sandboxed pure compute, no network
+    'lambda-outbox-leaf-renew.ts', // renews the relay leaf certificate only
+  ])
+
+  it('every entry that may use the database loads the runtime secrets first', () => {
+    const src = path.resolve(__dirname, '..')
+    const entries = [
+      ...readdirSync(src)
+        .filter((f) => /^lambda.*\.ts$/.test(f) && !f.endsWith('.test.ts'))
+        .filter((f) => !NO_DATABASE.has(f))
+        .map((f) => path.join(src, f)),
+      path.join(src, 'cognito/pre-token.ts'),
+      path.join(src, 'cognito/pre-sign-up.ts'),
+    ]
+    const missing = entries.filter(
+      (f) => !/\b(ensureRuntimeSecrets|prepareRuntime)\(\)/.test(readFileSync(f, 'utf8')),
+    )
+    expect(missing.map((f) => path.relative(src, f))).toEqual([])
+    expect(entries.length).toBeGreaterThan(20)
   })
 })

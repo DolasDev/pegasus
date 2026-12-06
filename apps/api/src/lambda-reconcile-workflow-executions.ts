@@ -61,6 +61,7 @@ import type { Prisma } from '@prisma/client'
 import { db } from './db'
 import { createLogger } from './lib/logger'
 import { withTemporalClient } from './lib/temporal-client'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-reconcile-workflow-executions')
 const cloudwatch = new CloudWatchClient({})
@@ -210,6 +211,8 @@ type ExecutionRow = Awaited<ReturnType<typeof db.workflowExecution.findMany>>[nu
 type StrandedRow = ExecutionRow & { workflow: { name: string } }
 
 export async function handler(): Promise<{ scanned: number; reconciled: number }> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const cutoff = new Date(Date.now() - GRACE_MS)
   const strandedCutoff = new Date(Date.now() - STRANDED_QUEUED_MS)
 

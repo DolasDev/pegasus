@@ -16,10 +16,13 @@ import { readOAuthConfig } from './services/ringcentral/oauth'
 import { ensureForConnection, readWebhookUrl } from './services/ringcentral/subscription-manager'
 import { RateLimitError } from './services/ringcentral/client'
 import { listActiveConnections } from './repositories/messaging.repository'
+import { ensureRuntimeSecrets } from './lib/runtime-secrets'
 
 const logger = createLogger('pegasus-ringcentral-renew')
 
 export async function handler(): Promise<void> {
+  // DATABASE_URL is read from Secrets Manager, not the env (lib/runtime-secrets.ts).
+  await ensureRuntimeSecrets()
   const config = readOAuthConfig()
   const webhookUrl = readWebhookUrl()
   if (!config || !webhookUrl) {
