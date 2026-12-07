@@ -53,7 +53,7 @@
     "fast-xml-parser": "^5.11.2",
     "hono": "^4.13.16",
     "jose": "^6.2.14",
-    "pdfjs-dist": "^6.4.299",
+    "pdfjs-dist": "^6.5.438",
     "reflect-metadata": "^0.2.2",
     "sharp": "^0.35.5",
     "zod": "^4.6.7"

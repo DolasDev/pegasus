@@ -473,6 +473,7 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   documentsBucket: documentsStack.bucket,
   documentGenerationEnabled,
   documentRenderFunction: documentsStack.renderFunction,
+  signedRecordsBucket: documentsStack.signedRecordsBucket,
   wireguardHubPublicKey: wireguardStack.hubPublicKey,
   wireguardHubEndpoint: wireguardStack.hubEndpoint,
   wireguardAgentApiKeyHashParameterName: wireguardStack.agentApiKeyHashParameterName,

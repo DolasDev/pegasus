@@ -472,6 +472,16 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
         '{data: { id, kind, subjectRef, requestKey, pageCount, sizeBytes, pdfSha256, dataSha256, template: { source, sha256, typstVersion, rendererPackageVersion }, fields[], createdBy, createdAt, url, urlExpiresInSeconds }}. The stored bytes are hashed against pdfSha256 before the URL is issued; a mismatch is 500 INTEGRITY_FAILED.',
     },
   ),
+  '/api/v1/signing-records/{id}': apiKeyGet(
+    'getSigningRecord',
+    'A signed e-sign record and a 5-minute URL to the signed copy (ReadSigningRecord)',
+    {
+      tags: ['Documents'],
+      path: ['id'],
+      responseDescription:
+        '{data: { id, documentId, kind, taskId, orderRef, signers[], signer: { name, verifiedChannel, verifiedTo }, adoption: { method, name }, values, consent: { version, textSha256, acceptedAt }, originalSha256, signedSha256, pageCount, sizeBytes, retainUntil, signedAt, url, urlExpiresInSeconds }}. The signed copy is the original with the customer\'s values stamped on and a completion certificate appended, stored under S3 Object Lock (Governance) until retainUntil. `signers` lists whose fields it completed (e.g. ["shipper"]): carrier and in-person fields are not signed. The id comes from `document.signed`. A copy that fails its hash check is 500 INTEGRITY_FAILED.',
+    },
+  ),
   '/api/v1/portal/links/{orderRef}': apiKeyGet(
     'getPortalLink',
     "An order's customer-portal link: status, contact, tasks and audit trail (ReadPortalLink). The url is not repeated; ensure the link to get it",
@@ -479,7 +489,7 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
       tags: ['Customer portal'],
       path: ['orderRef'],
       responseDescription:
-        '{data: { id, orderRef, url: null, status: active|revoked|locked|expired, channel, contact, expiresAt, revokedAt, createdAt, tasks[], audit[] }}',
+        '{data: { id, orderRef, url: null, status: active|revoked|locked|expired, channel, contact, expiresAt, revokedAt, createdAt, tasks[] ({ id, kind, status, title, documentId (esign), dueAt, createdAt, completedAt }), audit[] }}',
     },
   ),
 }
@@ -4064,6 +4074,118 @@ export function getOpenApiSpec() {
           responses: {
             '200': { description: '{data: link}' },
             '404': { description: 'No portal link for this order' },
+          },
+        },
+      },
+      '/api/v1/portal/links/{orderRef}/esign-tasks': {
+        post: {
+          operationId: 'createEsignTask',
+          summary: "Ask the order's customer to sign a generated document (ManagePortalLink)",
+          description:
+            "Body: { documentId, title?, dueAt? }. Puts the GeneratedDocument in front of the customer as an `esign` task on the order's portal link; the workflow delivers the link itself. Idempotent per (link, document): a repeat returns the task (200). The customer signs only their pre-move fields; `document.signed` fires when they do. A bill of lading needs its valuation choice and at least 3 days before its load date (49 CFR 375.505(h)), checked again when the customer signs. Errors: 404 (no link / document), 409 SUBJECT_MISMATCH (document generated for another order), 409 BOL_TOO_LATE (loadDate, daysBeforeLoad), 422 NOTHING_TO_SIGN | VALUATION_REQUIRED | LOAD_DATE_MISSING. Needs DOCUMENT_GENERATION_ENABLED. SDK: PegasusClient.create_esign_task.",
+          tags: ['Customer portal'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [
+            { name: 'orderRef', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': {
+              description:
+                '{data: { id, kind: "esign", status, title, documentId, dueAt, createdAt, completedAt, orderRef, linkStatus, created: true }}',
+            },
+            '200': { description: '{data: { ...task, created: false }} - already asked' },
+            '400': { $ref: '#/components/responses/ValidationError' },
+            '404': { description: 'No portal link for this order, or no such document' },
+            '409': { description: 'SUBJECT_MISMATCH | BOL_TOO_LATE' },
+            '422': { description: 'NOTHING_TO_SIGN | VALUATION_REQUIRED | LOAD_DATE_MISSING' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/tasks/{taskId}': {
+        get: {
+          operationId: 'portalEsignTask',
+          summary: 'Public: one e-sign task — the document, the customer’s fields, consent state',
+          description:
+            'The document has a 5-minute URL to the hash-checked original and the fields the customer completes (their pre-move fields, with page boxes in points, top-left origin). `consent` is `{accepted: false, version, text}` until they accept the e-records disclosure. `tooLate` is true for a bill of lading inside its 3-day window.',
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'taskId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: { task, document, tooLate, consent, signed }}' },
+            '401': { description: 'No or expired session' },
+            '404': { description: 'Link inactive, or no such task on this link' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/tasks/{taskId}/viewed': {
+        post: {
+          operationId: 'portalEsignViewed',
+          summary: 'Public: the viewer opened the document (audited; consent requires it)',
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'taskId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: '{data: { viewed: true }}' } },
+        },
+      },
+      '/api/public/v1/portal/{token}/consent': {
+        post: {
+          operationId: 'portalEsignConsent',
+          summary: 'Public: accept the e-records disclosure (15 USC 7001(c))',
+          description:
+            'Body: { version, documentId }. Refused (409 DOCUMENT_NOT_VIEWED) until that document was opened in the portal, and 409 DISCLOSURE_CHANGED when the version is not the current one. A contact change on the link requires consent again.',
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: { accepted: true, version, acceptedAt }}' },
+            '409': { description: 'DOCUMENT_NOT_VIEWED | DISCLOSURE_CHANGED' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/tasks/{taskId}/sign': {
+        post: {
+          operationId: 'portalEsignSign',
+          summary: 'Public: adopt a signature and sign',
+          description:
+            'Body: { adoption: {method: "typed", name} | {method: "drawn", aspect, strokes: [[[x,y],...],...] (0..1, at most 2000 points)}, values: { fieldId: true | "text" }, agree: true }. Signatures and the chosen choice option take true; initials and text take a string; dates are set by the server. Every required field and choice group must be answered. The signed copy is stamped, gets a completion certificate and is stored under Object Lock. Errors: 409 CONSENT_REQUIRED | ALREADY_SIGNED | SIGNING_IN_PROGRESS | BOL_TOO_LATE | TASK_CLOSED, 422 VALUES_INVALID (issues[]), 503 RENDERER_UNAVAILABLE (retry).',
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'taskId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: { signingRecordId, signedAt, signedSha256 }}' },
+            '409': {
+              description:
+                'CONSENT_REQUIRED | ALREADY_SIGNED | SIGNING_IN_PROGRESS | BOL_TOO_LATE | TASK_CLOSED',
+            },
+            '422': { description: 'VALUES_INVALID' },
+            '503': { description: 'RENDERER_UNAVAILABLE | SIGNING_UNAVAILABLE' },
+          },
+        },
+      },
+      '/api/public/v1/portal/{token}/tasks/{taskId}/signed': {
+        get: {
+          operationId: 'portalEsignSignedCopy',
+          summary: 'Public: a 5-minute URL to the signed copy (download)',
+          tags: ['Customer portal'],
+          parameters: [
+            { name: 'token', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'taskId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'X-Portal-Session', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: '{data: { url, signedSha256 }}' },
+            '404': { description: 'NOT_SIGNED' },
           },
         },
       },

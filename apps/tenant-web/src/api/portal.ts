@@ -19,6 +19,8 @@ export class PortalError extends Error {
     readonly status: number,
     /** Wrong-code attempts left before the link locks. */
     readonly attemptsLeft: number | null = null,
+    /** Per-field problems when signing (VALUES_INVALID). */
+    readonly issues: { field: string; message: string }[] = [],
   ) {
     super(message)
     this.name = 'PortalError'
@@ -43,6 +45,7 @@ async function call<T>(
     error?: string
     code?: string
     attemptsLeft?: number
+    issues?: { field: string; message: string }[]
   }
   if (!res.ok || json.error) {
     throw new PortalError(
@@ -50,6 +53,7 @@ async function call<T>(
       json.code ?? 'UNKNOWN',
       res.status,
       json.attemptsLeft ?? null,
+      json.issues ?? [],
     )
   }
   return json.data as T
@@ -113,4 +117,91 @@ export function verifyCode(token: string, code: string) {
 
 export function getHome(token: string, session: string) {
   return call<PortalHome>(token, '/home', { session })
+}
+
+// ── E-sign (Phase 2b; apps/api/src/lib/esign/service.ts) ─────────────────────
+
+/** A field box: points, top-left origin, y down, page 1-based. */
+export interface EsignField {
+  id: string
+  kind: string
+  label: string
+  required: boolean
+  signer: 'shipper' | 'carrier'
+  stage?: 'pre-move' | 'origin' | 'destination'
+  page: number
+  x: number
+  y: number
+  w: number
+  h: number
+  pageWidth: number
+  pageHeight: number
+}
+
+export interface EsignTaskView {
+  task: { id: string; title: string; status: string; dueAt: string | null }
+  document: {
+    id: string
+    kind: string
+    title: string
+    pageCount: number
+    pdfSha256: string
+    url: string
+    fields: EsignField[]
+    loadDate: string | null
+  }
+  tooLate: boolean
+  consent:
+    | { accepted: true; version: string; acceptedAt: string }
+    | { accepted: false; version: string; text: string }
+  signed: { signingRecordId: string; signedAt: string | null } | null
+}
+
+export type Adoption =
+  | { method: 'typed'; name: string }
+  | { method: 'drawn'; aspect: number; strokes: [number, number][][] }
+
+export function getEsignTask(token: string, session: string, taskId: string) {
+  return call<EsignTaskView>(token, `/tasks/${encodeURIComponent(taskId)}`, { session })
+}
+
+export function markEsignViewed(token: string, session: string, taskId: string) {
+  return call<{ viewed: true }>(token, `/tasks/${encodeURIComponent(taskId)}/viewed`, {
+    method: 'POST',
+    session,
+    body: '{}',
+  })
+}
+
+export function acceptEsignConsent(
+  token: string,
+  session: string,
+  body: { version: string; documentId: string },
+) {
+  return call<{ accepted: true; version: string; acceptedAt: string }>(token, '/consent', {
+    method: 'POST',
+    session,
+    body: JSON.stringify(body),
+  })
+}
+
+export function signEsignTask(
+  token: string,
+  session: string,
+  taskId: string,
+  body: { adoption: Adoption; values: Record<string, string | boolean> },
+) {
+  return call<{ signingRecordId: string; signedAt: string; signedSha256: string }>(
+    token,
+    `/tasks/${encodeURIComponent(taskId)}/sign`,
+    { method: 'POST', session, body: JSON.stringify({ ...body, agree: true }) },
+  )
+}
+
+export function getSignedCopy(token: string, session: string, taskId: string) {
+  return call<{ url: string; signedSha256: string }>(
+    token,
+    `/tasks/${encodeURIComponent(taskId)}/signed`,
+    { session },
+  )
 }
