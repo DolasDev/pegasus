@@ -3,6 +3,41 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.77.0
+
+### Added — e-sign in the customer portal
+
+- `PegasusClient.create_esign_task(order_ref, document_id, *, title=None, due_at=None)`:
+  ask the order's customer to sign a generated document. It becomes an `esign` task on
+  the order's portal link (ensure the link and deliver its url yourself). Idempotent per
+  (order, document). Needs `ManagePortalLink`.
+- In the portal the customer opens the document, accepts the e-records disclosure the
+  first time, adopts a signature (typed or drawn) and signs their **pre-move** fields.
+  Carrier fields and in-person (origin/destination) fields stay unsigned.
+- `document.signed` fires with `{signingRecordId, documentId, taskId, orderRef, kind,
+originalSha256, signedSha256, signers}`. Route it to your Workflow instance with an
+  event-routed signal, `correlation_path="payload.orderRef"`.
+- `PegasusClient.get_signing_record(id)`: the record and a 5-minute URL to the signed
+  copy (stamped, with a completion certificate; held under Object Lock for 3 years).
+  Needs `ReadSigningRecord`. CLI `pegasus-workflows documents signing-record ID`.
+- The offline test harness serves `get_signing_record` and records `create_esign_task`
+  under `ManagePortalLink`.
+
+### Changed
+
+- `bill-of-lading` is now generatable. Its contract requires `bol.loadDate` (YYYY-MM-DD);
+  `bol.pickupWindow` and `inventory` are optional. An e-sign task for it is refused with
+  409 `BOL_TOO_LATE` when fewer than 3 days remain before loading (49 CFR 375.505(h)),
+  and the customer can't sign once the window closes. It is still a layout fixture with
+  pending legal text.
+- Template fields carry `stage` (`pre-move`, `origin`, `destination`); only `pre-move`
+  shipper fields are signed in the portal.
+
+### Not for real customers yet
+
+- The disclosure text, the completion certificate and the templates are drafts pending
+  counsel review; e-sign is enabled in staging only.
+
 ## 0.76.0
 
 ### Added — document generation

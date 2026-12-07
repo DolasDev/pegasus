@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Document kinds: the data contract of each platform template
-// (plans/in-progress/document-generation-api.md K4/K5).
+// (plans/completed/document-generation-api.md K4/K5).
 //
 // A workflow posts the contract JSON for a kind (G2: Pegasus reads no legacy
 // data for documents). The Zod schema here validates it BEFORE rendering, so a

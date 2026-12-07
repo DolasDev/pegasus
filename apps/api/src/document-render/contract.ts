@@ -69,7 +69,7 @@ export type PlatformTemplateKind = (typeof PLATFORM_TEMPLATE_KINDS)[number]
 /**
  * Render a PLATFORM template by kind. Only the render Lambda's bundle carries
  * the platform templates, so the API names the kind instead of sending files
- * (plans/in-progress/document-generation-api.md K3). The renderer expands it
+ * (plans/completed/document-generation-api.md K3). The renderer expands it
  * into a RenderRequest with entry `main.typ`.
  */
 export const PlatformRenderRequest = z

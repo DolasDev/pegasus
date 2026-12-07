@@ -595,7 +595,7 @@ export const Actions = {
     resourceType: 'Portal',
     permission: 'portal:manage',
   },
-  // ── Generated documents (plans/in-progress/document-generation-api.md K9) ──
+  // ── Generated documents (plans/completed/document-generation-api.md K9) ──
   // GenerateDocument renders a platform template from caller data and stores it;
   // ReadGeneratedDocument returns its metadata and a short-lived download URL.
   // Generated PDFs hold customer data, so neither is on the viewer baseline:

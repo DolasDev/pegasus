@@ -1,5 +1,5 @@
 /**
- * Integration tests for /generated-documents (plans/in-progress/document-generation-api.md)
+ * Integration tests for /generated-documents (plans/completed/document-generation-api.md)
  * and the public /document-kinds introspection.
  *
  * Real routers against Postgres, with Cedar evaluated offline. The auth

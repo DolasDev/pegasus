@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Document generation (plans/in-progress/document-generation-api.md).
+// Document generation (plans/completed/document-generation-api.md).
 //
 // validate → render (the sandboxed render Lambda, #1020) → store the bytes in
 // the documents bucket → record a GeneratedDocument + `document.generated`.

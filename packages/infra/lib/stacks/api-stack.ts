@@ -1586,7 +1586,7 @@ export class ApiStack extends cdk.Stack {
     // falls back to throwing a VPN_NOT_ROUTED error if the var is unset, so
     // ApiStack remains synthesizable in environments without WireGuardStack.
     // ---------------------------------------------------------------------------
-    // Document generation (plans/in-progress/document-generation-api.md). Set on
+    // Document generation (plans/completed/document-generation-api.md). Set on
     // the api function ONLY, not via addApiEnvironment: the generate route lives
     // there, and the api Lambda's environment is close to Lambda's 4 KB cap
     // (GOTCHAS), so its siblings don't need to carry these too.

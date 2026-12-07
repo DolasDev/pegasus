@@ -392,4 +392,31 @@ be detectable.
 
 **Not yet:** Object Lock. Signed records get a separate locked bucket (Governance, 3
 years) in Phase 2b. Lock configuration can't be undone, and drafts don't need 3-year
-retention. See `plans/in-progress/document-generation-api.md` K2.
+retention. See `plans/completed/document-generation-api.md` K2.
+
+## E-sign: stamped in the sandbox, stored under Object Lock, pre-move fields only (2026-12-07)
+
+The customer portal signs a generated document without a third-party signing service
+(customer-portal plan D1). Choices, with the reasons (`plans/in-progress/esign.md`):
+
+- **The signed copy is made in the render Lambda,** not the API. It already holds the
+  fonts and has no network, DB or S3 access. Typst renders every value (typed names
+  in an OFL script font, drawn signatures from vector strokes, dates, ticks) on pages
+  sized to their boxes, plus the completion certificate. `@cantoo/pdf-lib` only
+  overlays those pages onto the original and appends the certificate, so no image
+  bytes from the customer are ever decoded and pdf-lib needs no custom font.
+- **A separate signed-records bucket with Object Lock in Governance mode,** 3-year
+  default, explicit retain-until per put. Lock can't be turned off, so it never goes
+  on the documents bucket, which holds deletable drafts and blobs. Governance (Steve,
+  2026-12-04) leaves a bypass for a court order; the app holds no bypass permission.
+- **Fields carry a `stage`.** The portal signs only the shipper's `pre-move` fields;
+  origin/destination signatures stay in person (on paper until the driver app). The
+  record and event say `signers: ["shipper"]`, and the certificate lists what was not
+  completed, so nothing reads as fully executed.
+- **The 3-day rule reads the rendered load date** (`generated_documents.load_date`),
+  checked at task creation AND at signing, on UTC dates (errors lean to refusing).
+- **Consent needs a viewed document:** the disclosure is accepted only after the
+  portal recorded `document.viewed` for an actual document (7001(c) "reasonably
+  demonstrates"). It is versioned and hashed, and a contact change asks again.
+- **Signing is claimed before anything is written to the locked bucket,** so a double
+  submit can't leave a second 3-year object.

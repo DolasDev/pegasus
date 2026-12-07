@@ -1227,6 +1227,13 @@ def resource_reference_document_kinds() -> str:
         "PDF is never re-rendered; ``client.get_generated_document(id)['url']`` reads it "
         "back (5-minute URL, needs ``ReadGeneratedDocument``). ``document.generated`` fires "
         "for each new document.\n\n"
+        "To have the customer sign one: ``client.ensure_portal_link(order_ref, ...)`` (deliver "
+        "its url yourself), then ``client.create_esign_task(order_ref, document_id)`` (needs "
+        "``ManagePortalLink``). The customer signs their pre-move fields in the portal; "
+        "``document.signed`` fires with ``signingRecordId`` (route it to your Workflow with "
+        "``correlation_path=\"payload.orderRef\"``) and ``client.get_signing_record(id)`` "
+        "returns the signed copy (needs ``ReadSigningRecord``). A bill of lading must be "
+        "signed at least 3 days before its ``bol.loadDate``.\n\n"
         f"Source: ``GET {_public_base_url()}/api/v1/document-kinds[/<kind>]``\n\n"
     )
     if not listing:

@@ -615,9 +615,9 @@ async def estimate_activity(execution_id: str, order: dict) -> str:
     return doc["id"]
 ```
 
-- **Kinds:** `rights-receipt` (49 CFR 375.213(f)) and `estimate` (375.401-403).
-  `bill-of-lading` is listed by `document_kinds()` with `generatable: False` until
-  e-signing ships.
+- **Kinds:** `rights-receipt` (49 CFR 375.213(f)), `estimate` (375.401-403) and
+  `bill-of-lading` (375.505; 0.77.0+, still a layout fixture with pending legal text).
+  A bill of lading needs `bol.loadDate` (YYYY-MM-DD): it drives the 3-day rule below.
 - **The contract:** `client.document_kind(kind)` returns the JSON Schema and a sample
   that renders. Amounts are integer cents, and an estimate's `totalCents` must equal
   the sum of its lines. A bad payload raises a 422 `DATA_INVALID` whose `issues`
@@ -635,6 +635,71 @@ async def estimate_activity(execution_id: str, order: dict) -> str:
 `generate_document` needs `required_actions = ["GenerateDocument"]`, and
 `get_generated_document` needs `ReadGeneratedDocument`. The feature is server-gated
 behind `DOCUMENT_GENERATION_ENABLED`; staging only for now.
+
+### Asking the customer to sign (0.77.0+)
+
+A generated document can be signed by the customer in the customer portal. Ensure the
+order's portal link, deliver its url through your own channel, and create an `esign`
+task for the document. The platform sends nothing but the one-time code.
+
+```python
+@activity.defn
+async def ask_to_sign(order_ref: str, document_id: str, contact: dict) -> str:
+    client = PegasusClient.from_runtime()
+    link = client.ensure_portal_link(order_ref, name=contact["name"], email=contact["email"])
+    client.create_esign_task(order_ref, document_id)   # idempotent per (order, document)
+    send_my_email(contact["email"], link["url"])        # your channel, not the platform's
+    return link["url"]
+```
+
+- **What the customer does:** opens the document, accepts the e-records disclosure the
+  first time (only after the document was open on their screen), adopts a signature
+  (typed in a script font, or drawn), fills their fields and presses Sign. Dates are
+  set by the server; every required field and choice group is checked server-side.
+- **What gets signed:** only the customer's **pre-move** fields (`signer: "shipper"`,
+  `stage: "pre-move"`). Carrier fields and in-person fields (`stage: "origin"` /
+  `"destination"`, e.g. a bill of lading's origin signatures) stay unsigned: the record's
+  `signers` says `["shipper"]`, and the certificate lists what was not completed.
+- **The signed copy:** the original with the values stamped on and a completion
+  certificate appended (signer, how they were verified, consent version and hash, the
+  audit trail with IPs and user agents, the original's SHA-256). It is stored under S3
+  Object Lock (Governance mode) for 3 years and is downloadable in the portal.
+- **Bill of lading, 3-day rule (49 CFR 375.505(h)):** `create_esign_task` raises 409
+  `BOL_TOO_LATE` (with `loadDate`, `daysBeforeLoad`) when fewer than 3 days remain
+  before `bol.loadDate`, and the customer can't sign once the window closes. Its
+  valuation choice (Full Value Protection or the released-value waiver) must be chosen.
+- **A document for another order** (its `subject_ref` differs) raises 409
+  `SUBJECT_MISMATCH`.
+
+Wait for the signature with an event-routed signal on `document.signed`, keyed on the
+order (see "Routing events to an instance"):
+
+```python
+client.create_trigger(
+    workflow_id,
+    kind="EVENT",
+    event_type="document.signed",
+    mode="DELIVER",
+    correlation_path="payload.orderRef",
+    signal_name="document_signed",
+)
+```
+
+```python
+@workflow.signal
+def document_signed(self, event: dict | None = None) -> None:
+    if event:
+        self.signed[event["payload"]["documentId"]] = event["payload"]["signingRecordId"]
+
+# ... then: await workflow.wait_condition(lambda: doc_id in self.signed)
+# and in an activity: client.get_signing_record(signing_record_id)["url"]
+```
+
+`create_esign_task` needs `ManagePortalLink`; `get_signing_record` needs
+`ReadSigningRecord` (CLI: `pegasus-workflows documents signing-record ID`). E-sign needs
+both `CUSTOMER_PORTAL_ENABLED` and `DOCUMENT_GENERATION_ENABLED`: staging only. **Not for
+real customers yet:** the disclosure, the certificate and the templates are drafts
+pending counsel review.
 
 ### Delivering a body to a partner endpoint
 

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Generated documents — /api/v1/generated-documents
-// (plans/in-progress/document-generation-api.md).
+// (plans/completed/document-generation-api.md).
 //
 //   POST /       GenerateDocument      validate, render, store, record
 //   GET  /:id    ReadGeneratedDocument metadata + a 5-minute URL to the exact

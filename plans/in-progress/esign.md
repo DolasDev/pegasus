@@ -107,7 +107,9 @@ certificate and stores it in an Object Lock bucket. It closes the task and fires
 - **E10 Integrity:**
   - The original's bytes are re-read at its exact S3 version and re-hashed before
     stamping.
-  - The certificate prints the original SHA-256 and the hash of the stamped pages.
+  - The certificate prints the original SHA-256 and the signing record id (built:
+    not a separate stamped-pages hash, which would need a second compile and adds
+    nothing the record's final hash doesn't prove).
   - The file's final SHA-256 can't print inside itself. It goes in the record, the
     event, the API and S3 `ChecksumSHA256`.
   - Reads re-hash before issuing a URL (as in 2a).
@@ -169,19 +171,53 @@ originalSha256, signedSha256, signers}` goes in the catalog. Workflows await it
   - component tests;
   - the staging smoke below.
 
+## As built (2026-12-07)
+
+- **Stamp sheet:** `assets/internal/stamp-sheet/main.typ`. Each value page is sized
+  to its box and keeps below the box's printed label. Typed names and initials use
+  Great Vibes (OFL, `assets/fonts`, added to the font allowlist), with DejaVu as the
+  fallback for glyphs it lacks. Drawn strokes are drawn with Typst `curve`.
+  - `@cantoo/pdf-lib` only embeds the sheet's pages (`embedPdf` + `drawPage`) and
+    copies the certificate pages.
+  - Tests check that stamped text lands inside its field box on the real templates.
+- **Retention:** every put sets `ObjectLockMode=GOVERNANCE` and a retain-until 1095
+  days out (so the record knows its date), with `ChecksumAlgorithm: SHA256`. S3
+  requires Content-MD5 or `x-amz-sdk-checksum-algorithm` on Object Lock uploads
+  (PutObject API reference). The grant is `s3:PutObject`, `s3:PutObjectRetention`,
+  `s3:GetObject` and `s3:GetObjectVersion` on `signed/*`; no delete, no bypass.
+- **Sign is single-shot:** `SigningRecord.taskId` is unique and the claim is made
+  before the stamp.
+  - A stamp or put failure releases the claim.
+  - A finish failure after the put is completed by the next attempt from the stored
+    version, with no second put (tested).
+  - A crashed claim older than 2 minutes with nothing stored is retaken.
+- **Consent** is per (link, current contact email, disclosure version): a contact
+  change asks again.
+- **pdfjs-dist** moved to `^6.5.438` in both api and tenant-web (one version; the
+  api's transcode and stamp tests pass on it).
+- **The `document.generated` catalog text** named the wrong 2a routes; fixed here.
+- **Not verified until the staging smoke:**
+  - a real portal sign in a browser (pdf.js on a phone, the overlay alignment);
+  - the render Lambda stamping in its bundle (the font, `@cantoo/pdf-lib` bundled);
+  - S3 accepting the retention + checksum headers;
+  - `head-object` showing GOVERNANCE and the retain-until.
+- **tenant-web's CSP is report-only**, so pdf.js fetching the presigned S3 URL will
+  log a report, not fail. Add the bucket origin to connect-src when the CSP is
+  enforced.
+
 ## Checklist
 
-- [ ] Render: `stage`, the stamp form, the stamp sheet + certificate templates, the
+- [x] Render: `stage`, the stamp form, the stamp sheet + certificate templates, the
       script font, tests that stamps land in their boxes on real templates.
-- [ ] BOL: contract (`loadDate`, optional inventory), template blocks, generatable.
-- [ ] Prisma: `EsignConsent`, `SigningRecord`, `generated_documents.load_date`;
+- [x] BOL: contract (`loadDate`, optional inventory), template blocks, generatable.
+- [x] Prisma: `EsignConsent`, `SigningRecord`, `generated_documents.load_date`;
       tenant-scoped list.
-- [ ] `lib/esign/*`: disclosure, value validation, 3-day rule, sign orchestration.
-- [ ] Handlers: portal public (task, consent, sign, signed), m2m esign-tasks +
+- [x] `lib/esign/*`: disclosure, value validation, 3-day rule, sign orchestration.
+- [x] Handlers: portal public (task, consent, sign, signed), m2m esign-tasks +
       signing-records; Cedar; event; OpenAPI.
-- [ ] CDK: locked bucket, grants, env on the api function only; measure env.
-- [ ] tenant-web: viewer, overlay, consent, adopt, sign, download.
-- [ ] SDK + discovery surfaces.
+- [x] CDK: locked bucket, grants, env on the api function only; measure env.
+- [x] tenant-web: viewer, overlay, consent, adopt, sign, download.
+- [x] SDK + discovery surfaces.
 - [ ] Staging smoke: a real portal sign; `head-object` shows GOVERNANCE + retain-until;
       versioned download hash; `document.signed` received.
 - [ ] Counsel review of the disclosure + certificate (gate for the prod flag; not this

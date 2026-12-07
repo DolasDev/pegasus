@@ -382,6 +382,7 @@ _MUTATION_CALLS = [
     lambda c: c.ensure_portal_link("9100", name="Jane", email="jane@example.com"),
     lambda c: c.revoke_portal_link("9100"),
     lambda c: c.generate_document("estimate", {"a": 1}, subject_ref="9100", request_key="k1"),
+    lambda c: c.create_esign_task("9100", "d1", title="Sign it"),
 ]
 
 
