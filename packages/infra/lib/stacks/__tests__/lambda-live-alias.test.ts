@@ -261,6 +261,23 @@ describe('liveAlias', () => {
     expect(a).not.toBe(b)
   })
 
+  it('keeps the version when only a non-versioned property changes', () => {
+    // Otherwise CloudFormation fails the deploy: "A version for this Lambda
+    // function exists with the same code and configuration".
+    const ids = [1, 2].map((reserved) => {
+      const stack = new cdk.Stack(new cdk.App(), 'S')
+      const fn = new lambda.Function(stack, 'Fn', {
+        runtime: lambda.Runtime.NODEJS_24_X,
+        handler: 'index.handler',
+        code: lambda.Code.fromInline('exports.handler = async () => {}'),
+        reservedConcurrentExecutions: reserved,
+      })
+      liveAlias(fn)
+      return Object.keys(Template.fromStack(stack).findResources('AWS::Lambda::Version'))
+    })
+    expect(ids[0]).toEqual(ids[1])
+  })
+
   it('returns one alias per function, however many invokers ask', () => {
     const stack = new cdk.Stack(new cdk.App(), 'S')
     const fn = makeFn(stack)

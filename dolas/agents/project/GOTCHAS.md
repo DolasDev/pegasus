@@ -4414,6 +4414,8 @@ integration, the Cognito triggers, the S3 converter notification and the
   back to 2 retries / 6 h.
 - Keep `grantInvoke` on the function: it covers the function and `:*`, so moving a
   caller to the alias changes no policy and old code calling the bare name still works.
+- A console or CLI edit to a function's env or code no longer reaches callers: they
+  run the published version the alias points at, until a deploy publishes a new one.
 - When an invoker moves to the alias, its invoke permission is replaced in the same
   deploy. Order the invoker after the permission (the HTTP API integration depends on
   its permission; the user pool depends on account-scoped grants on the trigger
