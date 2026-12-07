@@ -11,7 +11,13 @@
 //   - 375.505(f): destination signature stays on paper until in-person
 //     signing ships (customer-portal plan D3).
 //
-// Data contract: see sample.json. Amounts are integer cents.
+// Field stages (plans/in-progress/esign.md E4): the customer portal signs only
+// the `pre-move` fields (the valuation choice + initials and the 375.505(h)
+// signature before loading). The origin signatures and the inventory
+// acknowledgement are `stage: "origin"`: signed in person, on paper for now.
+//
+// Data contract: see sample.json and lib/document-kinds.ts. Amounts are
+// integer cents. `bol.loadDate` (YYYY-MM-DD) drives the 3-day rule.
 
 #import "pegasus/esign.typ": field
 #import "pegasus/doc.typ": setup, money, pending-text, draft-banner
@@ -42,7 +48,7 @@
   [*Bill of lading:* #d.bol.number \ *Order:* #d.order.number],
   [*Shipper:* #d.shipper.name \ #d.order.origin],
   [*Consignee / destination:* \ #d.order.destination],
-  [*Agreed pickup:* #d.bol.pickupWindow], [*Agreed delivery:* #d.bol.deliveryWindow],
+  [*Agreed pickup:* #d.bol.loadDate#if d.bol.at("pickupWindow", default: none) != none [ (#d.bol.pickupWindow)]], [*Agreed delivery:* #d.bol.deliveryWindow],
 )
 
 == Valuation
@@ -80,24 +86,42 @@ Select one option:
   [*Total*], align(right, [*#money(d.charges.map(c => c.amountCents).sum())*]),
 )
 
+== Before loading
+#pending-text[the shipper's acknowledgement for signing the bill of lading at
+least three days before loading, and the notice of the shipper's right to
+cancel within those three days (49 CFR 375.505(h)).]
+#v(4pt)
+#grid(
+  columns: (auto, auto),
+  column-gutter: 12pt,
+  row-gutter: 10pt,
+  field("shipper.premove.signature", "signature", label: "Shipper signature (before loading)"),
+  field("shipper.premove.date", "date", label: "Date", width: 1.3in),
+)
+
 == Origin signatures
 #grid(
   columns: (auto, auto),
   column-gutter: 12pt,
   row-gutter: 10pt,
-  field("shipper.origin.signature", "signature", label: "Shipper signature (origin)"),
-  field("shipper.origin.date", "date", label: "Date", width: 1.3in),
-  field("carrier.origin.signature", "signature", label: "Carrier representative (origin)", signer: "carrier"),
-  field("carrier.origin.date", "date", label: "Date", width: 1.3in, signer: "carrier"),
+  field("shipper.origin.signature", "signature", label: "Shipper signature (origin)", stage: "origin"),
+  field("shipper.origin.date", "date", label: "Date", width: 1.3in, stage: "origin"),
+  field("carrier.origin.signature", "signature", label: "Carrier representative (origin)", signer: "carrier", stage: "origin"),
+  field("carrier.origin.date", "date", label: "Date", width: 1.3in, signer: "carrier", stage: "origin"),
 )
 
 #pagebreak()
 = Household Goods Descriptive Inventory
-#table(
-  columns: (auto, 1fr, auto, auto),
-  stroke: 0.4pt + luma(170),
-  table.header(repeat: true, [*No.*], [*Article*], [*Room*], [*Condition at origin*]),
-  ..d.inventory.map(i => (str(i.no), i.article, i.room, i.condition)).flatten(),
-)
+#let inventory = d.at("inventory", default: ())
+#if inventory.len() > 0 {
+  table(
+    columns: (auto, 1fr, auto, auto),
+    stroke: 0.4pt + luma(170),
+    table.header(repeat: true, [*No.*], [*Article*], [*Room*], [*Condition at origin*]),
+    ..inventory.map(i => (str(i.no), i.article, i.room, i.condition)).flatten(),
+  )
+} else [
+  The descriptive inventory is prepared at origin, when the goods are loaded.
+]
 #v(8pt)
-#field("inventory.shipper.ack", "signature", label: "Shipper acknowledges inventory at origin")
+#field("inventory.shipper.ack", "signature", label: "Shipper acknowledges inventory at origin", stage: "origin")

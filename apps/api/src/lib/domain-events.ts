@@ -32,6 +32,10 @@ export const DOMAIN_EVENT_TYPES = [
   // (lib/document-generation.ts). Not emitted for a requestKey replay. Payload:
   // { documentId, kind, subjectRef, pdfSha256, pageCount }.
   'document.generated',
+  // Emitted once when a customer signs an e-sign portal task
+  // (lib/esign/sign.ts). Payload: { signingRecordId, documentId, taskId,
+  // orderRef, kind, originalSha256, signedSha256, signers }.
+  'document.signed',
   // Emitted once per NEW inbound SMS captured from a tenant's RingCentral
   // connection (repositories/messaging.repository.ts captureMessage). Only
   // incremental syncs emit — a connect-time backfill does not replay history.

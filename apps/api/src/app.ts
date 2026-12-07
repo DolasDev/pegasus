@@ -142,6 +142,7 @@ import { portalPublicHandler } from './handlers/portal-public'
 import { portalLinksHandler } from './handlers/portal-links'
 import { documentKindsHandler } from './handlers/document-kinds'
 import { generatedDocumentsHandler } from './handlers/generated-documents'
+import { signingRecordsHandler } from './handlers/signing-records'
 import { integrationsHandler } from './handlers/integrations/list'
 import { logger } from './lib/logger'
 import { getOpenApiSpec } from './lib/openapi-spec'
@@ -476,6 +477,9 @@ m2mV1.route('/portal', portalLinksHandler)
 // Not under /documents (the session-only document-management handler owns it).
 // Dual-auth + RBAC inside; DOCUMENT_GENERATION_ENABLED.
 m2mV1.route('/generated-documents', generatedDocumentsHandler)
+// Signed copies of e-sign portal tasks (ReadSigningRecord, workflow_runtime).
+// Dual-auth + RBAC inside; CUSTOMER_PORTAL_ENABLED + DOCUMENT_GENERATION_ENABLED.
+m2mV1.route('/signing-records', signingRecordsHandler)
 
 app.route('/api/v1', m2mV1)
 

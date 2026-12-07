@@ -120,13 +120,34 @@ const DOMAIN_ENTRIES = {
   },
   'document.generated': {
     description:
-      'A document was generated from a platform template and stored (POST /api/v1/documents/generate). Not fired for a requestKey replay.',
+      'A document was generated from a platform template and stored (POST /api/v1/generated-documents). Not fired for a requestKey replay.',
     payloadSchema: closed({
-      documentId: str('The GeneratedDocument; fetch it with GET /api/v1/documents/generated/:id.'),
+      documentId: str('The GeneratedDocument; fetch it with GET /api/v1/generated-documents/:id.'),
       kind: str('The template kind, e.g. "estimate".'),
       subjectRef: nullableStr('The subject the caller gave, usually the order reference.'),
       pdfSha256: str('Hex SHA-256 of the stored PDF.'),
       pageCount: int('Pages in the PDF.'),
+    }),
+  },
+  'document.signed': {
+    description:
+      'A customer signed an e-sign task in the customer portal: the signed copy (stamped, with a completion certificate) is stored under Object Lock and the task is completed. Only the customer\'s pre-move fields are signed (see `signers`); carrier and in-person fields are not. Route it to a Workflow instance with correlation_path="payload.orderRef".',
+    payloadSchema: closed({
+      signingRecordId: str(
+        'The SigningRecord; fetch the signed copy with GET /api/v1/signing-records/:id.',
+      ),
+      documentId: str('The GeneratedDocument that was signed.'),
+      taskId: str('The completed portal task.'),
+      orderRef: str('The order the portal link belongs to.'),
+      kind: str('The document kind, e.g. "rights-receipt".'),
+      originalSha256: str('Hex SHA-256 of the unsigned original.'),
+      signedSha256: str('Hex SHA-256 of the signed copy.'),
+      signers: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'Whose fields this signing completed, e.g. ["shipper"]. Not a fully executed document unless every party is listed.',
+      },
     }),
   },
   'sms.received': {

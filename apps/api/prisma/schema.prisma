@@ -351,6 +351,8 @@ model Tenant {
   portalLinks          PortalLink[]
   portalTasks          PortalTask[]
   generatedDocuments   GeneratedDocument[]
+  esignConsents        EsignConsent[]
+  signingRecords       SigningRecord[]
 
   // Longhaul — archived (rejected/canceled) trip snapshots
   archivedTrips ArchivedTrip[]
@@ -4761,6 +4763,9 @@ model GeneratedDocument {
   sizeBytes              Int    @map("size_bytes")
   /// E-sign field metadata the template declared (EsignField[]).
   fields                 Json
+  /// The agreed load date a bill of lading carries (its `bol.loadDate`): the
+  /// 375.505(h) 3-day rule reads it from here, i.e. from what was rendered.
+  loadDate               DateTime? @map("load_date") @db.Date
 
   s3Key       String @map("s3_key")
   s3VersionId String @map("s3_version_id")
@@ -4769,12 +4774,101 @@ model GeneratedDocument {
   createdBy String   @map("created_by")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  signingRecords SigningRecord[]
 
   @@unique([tenantId, requestKey])
   @@index([tenantId, subjectRef])
   @@index([tenantId, kind, createdAt])
   @@map("generated_documents")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------
+// E-sign (customer portal Phase 2b, plans/in-progress/esign.md E1).
+//
+// Records that must outlive the portal link they came through: they hang off
+// the tenant (RESTRICT, like GeneratedDocument), not off PortalLink (whose
+// children cascade), and each one SNAPSHOTS what it proves (contact, consent,
+// audit trail) instead of pointing at rows that can change.
+// ---------------------------------------------------------------------------
+
+/// One acceptance of the e-records disclosure (15 USC 7001(c)) through a portal
+/// link. Accepted only after the customer opened an actual document.
+model EsignConsent {
+  id                String   @id @default(uuid())
+  tenantId          String   @map("tenant_id")
+  /// The PortalLink it was given through (no FK: links are reissued).
+  linkId            String   @map("link_id")
+  /// e.g. `esign-disclosure-v1`.
+  disclosureVersion String   @map("disclosure_version")
+  /// SHA-256 of the exact disclosure text shown (tenant name interpolated).
+  textSha256        String   @map("text_sha256")
+  contactName       String   @map("contact_name")
+  contactEmail      String   @map("contact_email")
+  contactPhone      String?  @map("contact_phone")
+  /// The document the customer opened before agreeing.
+  viewedDocumentId  String   @map("viewed_document_id")
+  ip                String?
+  userAgent         String?  @map("user_agent")
+  acceptedAt        DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  signingRecords SigningRecord[]
+
+  @@index([tenantId, linkId])
+  @@map("esign_consents")
+  @@schema("public")
+}
+
+/// One signing of one e-sign task. Claimed (`status = signing`) BEFORE anything
+/// is written to the locked bucket, so a double submit can't make two signed
+/// copies (E9); finished (`signed`) once the signed copy is stored.
+model SigningRecord {
+  id                  String    @id @default(uuid())
+  tenantId            String    @map("tenant_id")
+  /// The PortalTask signed. Unique: a task is signed once.
+  taskId              String    @unique @map("task_id")
+  generatedDocumentId String    @map("generated_document_id")
+  consentId           String    @map("consent_id")
+  linkId              String    @map("link_id")
+  orderRef            String    @map("order_ref")
+  /// `signing` | `signed`
+  status              String    @default("signing")
+  /// Who signed, as verified: the link's contact at signing time.
+  signerName          String    @map("signer_name")
+  verifiedChannel     String    @map("verified_channel")
+  verifiedTo          String    @map("verified_to")
+  /// `typed` | `drawn`
+  adoptionMethod      String    @map("adoption_method")
+  /// The typed name, for a typed adoption.
+  adoptedName         String?   @map("adopted_name")
+  /// SHA-256 of the canonical JSON strokes, for a drawn adoption.
+  strokesSha256       String?   @map("strokes_sha256")
+  /// Field id -> the value stamped (server-set dates included).
+  values              Json
+  /// Which parties' fields this completed, e.g. ["shipper"].
+  signers             String[]
+  /// The portal audit events up to signing, as printed on the certificate.
+  auditTrail          Json      @map("audit_trail")
+  originalSha256      String    @map("original_sha256")
+  signedSha256        String?   @map("signed_sha256")
+  s3Key               String?   @map("s3_key")
+  s3VersionId         String?   @map("s3_version_id")
+  pageCount           Int?      @map("page_count")
+  sizeBytes           Int?      @map("size_bytes")
+  /// Object Lock retain-until of the stored signed copy.
+  retainUntil         DateTime? @map("retain_until") @db.Timestamptz(6)
+  claimedAt           DateTime  @default(now()) @map("claimed_at") @db.Timestamptz(6)
+  signedAt            DateTime? @map("signed_at") @db.Timestamptz(6)
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id])
+  generatedDocument GeneratedDocument @relation(fields: [generatedDocumentId], references: [id])
+  consent           EsignConsent      @relation(fields: [consentId], references: [id])
+
+  @@index([tenantId, orderRef])
+  @@index([generatedDocumentId])
+  @@map("signing_records")
   @@schema("public")
 }
 

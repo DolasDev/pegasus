@@ -10,6 +10,17 @@
 //   POST /:token/verify  — trade the code for a session bearer.
 //   GET  /:token/home    — (session) tenant name, order reference, open tasks.
 //
+// E-sign (Phase 2b, plans/in-progress/esign.md E11/E12), all with a session:
+//   GET  /:token/tasks/:taskId          — the document (hash-checked URL), the
+//                                         customer's fields, consent state.
+//   POST /:token/tasks/:taskId/viewed   — the viewer opened the PDF (audited;
+//                                         consent requires it).
+//   POST /:token/consent                — accept the e-records disclosure.
+//   POST /:token/tasks/:taskId/sign     — adopt a signature and sign.
+//   GET  /:token/tasks/:taskId/signed   — a URL to the signed copy.
+// This handler uses the ROOT client, so every e-sign query filters the link
+// and its tenant explicitly (lib/esign/service.ts).
+//
 // The session travels in the X-Portal-Session header, never a cookie, and the
 // link token sits in the path, so nothing here is CSRF-susceptible. Unknown,
 // expired, revoked and burned links are one uniform 404. Every step is written
@@ -42,6 +53,18 @@ import {
   portalDeps,
 } from '../lib/portal-access'
 import { sendTenantSms } from '../services/sms/outbound'
+import { Adoption } from '../document-render/contract'
+import { isDocumentGenerationEnabled } from '../lib/document-generation'
+import { SubmittedValues } from '../lib/esign/fields'
+import {
+  EsignError,
+  acceptConsent,
+  markViewed,
+  portalSignedCopy,
+  portalTaskView,
+  signTask,
+  type RequestMeta,
+} from '../lib/esign/service'
 
 type C = Context<AppEnv>
 
@@ -77,6 +100,9 @@ async function guarded(c: C, fn: () => Promise<Response>): Promise<Response> {
     return await fn()
   } catch (err) {
     if (err instanceof PortalHttpError) {
+      return c.json({ error: err.message, code: err.code, ...err.extra }, err.status)
+    }
+    if (err instanceof EsignError) {
       return c.json({ error: err.message, code: err.code, ...err.extra }, err.status)
     }
     throw err
@@ -369,5 +395,96 @@ portalPublicHandler.get('/:token/home', (c) =>
         })),
       },
     })
+  }),
+)
+
+// ── E-sign ─────────────────────────────────────────────────────────────────────
+
+/** E-sign needs the generated documents too; without them its routes 404. */
+function requireEsign(): void {
+  if (!isDocumentGenerationEnabled()) {
+    throw new PortalHttpError(404, 'NOT_FOUND', 'Not found')
+  }
+}
+
+const meta = (c: C): RequestMeta => ({
+  ip: clientIp(c),
+  userAgent: c.req.header('user-agent')?.slice(0, 512) ?? null,
+})
+
+function badBody(issues: { path: PropertyKey[]; message: string }[]): PortalHttpError {
+  const i = issues[0]
+  const where = i?.path.length ? `${i.path.map(String).join('.')}: ` : ''
+  return new PortalHttpError(400, 'VALIDATION_ERROR', `${where}${i?.message ?? 'Invalid body'}`)
+}
+
+const taskId = (c: C) => c.req.param('taskId') ?? ''
+
+portalPublicHandler.get('/:token/tasks/:taskId', (c) =>
+  guarded(c, async () => {
+    requireEsign()
+    const link = await authorised(c)
+    return c.json({ data: await portalTaskView(rootDb, link, taskId(c)) })
+  }),
+)
+
+portalPublicHandler.post('/:token/tasks/:taskId/viewed', (c) =>
+  guarded(c, async () => {
+    requireEsign()
+    const link = await authorised(c)
+    await markViewed(rootDb, link, taskId(c), meta(c))
+    return c.json({ data: { viewed: true } })
+  }),
+)
+
+const ConsentBody = z.object({ version: z.string().max(80), documentId: z.uuid() }).strict()
+
+portalPublicHandler.post('/:token/consent', (c) =>
+  guarded(c, async () => {
+    requireEsign()
+    const link = await authorised(c)
+    const parsed = ConsentBody.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) throw badBody(parsed.error.issues)
+    const consent = await acceptConsent(rootDb, link, parsed.data, meta(c))
+    return c.json({
+      data: {
+        accepted: true,
+        version: consent.disclosureVersion,
+        acceptedAt: consent.acceptedAt.toISOString(),
+      },
+    })
+  }),
+)
+
+const SignBody = z
+  .object({
+    adoption: Adoption,
+    values: SubmittedValues,
+    /** The explicit "I agree this is my signature" the Sign button sends. */
+    agree: z.literal(true),
+  })
+  .strict()
+
+portalPublicHandler.post('/:token/tasks/:taskId/sign', (c) =>
+  guarded(c, async () => {
+    requireEsign()
+    const link = await authorised(c)
+    const parsed = SignBody.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) throw badBody(parsed.error.issues)
+    const signed = await signTask(rootDb, link, taskId(c), parsed.data, meta(c))
+    logger.info('portal document signed', {
+      tenantId: link.tenantId,
+      linkId: link.id,
+      signingRecordId: signed.signingRecordId,
+    })
+    return c.json({ data: signed })
+  }),
+)
+
+portalPublicHandler.get('/:token/tasks/:taskId/signed', (c) =>
+  guarded(c, async () => {
+    requireEsign()
+    const link = await authorised(c)
+    return c.json({ data: await portalSignedCopy(rootDb, link, taskId(c)) })
   }),
 )

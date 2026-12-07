@@ -20,7 +20,7 @@ import type {
   RenderResult,
 } from '../document-render/contract'
 import { emitDomainEvent } from './domain-events'
-import { isPlatformKind, validateKindData } from './document-kinds'
+import { isPlatformKind, loadDateOf, validateKindData } from './document-kinds'
 import { documentsBucketName } from './documents-s3'
 
 /** Master switch: the generate and read routes 404 when off. */
@@ -52,31 +52,37 @@ export interface DocumentGenerationDeps {
 let _lambda: LambdaClient | null = null
 let _s3: S3Client | null = null
 
+/**
+ * One synchronous invoke of the render Lambda (render or stamp). Any failure
+ * to get an answer is a RendererUnavailableError (the caller retries: 503).
+ */
+export async function invokeRenderLambda<T>(payload: unknown): Promise<T> {
+  const fn = process.env['DOCUMENT_RENDER_FUNCTION_NAME']
+  if (!fn) throw new RendererUnavailableError('DOCUMENT_RENDER_FUNCTION_NAME is not set')
+  _lambda ??= new LambdaClient({})
+  let out: InvokeCommandOutput
+  try {
+    out = await _lambda.send(
+      new InvokeCommand({ FunctionName: fn, Payload: Buffer.from(JSON.stringify(payload)) }),
+      { abortSignal: AbortSignal.timeout(RENDER_INVOKE_TIMEOUT_MS) },
+    )
+  } catch (err) {
+    // An abort (our deadline: AbortError), throttling, a network failure or a
+    // missing grant: the renderer couldn't answer. The caller retries (503).
+    const name = err instanceof Error ? err.name : 'Error'
+    throw new RendererUnavailableError(`render invoke failed: ${name}: ${String(err)}`)
+  }
+  const body = out.Payload ? Buffer.from(out.Payload).toString('utf8') : ''
+  if (out.FunctionError) {
+    throw new RendererUnavailableError(
+      `render function error: ${out.FunctionError} ${body.slice(0, 300)}`,
+    )
+  }
+  return JSON.parse(body) as T
+}
+
 export const defaultDocumentGenerationDeps: DocumentGenerationDeps = {
-  async render(req) {
-    const fn = process.env['DOCUMENT_RENDER_FUNCTION_NAME']
-    if (!fn) throw new RendererUnavailableError('DOCUMENT_RENDER_FUNCTION_NAME is not set')
-    _lambda ??= new LambdaClient({})
-    let out: InvokeCommandOutput
-    try {
-      out = await _lambda.send(
-        new InvokeCommand({ FunctionName: fn, Payload: Buffer.from(JSON.stringify(req)) }),
-        { abortSignal: AbortSignal.timeout(RENDER_INVOKE_TIMEOUT_MS) },
-      )
-    } catch (err) {
-      // An abort (our deadline: AbortError), throttling, a network failure or a
-      // missing grant: the renderer couldn't answer. The caller retries (503).
-      const name = err instanceof Error ? err.name : 'Error'
-      throw new RendererUnavailableError(`render invoke failed: ${name}: ${String(err)}`)
-    }
-    const body = out.Payload ? Buffer.from(out.Payload).toString('utf8') : ''
-    if (out.FunctionError) {
-      throw new RendererUnavailableError(
-        `render function error: ${out.FunctionError} ${body.slice(0, 300)}`,
-      )
-    }
-    return JSON.parse(body) as RenderResult
-  },
+  render: (req) => invokeRenderLambda<RenderResult>(req),
   async putPdf(key, bytes, sha256Hex) {
     _s3 ??= new S3Client({})
     const out = await _s3.send(
@@ -233,6 +239,7 @@ export async function generateDocument(
         }
   }
   const dataSha256 = sha256Hex(canonicalJson(valid.data))
+  const loadDate = loadDateOf(kind, valid.data)
 
   if (input.requestKey) {
     const existing = await tenantDb.generatedDocument.findUnique({
@@ -292,6 +299,7 @@ export async function generateDocument(
           pageCount: rendered.pageCount,
           sizeBytes: bytes.length,
           fields: rendered.fields as unknown as Prisma.InputJsonValue,
+          loadDate: loadDate ? new Date(`${loadDate}T00:00:00.000Z`) : null,
           s3Key: key,
           s3VersionId: stored.versionId,
           createdBy: input.principalId,

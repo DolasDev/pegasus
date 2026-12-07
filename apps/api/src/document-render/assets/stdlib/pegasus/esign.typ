@@ -19,6 +19,9 @@
 // Who completes the field. The customer portal shows only "shipper" fields;
 // "carrier" fields are completed by the tenant's representative.
 #let field-signers = ("shipper", "carrier")
+// When the field is completed. "pre-move" fields are signed remotely in the
+// customer portal; "origin" and "destination" fields are signed in person.
+#let field-stages = ("pre-move", "origin", "destination")
 
 #let field(
   id,
@@ -26,6 +29,7 @@
   label: none,
   required: true,
   signer: "shipper",
+  stage: "pre-move",
   width: 2.6in,
   height: 0.45in,
 ) = {
@@ -37,6 +41,10 @@
   assert(
     signer in field-signers,
     message: "esign field signer must be one of " + field-signers.join(", ") + ", got " + repr(signer),
+  )
+  assert(
+    stage in field-stages,
+    message: "esign field stage must be one of " + field-stages.join(", ") + ", got " + repr(stage),
   )
   let shown = if label == none { "" } else { label }
   box(width: width, height: height, stroke: 0.6pt + luma(120), {
@@ -51,6 +59,7 @@
           label: shown,
           required: required,
           signer: signer,
+          stage: stage,
           page: p.page,
           x: p.x.pt(),
           y: p.y.pt(),

@@ -226,6 +226,8 @@ export const TENANT_SCOPED_MODELS = new Set([
   'PortalLink',
   'PortalTask',
   'GeneratedDocument',
+  'EsignConsent',
+  'SigningRecord',
   // AI assistant — conversations, turn and tool-call traces, and the prompt
   // store. Purely tenant-owned, served only through the scoped client by the
   // assistant handlers and the streaming assistant Lambda; creates set tenantId.

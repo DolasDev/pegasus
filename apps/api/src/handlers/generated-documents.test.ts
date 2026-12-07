@@ -286,7 +286,7 @@ describe.skipIf(!hasDb)('generated documents (integration)', () => {
 
     const bol = await post({ kind: 'bill-of-lading', data: {} })
     expect(bol.status).toBe(422)
-    expect(await bol.json()).toMatchObject({ code: 'KIND_NOT_AVAILABLE' })
+    expect(await bol.json()).toMatchObject({ code: 'DATA_INVALID' })
 
     expect((await post({ kind: 'invoice', data: {} })).status).toBe(400)
     expect((await post({ kind: 'estimate', data: {}, extra: 1 })).status).toBe(400)
@@ -369,7 +369,7 @@ describe('document kinds (public introspection)', () => {
     expect(list.data.map((k) => [k.kind, k.generatable])).toEqual([
       ['rights-receipt', true],
       ['estimate', true],
-      ['bill-of-lading', false],
+      ['bill-of-lading', true],
     ])
     const est = (await (await a.request('/kinds/estimate')).json()) as {
       data: { schema: { type: string }; sample: unknown }

@@ -610,6 +610,14 @@ export const Actions = {
     resourceType: 'Document',
     permission: 'documents:read_generated',
   },
+  // A customer's signed copy (customer portal Phase 2b, plans/in-progress/esign.md
+  // E13): the signing record and a URL to the Object-Lock-stored PDF. Same
+  // audience as ReadGeneratedDocument (customer data; not on the viewer baseline).
+  ReadSigningRecord: {
+    id: 'ReadSigningRecord',
+    resourceType: 'Document',
+    permission: 'documents:read_signed',
+  },
 
   // ── Reporting (dashboards) ────────────────────────────────────────────────
   // Gates the reporting surface as a whole: the dataset catalog and the batched

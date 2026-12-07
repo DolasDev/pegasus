@@ -5,14 +5,14 @@ import path from 'node:path'
 import { compileInWorkspace, writeWorkspace } from '../document-render/compile'
 import { defaultAssets } from '../document-render/assets'
 import { loadPlatformTemplate } from '../document-render/templates'
-import { DOCUMENT_KINDS, kindJsonSchema, validateKindData } from './document-kinds'
+import { DOCUMENT_KINDS, kindJsonSchema, loadDateOf, validateKindData } from './document-kinds'
 
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-function renders(kind: 'rights-receipt' | 'estimate', data: unknown) {
+function renders(kind: 'rights-receipt' | 'estimate' | 'bill-of-lading', data: unknown) {
   const t = loadPlatformTemplate(kind)
   const req = { entry: 'main.typ', files: t.files, data, creationTimestamp: 1_764_806_400 }
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'kinds-test-'))
@@ -46,16 +46,26 @@ const MINIMAL = {
       paymentForms: ['Visa'],
     },
   },
+  'bill-of-lading': {
+    carrier: { name: 'A Van Lines', usdot: '1' },
+    shipper: { name: 'J' },
+    order: { number: 'O-1', origin: 'A', destination: 'B' },
+    bol: { number: 'B-1', loadDate: '2026-12-14', deliveryWindow: '2026-12-20' },
+    valuation: { declaredValueCents: 100000, fvpChargeCents: 1000 },
+    charges: [{ description: 'Linehaul', amountCents: 100 }],
+  },
 } as const
 
+const KINDS = ['rights-receipt', 'estimate', 'bill-of-lading'] as const
+
 describe('document kinds', () => {
-  it.each(['rights-receipt', 'estimate'] as const)('%s: its sample.json validates', (kind) => {
+  it.each(KINDS)('%s: its sample.json validates', (kind) => {
     expect(validateKindData(kind, loadPlatformTemplate(kind).sample)).toMatchObject({ ok: true })
     // The bundled copy the API serves is the template's own sample.
     expect(DOCUMENT_KINDS[kind].sample).toEqual(loadPlatformTemplate(kind).sample)
   })
 
-  it.each(['rights-receipt', 'estimate'] as const)(
+  it.each(KINDS)(
     '%s: a required-fields-only payload validates and renders',
     (kind) => {
       const v = validateKindData(kind, MINIMAL[kind])
@@ -68,11 +78,21 @@ describe('document kinds', () => {
     30_000,
   )
 
-  it('refuses the bill of lading until e-signing lands', () => {
-    const r = validateKindData('bill-of-lading', loadPlatformTemplate('bill-of-lading').sample)
-    expect(r).toMatchObject({ ok: false, code: 'KIND_NOT_AVAILABLE' })
-    expect(DOCUMENT_KINDS['bill-of-lading'].generatable).toBe(false)
-    expect(kindJsonSchema('bill-of-lading')).toBeNull()
+  it('bill of lading: generatable, needs a YYYY-MM-DD loadDate, and exposes it for the 3-day rule', () => {
+    expect(DOCUMENT_KINDS['bill-of-lading'].generatable).toBe(true)
+    expect(kindJsonSchema('bill-of-lading')).toMatchObject({ type: 'object' })
+    const bad = structuredClone(MINIMAL['bill-of-lading']) as unknown as {
+      bol: Record<string, unknown>
+    }
+    bad.bol['loadDate'] = 'Dec 14'
+    expect(validateKindData('bill-of-lading', bad)).toMatchObject({
+      ok: false,
+      issues: [{ path: 'bol.loadDate' }],
+    })
+    delete bad.bol['loadDate']
+    expect(validateKindData('bill-of-lading', bad)).toMatchObject({ ok: false })
+    expect(loadDateOf('bill-of-lading', MINIMAL['bill-of-lading'])).toBe('2026-12-14')
+    expect(loadDateOf('estimate', MINIMAL.estimate)).toBeNull()
   })
 
   it('reports field-level errors, with the rules the template relies on', () => {
