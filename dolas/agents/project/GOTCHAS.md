@@ -4438,7 +4438,7 @@ task for good. The sweeper acts only on a definite `true` / `false`.
 ## Legacy local dispatch data: what is (and isn't) filled in
 
 Measured read-only on prod NW, QMM and RVS, 2026-12-06/07 (Operations → Local Dispatch,
-`plans/in-progress/local-dispatch-board.md`). Before building on a `LocalDispatchJobs` or `crews`
+`plans/completed/92c5c48e-local-dispatch-board.md`). Before building on a `LocalDispatchJobs` or `crews`
 column, check it here:
 
 - **Needs (`trucks_req`, `helpers_req`, …) are mostly 0 = "not set".** QMM never sets them; NW on

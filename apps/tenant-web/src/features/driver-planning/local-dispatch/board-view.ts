@@ -3,7 +3,7 @@
 //
 // Lanes are DERIVED: legacy has no crew or track entity, so a lane is the jobs
 // whose first driver is the same person. What the prod data (2026-12-06/07)
-// means for the rules here (plans/in-progress/local-dispatch-board.md):
+// means for the rules here (plans/completed/92c5c48e-local-dispatch-board.md):
 //
 //   • Several jobs per driver per day is normal — never a conflict by itself.
 //   • Needs are mostly unset (QMM never sets them) → "not set" is its own state,

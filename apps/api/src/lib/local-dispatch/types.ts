@@ -4,7 +4,7 @@
 // One service day of legacy `LocalDispatchJobs`, the crew who could work it and
 // the vehicles. tenant-web keeps a copy of these types
 // (apps/tenant-web/src/api/queries/local-dispatch.ts); change both together.
-// Plan: plans/in-progress/local-dispatch-board.md.
+// Plan: plans/completed/92c5c48e-local-dispatch-board.md.
 // ---------------------------------------------------------------------------
 
 /** A legacy job's needs. A 0 in the database means "not set", so it is `null` here, never 0. */

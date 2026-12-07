@@ -14,7 +14,7 @@
 // opens as it does on Services and Itinerary; leaving the screen clears it.
 //
 // Operations-only (router `beforeLoad` + nav); the API enforces the same gate.
-// Plan: plans/in-progress/local-dispatch-board.md.
+// Plan: plans/completed/92c5c48e-local-dispatch-board.md.
 // ---------------------------------------------------------------------------
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'

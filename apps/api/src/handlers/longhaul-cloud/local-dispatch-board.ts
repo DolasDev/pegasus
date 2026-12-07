@@ -11,7 +11,7 @@
 //
 // Read-only. Operations roles only, gated by role name in the handler like the
 // other longhaul reads (lib/longhaul-read-scope.ts says why it isn't Cedar).
-// Plan: plans/in-progress/local-dispatch-board.md.
+// Plan: plans/completed/92c5c48e-local-dispatch-board.md.
 // ---------------------------------------------------------------------------
 
 import type { Context, Handler } from 'hono'

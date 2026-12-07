@@ -3,7 +3,7 @@
 // `INSERT @table EXEC` of a SELECT-only proc into a table variable.
 //
 // What the 2026-12-07 prod probe (NW, QMM, RVS) established, and this encodes
-// (plan: plans/in-progress/local-dispatch-board.md, step 0):
+// (plan: plans/completed/92c5c48e-local-dispatch-board.md, step 0):
 //
 //   • `LocalDispatchJobs` is the live table — one row per order per service day.
 //     Slot names come from the row's own `*_desc` columns, which are filled

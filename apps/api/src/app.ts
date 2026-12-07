@@ -675,7 +675,7 @@ v1.get('/onprem/longhaul/drivers/itinerary', driverItineraryHandler)
 // Itinerary pickers. See handlers/longhaul-cloud/phone-status.ts.
 v1.get('/onprem/longhaul/drivers/phone-status', driverPhoneStatusHandler)
 v1.get('/onprem/longhaul/local-drivers', operationsLocalDriversHandler)
-// Operations → Local Dispatch (read-only day board; plans/in-progress/local-dispatch-board.md).
+// Operations → Local Dispatch (read-only day board; plans/completed/92c5c48e-local-dispatch-board.md).
 v1.get('/onprem/longhaul/local-dispatch/board', localDispatchBoardHandler)
 v1.get('/onprem/longhaul/local-dispatch/unsaved', localDispatchUnsavedHandler)
 // Phase 3: /filter-options and /dispatchers are served cloud-direct. Their

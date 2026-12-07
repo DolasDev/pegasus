@@ -4,7 +4,7 @@
 crew and equipment (Phase 3) from Operations → Local Dispatch, writing back to legacy MoveManager.
 
 Phase 1 (the read-only board) shipped first; its plan — design, the measured prod facts, the step-0
-findings — is `plans/completed/*-local-dispatch-board.md`. Read it before starting; the legacy data
+findings — is `plans/completed/92c5c48e-local-dispatch-board.md`. Read it before starting; the legacy data
 facts are also in `dolas/agents/project/GOTCHAS.md` → "Legacy local dispatch data: what is (and
 isn't) filled in".
 
