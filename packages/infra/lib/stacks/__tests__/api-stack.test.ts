@@ -2473,3 +2473,64 @@ describe('ApiStack — document generation switch (documentGenerationEnabled)', 
     expect(docs).toContain('lambda:InvokeFunction')
   })
 })
+
+describe('ApiStack — e-sign signed-records bucket (plans/completed/esign.md E2)', () => {
+  const RENDER_ARN =
+    'arn:aws:lambda:us-east-1:111111111111:function:pegasus-staging-documents-Render'
+  const BUCKET = 'pegasus-signed-records-111111111111-us-east-1'
+
+  function synth(opts: { portal: boolean; generation: boolean }) {
+    const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
+    const env = { account: '111111111111', region: 'us-east-1' }
+    const docsStack = new cdk.Stack(app, 'TestDocsEsign', { env })
+    const documentRenderFunction = lambda.Function.fromFunctionArn(docsStack, 'Render', RENDER_ARN)
+    const signedRecordsBucket = s3.Bucket.fromBucketName(docsStack, 'Signed', BUCKET)
+    const apiStack = new ApiStack(app, 'TestApiEsign', {
+      env,
+      documentRenderFunction,
+      signedRecordsBucket,
+      documentGenerationEnabled: opts.generation,
+      customerPortalEnabled: opts.portal,
+    })
+    return Template.fromStack(apiStack)
+  }
+
+  const holders = (t: Template) =>
+    Object.entries(t.findResources('AWS::Lambda::Function'))
+      .filter(
+        ([, fn]) => (fn.Properties?.Environment?.Variables ?? {})['SIGNED_RECORDS_BUCKET_NAME'],
+      )
+      .map(([id]) => id.replace(/[A-F0-9]{8}$/, ''))
+  const policies = (t: Template) => JSON.stringify(t.findResources('AWS::IAM::Policy'))
+
+  it('is wired only when both the portal and document generation are on', () => {
+    for (const opts of [
+      { portal: false, generation: true },
+      { portal: true, generation: false },
+      { portal: false, generation: false },
+    ]) {
+      const t = synth(opts)
+      expect(holders(t)).toEqual([])
+      expect(policies(t)).not.toContain('s3:PutObjectRetention')
+    }
+  })
+
+  it('gives the api Lambda ONLY put-with-retention and read on signed/*, never delete or bypass', () => {
+    const t = synth({ portal: true, generation: true })
+    expect(holders(t)).toEqual(['ApiFunction'])
+    expect(policies(t)).not.toContain('s3:BypassGovernanceRetention')
+    // No statement on the signed bucket allows a delete.
+    const onBucket = Object.values(t.findResources('AWS::IAM::Policy'))
+      .flatMap(
+        (pol) =>
+          pol.Properties.PolicyDocument.Statement as { Action: unknown; Resource: unknown }[],
+      )
+      .filter((st) => JSON.stringify(st.Resource).includes(BUCKET))
+    // (The ARN synthesizes as a Join with the partition token.)
+    expect(onBucket.map((st) => st.Action)).toEqual([
+      ['s3:PutObject', 's3:PutObjectRetention', 's3:GetObject', 's3:GetObjectVersion'],
+    ])
+    expect(JSON.stringify(onBucket[0]!.Resource)).toContain(`${BUCKET}/signed/*`)
+    expect(JSON.stringify(onBucket.map((st) => st.Action))).not.toContain('Delete')
+  })
+})

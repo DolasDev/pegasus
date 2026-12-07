@@ -114,6 +114,7 @@ _READS: dict[str, Callable[[tuple, dict], Any] | None] = {
     "get_portal_link": lambda a, k: _first(a, k, "order_ref"),
     "document_kind": lambda a, k: _first(a, k, "kind"),
     "get_generated_document": lambda a, k: _first(a, k, "document_id"),
+    "get_signing_record": lambda a, k: _first(a, k, "signing_record_id"),
     # list / whole-value reads: fixture is the value returned as-is
     "document_kinds": None,
     "list_customers": None,
@@ -201,6 +202,7 @@ _MUTATIONS: dict[str, str] = {
     "ensure_portal_link": "ManagePortalLink",
     "revoke_portal_link": "ManagePortalLink",
     "generate_document": "GenerateDocument",
+    "create_esign_task": "ManagePortalLink",
 }
 
 #: hybrid method(s) — read *or* mutation depending on the call's arguments, so

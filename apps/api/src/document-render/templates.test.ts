@@ -85,7 +85,7 @@ describe('platform templates render their samples', () => {
     expect(!r.ok && r.message).toMatch(/estimate.type must be binding or non-binding/)
   })
 
-  it('bill-of-lading: valuation choice group, origin signatures, inventory ack on a later page', () => {
+  it('bill-of-lading: valuation choice group, pre-move signature, origin fields staged, inventory ack on a later page', () => {
     const r = ok(render('bill-of-lading'))
     expect(r.pageCount).toBeGreaterThanOrEqual(4)
     const valuation = r.fields.filter((f) => f.kind === 'choice:valuation').map((f) => f.id)
@@ -94,11 +94,27 @@ describe('platform templates render their samples', () => {
       'valuation.fvp',
       'valuation.released',
       'valuation.initials',
+      'shipper.premove.signature',
+      'shipper.premove.date',
       'shipper.origin.signature',
       'shipper.origin.date',
       'inventory.shipper.ack',
     ])
+    // Only the pre-move fields are signed remotely (plans/completed/esign.md E4).
+    const stageOf = (id: string) => r.fields.find((f) => f.id === id)!.stage
+    expect(stageOf('valuation.fvp')).toBe('pre-move')
+    expect(stageOf('shipper.premove.signature')).toBe('pre-move')
+    expect(stageOf('shipper.origin.signature')).toBe('origin')
+    expect(stageOf('carrier.origin.signature')).toBe('origin')
+    expect(stageOf('inventory.shipper.ack')).toBe('origin')
     expect(r.fields.find((f) => f.id === 'inventory.shipper.ack')!.page).toBe(r.pageCount)
+  })
+
+  it('bill-of-lading without an inventory still carries the origin acknowledgement', () => {
+    const sample = loadPlatformTemplate('bill-of-lading').sample as Record<string, unknown>
+    const { inventory: _omit, ...rest } = sample
+    const r = ok(render('bill-of-lading', rest))
+    expect(r.fields.some((f) => f.id === 'inventory.shipper.ack')).toBe(true)
   })
 })
 

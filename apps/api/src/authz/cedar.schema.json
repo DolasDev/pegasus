@@ -551,6 +551,9 @@
       "ReadGeneratedDocument": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Document"] }
       },
+      "ReadSigningRecord": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Document"] }
+      },
       "ReadReportingDataset": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Report"] }
       },

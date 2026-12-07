@@ -2582,8 +2582,8 @@ class PegasusClient:
         """List the platform document kinds a workflow can generate.
 
         Each kind has ``kind``, ``title``, ``description`` and ``generatable``.
-        A kind listed with ``generatable: False`` (for example
-        ``bill-of-lading`` until e-signing ships) also has ``unavailableReason``.
+        A kind listed with ``generatable: False`` also has
+        ``unavailableReason``.
         ``fieldKinds`` lists the e-sign field kinds templates declare. Public:
         needs no particular action.
 
@@ -2681,6 +2681,104 @@ class PegasusClient:
                 or 500 ``INTEGRITY_FAILED``.
         """
         return self._get_json(f"/api/v1/generated-documents/{document_id}")["data"]
+
+    def create_esign_task(
+        self,
+        order_ref: str,
+        document_id: str,
+        *,
+        title: str | None = None,
+        due_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Ask the order's customer to sign a generated document in the portal.
+
+        Puts the document (from :meth:`generate_document`) in front of the
+        customer as an ``esign`` task on the order's portal link. Ensure the link
+        first (:meth:`ensure_portal_link`) and deliver its url yourself: the
+        platform sends nothing but the one-time code. In the portal the customer
+        opens the document, accepts the e-records disclosure the first time,
+        adopts a signature (typed or drawn) and signs their **pre-move** fields;
+        carrier fields and in-person (origin/destination) fields stay unsigned.
+        The signed copy, with a completion certificate, is stored under Object
+        Lock and ``document.signed`` fires (route it to your Workflow instance
+        with ``correlation_path="payload.orderRef"``).
+
+        Idempotent per (order, document): asking again returns the same task
+        (``created: False``). Requires ``ManagePortalLink``.
+
+        A bill of lading must be signed at least 3 days before its
+        ``bol.loadDate`` (49 CFR 375.505(h)): the task is refused with fewer
+        days left, and the customer can't sign once the window closes.
+
+        Args:
+            order_ref: The order whose portal link gets the task.
+            document_id: A generated document's ``id``. If it was generated with
+                a ``subject_ref``, that must be this ``order_ref``.
+            title: What the customer sees; defaults by document kind.
+            due_at: ISO-8601 datetime with offset, shown to the customer.
+
+        Returns:
+            ``{id, kind: "esign", status, title, documentId, dueAt, createdAt,
+            completedAt, orderRef, linkStatus, created}``.
+
+        Raises:
+            PegasusApiError: 404 (no link for the order, no such document, or
+                portal/generation not enabled); 409 ``SUBJECT_MISMATCH`` or
+                ``BOL_TOO_LATE`` (with ``loadDate``, ``daysBeforeLoad``); 422
+                ``NOTHING_TO_SIGN``, ``VALUATION_REQUIRED`` or
+                ``LOAD_DATE_MISSING``.
+        """
+        captured = self._capture_mutation(
+            "ManagePortalLink",
+            "create_esign_task",
+            {"order_ref": order_ref, "document_id": document_id, "title": title, "due_at": due_at},
+            {
+                "id": "dry-run",
+                "kind": "esign",
+                "status": "open",
+                "documentId": document_id,
+                "orderRef": order_ref,
+                "created": False,
+                "dryRun": True,
+            },
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        body: dict[str, Any] = {"documentId": document_id}
+        if title is not None:
+            body["title"] = title
+        if due_at is not None:
+            body["dueAt"] = due_at
+        with self._client() as client:
+            response = client.post(f"/api/v1/portal/links/{order_ref}/esign-tasks", json=body)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def get_signing_record(self, signing_record_id: str) -> dict[str, Any]:
+        """Fetch a signed e-sign record and a short-lived URL to the signed copy.
+
+        The id arrives in ``document.signed`` (``payload.signingRecordId``). The
+        signed copy is the original with the customer's values stamped on and a
+        completion certificate appended (signer, how they were verified, consent,
+        audit trail). ``url`` expires after ``urlExpiresInSeconds`` (5 minutes)
+        and is issued only after the stored bytes match ``signedSha256``. The
+        copy is held under S3 Object Lock until ``retainUntil`` (3 years).
+        ``signers`` says whose fields it completed, e.g. ``["shipper"]``: it is
+        not fully executed unless every party is listed. Requires
+        ``ReadSigningRecord``.
+
+        Returns:
+            ``{id, documentId, kind, taskId, orderRef, signers, signer: {name,
+            verifiedChannel, verifiedTo}, adoption: {method, name}, values,
+            consent: {version, textSha256, acceptedAt}, originalSha256,
+            signedSha256, pageCount, sizeBytes, retainUntil, signedAt, url,
+            urlExpiresInSeconds}``.
+
+        Raises:
+            PegasusApiError: On 404 (no such signed record, or not enabled) or
+                500 ``INTEGRITY_FAILED``.
+        """
+        return self._get_json(f"/api/v1/signing-records/{signing_record_id}")["data"]
 
     def map_to_external(
         self, integration_id: str, data: Any, *, action: str | None = None

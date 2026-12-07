@@ -98,3 +98,65 @@ def test_generate_document_is_captured_under_dry_run() -> None:
         "subject_ref": None,
         "request_key": "k",
     }
+
+
+def test_create_esign_task_posts_to_the_order_link() -> None:
+    captured: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append((request.method, request.url.path, json.loads(request.content)))
+        return httpx.Response(201, json={"data": {"id": "t1", "kind": "esign", "created": True}})
+
+    client = _client_with(handler)
+    assert client.create_esign_task("NW-1", "d1")["id"] == "t1"
+    client.create_esign_task("NW-1", "d1", title="Sign your BOL", due_at="2026-12-10T17:00:00Z")
+    assert captured == [
+        ("POST", "/api/v1/portal/links/NW-1/esign-tasks", {"documentId": "d1"}),
+        (
+            "POST",
+            "/api/v1/portal/links/NW-1/esign-tasks",
+            {"documentId": "d1", "title": "Sign your BOL", "dueAt": "2026-12-10T17:00:00Z"},
+        ),
+    ]
+
+
+def test_create_esign_task_raises_bol_too_late() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            409,
+            json={
+                "error": "A bill of lading must be signed at least 3 days before loading",
+                "code": "BOL_TOO_LATE",
+                "loadDate": "2026-12-09",
+                "daysBeforeLoad": 2,
+            },
+        )
+
+    with pytest.raises(PegasusApiError) as err:
+        _client_with(handler).create_esign_task("NW-1", "d1")
+    assert err.value.status_code == 409
+    assert err.value.code == "BOL_TOO_LATE"
+
+
+def test_get_signing_record_path() -> None:
+    seen: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, request.url.path))
+        return httpx.Response(200, json={"data": {"id": "r1", "signers": ["shipper"]}})
+
+    assert _client_with(handler).get_signing_record("r1")["signers"] == ["shipper"]
+    assert seen == [("GET", "/api/v1/signing-records/r1")]
+
+
+def test_create_esign_task_is_captured_under_dry_run() -> None:
+    client = PegasusClient(base_url="http://dry-run.invalid", token="t", dry_run=True)
+    out = client.create_esign_task("NW-1", "d1")
+    assert out["dryRun"] is True
+    assert client.captured[-1]["capability"] == "ManagePortalLink"
+    assert client.captured[-1]["args"] == {
+        "order_ref": "NW-1",
+        "document_id": "d1",
+        "title": None,
+        "due_at": None,
+    }

@@ -337,6 +337,12 @@ export interface ApiStackProps extends cdk.StackProps {
   readonly documentGenerationEnabled?: boolean
   /** The sandboxed Typst render Lambda (DocumentsStack.renderFunction). */
   readonly documentRenderFunction?: lambda.IFunction
+  /**
+   * The Object Lock bucket for signed e-sign records (DocumentsStack). When it
+   * is given and both the customer portal and document generation are on, the
+   * api Lambda may put (with an explicit retain-until) and read it.
+   */
+  readonly signedRecordsBucket?: s3.IBucket
 
   /**
    * `iss` of the cloud-issued pegII tokens (apps/api/src/lib/pegii-token.ts) —
@@ -1595,7 +1601,7 @@ export class ApiStack extends cdk.Stack {
     // falls back to throwing a VPN_NOT_ROUTED error if the var is unset, so
     // ApiStack remains synthesizable in environments without WireGuardStack.
     // ---------------------------------------------------------------------------
-    // Document generation (plans/in-progress/document-generation-api.md). Set on
+    // Document generation (plans/completed/document-generation-api.md). Set on
     // the api function ONLY, not via addApiEnvironment: the generate route lives
     // there, and the api Lambda's environment is close to Lambda's 4 KB cap
     // (GOTCHAS), so its siblings don't need to carry these too.
@@ -1606,6 +1612,25 @@ export class ApiStack extends cdk.Stack {
         'DOCUMENT_RENDER_FUNCTION_NAME',
         props.documentRenderFunction.functionName,
       )
+      // E-sign (plans/completed/esign.md E2): the portal's sign route stamps
+      // through the same render function and stores the signed copy here.
+      // Put needs s3:PutObjectRetention too, because every put sets its own
+      // retain-until. No delete and no s3:BypassGovernanceRetention.
+      if (props.customerPortalEnabled && props.signedRecordsBucket) {
+        const b = props.signedRecordsBucket
+        apiFunction.addToRolePolicy(
+          new iam.PolicyStatement({
+            actions: [
+              's3:PutObject',
+              's3:PutObjectRetention',
+              's3:GetObject',
+              's3:GetObjectVersion',
+            ],
+            resources: [b.arnForObjects('signed/*')],
+          }),
+        )
+        apiFunction.addEnvironment('SIGNED_RECORDS_BUCKET_NAME', b.bucketName)
+      }
     }
 
     if (props.tunnelProxyFunction) {

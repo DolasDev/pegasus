@@ -595,7 +595,7 @@ export const Actions = {
     resourceType: 'Portal',
     permission: 'portal:manage',
   },
-  // ── Generated documents (plans/in-progress/document-generation-api.md K9) ──
+  // ── Generated documents (plans/completed/document-generation-api.md K9) ──
   // GenerateDocument renders a platform template from caller data and stores it;
   // ReadGeneratedDocument returns its metadata and a short-lived download URL.
   // Generated PDFs hold customer data, so neither is on the viewer baseline:
@@ -609,6 +609,14 @@ export const Actions = {
     id: 'ReadGeneratedDocument',
     resourceType: 'Document',
     permission: 'documents:read_generated',
+  },
+  // A customer's signed copy (customer portal Phase 2b, plans/completed/esign.md
+  // E13): the signing record and a URL to the Object-Lock-stored PDF. Same
+  // audience as ReadGeneratedDocument (customer data; not on the viewer baseline).
+  ReadSigningRecord: {
+    id: 'ReadSigningRecord',
+    resourceType: 'Document',
+    permission: 'documents:read_signed',
   },
 
   // ── Reporting (dashboards) ────────────────────────────────────────────────

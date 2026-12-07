@@ -143,7 +143,7 @@ const customerPortalEnabled = envName === 'staging'
 // Ungates POST /api/v1/generated-documents and GET .../:id (404 when off). The
 // api invokes the sandboxed render Lambda (DocumentsStack) and stores PDFs in
 // the documents bucket under generated/. Prod stays off until the 2a staging
-// smoke passes and Steve says go (plans/in-progress/document-generation-api.md).
+// smoke passes and Steve says go (plans/completed/document-generation-api.md).
 const documentGenerationEnabled = envName === 'staging'
 const customerPortalPublicWebUrl = feedbackPublicWebUrl
 const portalEmailFromAddress =
@@ -473,6 +473,7 @@ const apiStack = new ApiStack(app, `${stackIdPrefix}-ApiStack`, {
   documentsBucket: documentsStack.bucket,
   documentGenerationEnabled,
   documentRenderFunction: documentsStack.renderFunction,
+  signedRecordsBucket: documentsStack.signedRecordsBucket,
   wireguardHubPublicKey: wireguardStack.hubPublicKey,
   wireguardHubEndpoint: wireguardStack.hubEndpoint,
   wireguardAgentApiKeyHashParameterName: wireguardStack.agentApiKeyHashParameterName,

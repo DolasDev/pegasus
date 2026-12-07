@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, ClipboardList, Loader2 } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ChevronRight, ClipboardList, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import {
   verifyCode,
   type CodeSent,
 } from '@/api/portal'
+import { EsignTask } from '@/components/portal/EsignTask'
 
 // ---------------------------------------------------------------------------
 // Customer portal — `/portal/<token>`, opened by a tenant's customer (no login)
@@ -26,7 +27,8 @@ import {
 //      for an address.
 //   2. Enter the code — the API returns a session, kept in sessionStorage.
 //   3. Home: the company, the order reference and the customer's open tasks.
-//      Phase 1 has no task kinds yet; e-signing arrives next.
+//   4. An `esign` task opens the document to sign (components/portal/EsignTask;
+//      plans/completed/esign.md).
 //
 // Built for a phone first. Plan: plans/completed/customer-portal-access.md.
 // ---------------------------------------------------------------------------
@@ -209,6 +211,7 @@ function Home({
   onInactive: () => void
   onSignedOut: () => void
 }) {
+  const [openTask, setOpenTask] = useState<string | null>(null)
   const home = useQuery({
     queryKey: ['portal-home', token, session],
     queryFn: () => getHome(token, session),
@@ -239,7 +242,28 @@ function Home({
     )
   }
 
-  const { company, order, customer, tasks } = home.data
+  const { company, order, customer } = home.data
+  const tasks = home.data.tasks.filter((t) => t.status !== 'completed')
+  const signedTasks = home.data.tasks.filter((t) => t.status === 'completed')
+  if (openTask) {
+    return (
+      <Shell>
+        <EsignTask
+          token={token}
+          session={session}
+          taskId={openTask}
+          customerName={customer.name}
+          onBack={() => setOpenTask(null)}
+          onPortalError={(err) => {
+            if (isCode(err, 'LINK_INACTIVE')) onInactive()
+            else if (isCode(err, 'SESSION_EXPIRED')) onSignedOut()
+            else return false
+            return true
+          }}
+        />
+      </Shell>
+    )
+  }
   return (
     <Shell>
       <div className="space-y-1">
@@ -262,16 +286,63 @@ function Home({
             </p>
           ) : (
             <ul className="divide-y">
-              {tasks.map((t) => (
-                <li key={t.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{t.title}</span>
-                  {t.dueAt && <span className="text-muted-foreground">Due {fmtDate(t.dueAt)}</span>}
-                </li>
-              ))}
+              {tasks.map((t) =>
+                t.kind === 'esign' ? (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenTask(t.id)}
+                      className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm"
+                    >
+                      <span className="font-medium">{t.title}</span>
+                      <span className="flex items-center gap-1 text-muted-foreground">
+                        {t.dueAt && `Due ${fmtDate(t.dueAt)}`}
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    </button>
+                  </li>
+                ) : (
+                  <li key={t.id} className="flex items-center justify-between py-2 text-sm">
+                    <span>{t.title}</span>
+                    {t.dueAt && (
+                      <span className="text-muted-foreground">Due {fmtDate(t.dueAt)}</span>
+                    )}
+                  </li>
+                ),
+              )}
             </ul>
           )}
         </CardContent>
       </Card>
+      {signedTasks.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              Signed documents
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {signedTasks.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenTask(t.id)}
+                    className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm"
+                  >
+                    <span>{t.title}</span>
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      Download
+                      <ChevronRight className="h-4 w-4" />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </Shell>
   )
 }

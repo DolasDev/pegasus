@@ -20,3 +20,8 @@ export function defaultAssets(root: string = assetsRoot()): CompileAssets {
 export function templatesDir(root: string = assetsRoot()): string {
   return path.join(root, 'templates')
 }
+
+/** Renderer-owned templates that are not platform kinds (the stamp sheet). */
+export function internalDir(root: string = assetsRoot()): string {
+  return path.join(root, 'internal')
+}

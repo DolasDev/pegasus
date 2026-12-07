@@ -4,6 +4,10 @@
 //   PUT  /links                      ManagePortalLink  ensure the order's link (idempotent)
 //   GET  /links/:orderRef            ReadPortalLink    link status, tasks, audit trail
 //   POST /links/:orderRef/revoke     ManagePortalLink  revoke it
+//   POST /links/:orderRef/esign-tasks ManagePortalLink  put a generated document
+//                                    in front of the customer to sign (Phase 2b,
+//                                    plans/completed/esign.md E13; also needs
+//                                    DOCUMENT_GENERATION_ENABLED)
 //
 // Workflow/automation code calls PUT with the order reference and the customer
 // contact, gets the url back and delivers it through its own channels (D6: the
@@ -26,7 +30,7 @@
 
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { Prisma, type PortalLink, type PrismaClient } from '@prisma/client'
+import { Prisma, type PortalLink, type PortalTask, type PrismaClient } from '@prisma/client'
 import { isValidE164 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import { Actions } from '../authz/actions'
@@ -41,6 +45,8 @@ import {
   portalDeps,
   portalUrl,
 } from '../lib/portal-access'
+import { isDocumentGenerationEnabled } from '../lib/document-generation'
+import { EsignError, createEsignTask } from '../lib/esign/service'
 
 type C = Context<AppEnv>
 
@@ -238,6 +244,22 @@ portalLinksHandler.put('/links', requirePermission(Actions.ManagePortalLink), as
   )
 })
 
+function taskDto(t: PortalTask, signingRecordId: string | null = null) {
+  return {
+    id: t.id,
+    kind: t.kind,
+    status: t.status,
+    title: t.title,
+    /** For an `esign` task: the GeneratedDocument to sign. */
+    documentId: t.kind === 'esign' ? t.payloadRef : null,
+    /** For a signed `esign` task: GET /signing-records/:id has the signed copy. */
+    signingRecordId,
+    dueAt: t.dueAt?.toISOString() ?? null,
+    createdAt: t.createdAt.toISOString(),
+    completedAt: t.completedAt?.toISOString() ?? null,
+  }
+}
+
 async function findByRef(c: C): Promise<PortalLink | null> {
   const orderRef = c.req.param('orderRef') ?? ''
   if (!ORDER_REF.test(orderRef)) return null
@@ -252,28 +274,25 @@ portalLinksHandler.get('/links/:orderRef', requirePermission(Actions.ReadPortalL
   const link = await findByRef(c)
   if (!link) return notFound(c)
   const db = c.get('db')
-  const [tasks, audit] = await Promise.all([
+  const [tasks, audit, signed] = await Promise.all([
     db.portalTask.findMany({ where: { linkId: link.id }, orderBy: { createdAt: 'asc' } }),
     db.portalAudit.findMany({
       where: { linkId: link.id },
       orderBy: { at: 'desc' },
       take: AUDIT_LIMIT,
     }),
+    db.signingRecord.findMany({
+      where: { linkId: link.id, status: 'signed' },
+      select: { id: true, taskId: true },
+    }),
   ])
+  const recordOf = new Map(signed.map((r) => [r.taskId, r.id]))
   // The url is not repeated on reads: only an ensure (ManagePortalLink) hands
   // it out, so a read-only viewer can't open the customer's portal.
   return c.json({
     data: {
       ...linkDto(link, null),
-      tasks: tasks.map((t) => ({
-        id: t.id,
-        kind: t.kind,
-        status: t.status,
-        title: t.title,
-        dueAt: t.dueAt?.toISOString() ?? null,
-        createdAt: t.createdAt.toISOString(),
-        completedAt: t.completedAt?.toISOString() ?? null,
-      })),
+      tasks: tasks.map((t) => taskDto(t, recordOf.get(t.id) ?? null)),
       audit: audit.map((a) => ({
         action: a.action,
         actor: a.actor,
@@ -304,5 +323,68 @@ portalLinksHandler.post(
       await callerAudit(c, link.id, 'link.revoked')
     }
     return c.json({ data: linkDto(link, null) })
+  },
+)
+
+const EsignTaskBody = z
+  .object({
+    documentId: z.uuid(),
+    /** What the customer sees; defaults by document kind. */
+    title: z.string().trim().min(1).max(200).optional(),
+    dueAt: z.iso.datetime({ offset: true }).optional(),
+  })
+  .strict()
+
+// ── POST /links/:orderRef/esign-tasks — ask the customer to sign a document ──
+portalLinksHandler.post(
+  '/links/:orderRef/esign-tasks',
+  requirePermission(Actions.ManagePortalLink),
+  async (c) => {
+    if (!isDocumentGenerationEnabled()) {
+      return c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404)
+    }
+    const link = await findByRef(c)
+    if (!link) return notFound(c)
+    const parsed = EsignTaskBody.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      const where = issue?.path.length ? `${issue.path.join('.')}: ` : ''
+      return c.json(
+        { error: `${where}${issue?.message ?? 'Invalid body'}`, code: 'VALIDATION_ERROR' },
+        400,
+      )
+    }
+    try {
+      const out = await createEsignTask(c.get('db'), {
+        tenantId: c.get('tenantId'),
+        link,
+        documentId: parsed.data.documentId,
+        title: parsed.data.title,
+        dueAt: parsed.data.dueAt ? new Date(parsed.data.dueAt) : undefined,
+        by: c.get('userId') ?? null,
+      })
+      logger.info('portal esign task ensured', {
+        tenantId: c.get('tenantId'),
+        linkId: link.id,
+        taskId: out.task.id,
+        created: out.created,
+      })
+      return c.json(
+        {
+          data: {
+            ...taskDto(out.task),
+            orderRef: link.orderRef,
+            linkStatus: status(link),
+            created: out.created,
+          },
+        },
+        out.created ? 201 : 200,
+      )
+    } catch (err) {
+      if (err instanceof EsignError) {
+        return c.json({ error: err.message, code: err.code, ...err.extra }, err.status)
+      }
+      throw err
+    }
   },
 )

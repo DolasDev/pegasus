@@ -24,14 +24,20 @@ import {
   PlatformRenderRequest,
   RENDER_LIMITS,
   RenderRequest,
+  StampRequest,
   failure,
   type CompileResult,
+  type RenderFailure,
   type RenderResult,
+  type StampResult,
 } from './contract'
 import { lintTemplate } from './lint'
-import { assetsRoot, templatesDir } from './assets'
+import { assetsRoot, internalDir, templatesDir } from './assets'
 import { loadPlatformTemplate, templateSha256 } from './templates'
+import { sha256Hex, stampSheetData, stampSheetFiles } from './stamp'
 import type { ChildInput } from './child'
+
+type ChildResult = CompileResult | StampResult
 
 /** argv marker telling the Lambda bundle to act as the render child. */
 export const CHILD_FLAG = '--pegasus-typst-render-child'
@@ -50,6 +56,8 @@ export interface RenderOptions {
   maxRssBytes?: number
   /** Where platform templates live; default the assets' templates dir. */
   templatesRoot?: string
+  /** Where the stamp sheet lives; default the assets' internal dir. */
+  internalRoot?: string
 }
 
 /**
@@ -134,14 +142,86 @@ export async function renderDocument(input: unknown, opts: RenderOptions): Promi
   try {
     const workspace = path.join(jail, 'ws')
     fs.mkdirSync(workspace)
-    const result = await runInChild({ workspace, request }, jail, opts)
+    const result = (await runInChild({ workspace, request }, jail, opts)) as CompileResult
     return result.ok ? { ...result, templateSha256: templateSha256(request.files) } : result
   } finally {
     fs.rmSync(jail, { recursive: true, force: true })
   }
 }
 
-function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promise<CompileResult> {
+function invalid(issues: { path: PropertyKey[]; message: string }[]): RenderFailure {
+  return failure(
+    'INVALID_REQUEST',
+    'stamp request is invalid',
+    issues.map((i) => ({
+      severity: 'error' as const,
+      message: `${i.path.map(String).join('.') || '(root)'}: ${i.message}`,
+    })),
+  )
+}
+
+/**
+ * Stamps a signed copy: compiles the stamp sheet for the given values and
+ * certificate, then overlays it onto the original (stamp.ts), all in the
+ * disposable child under the same time and memory limits as a render.
+ */
+export async function stampDocument(input: unknown, opts: RenderOptions): Promise<StampResult> {
+  const parsed = StampRequest.safeParse(input)
+  if (!parsed.success) return invalid(parsed.error.issues)
+  const stamp = parsed.data.stamp
+  const original = Buffer.from(stamp.pdfBase64, 'base64')
+  if (original.length > RENDER_LIMITS.maxPdfBytes) {
+    return failure(
+      'INPUT_TOO_LARGE',
+      `original is ${original.length} bytes; the limit is ${RENDER_LIMITS.maxPdfBytes}`,
+    )
+  }
+  if (sha256Hex(original) !== stamp.pdfSha256) {
+    return failure('ORIGINAL_MISMATCH', "the original's bytes don't match its SHA-256")
+  }
+  const request: RenderRequest = {
+    entry: 'main.typ',
+    files: stampSheetFiles(opts.internalRoot ?? internalDir()),
+    data: stampSheetData(stamp),
+    creationTimestamp: stamp.creationTimestamp,
+  }
+  const jail = fs.mkdtempSync(path.join(opts.tmpRoot ?? os.tmpdir(), 'pegasus-stamp-'))
+  try {
+    const workspace = path.join(jail, 'ws')
+    fs.mkdirSync(workspace)
+    const result = await runInChild(
+      {
+        workspace,
+        request,
+        stamp: {
+          pdfBase64: stamp.pdfBase64,
+          placements: stamp.placements,
+          creationTimestamp: stamp.creationTimestamp,
+        },
+      },
+      jail,
+      opts,
+    )
+    // A compile success here would mean the child skipped the overlay.
+    if (result.ok && !('certificatePages' in result)) {
+      return failure('RENDERER_CRASHED', 'stamp child returned no stamped document')
+    }
+    return result as StampResult
+  } finally {
+    fs.rmSync(jail, { recursive: true, force: true })
+  }
+}
+
+/** The render Lambda's dispatch: `{stamp}` stamps, anything else renders. */
+export function handleRenderEvent(
+  input: unknown,
+  opts: RenderOptions,
+): Promise<RenderResult | StampResult> {
+  const isStamp = typeof input === 'object' && input !== null && Object.hasOwn(input, 'stamp')
+  return isStamp ? stampDocument(input, opts) : renderDocument(input, opts)
+}
+
+function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promise<ChildResult> {
   const timeoutMs = opts.timeoutMs ?? RENDER_LIMITS.timeoutMs
   const maxRssBytes = opts.maxRssBytes ?? RENDER_LIMITS.maxChildRssBytes
   return new Promise((resolve) => {
@@ -167,8 +247,8 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
     const stdout: Buffer[] = []
     let stdoutBytes = 0
     let stderr = ''
-    let verdict: CompileResult | null = null
-    const kill = (result: CompileResult) => {
+    let verdict: ChildResult | null = null
+    const kill = (result: ChildResult) => {
       verdict ??= result
       child.kill('SIGKILL')
     }
@@ -214,7 +294,7 @@ function runInChild(input: ChildInput, jail: string, opts: RenderOptions): Promi
       if (verdict) return resolve(verdict)
       const out = Buffer.concat(stdout).toString('utf8')
       try {
-        resolve(JSON.parse(out) as CompileResult)
+        resolve(JSON.parse(out) as ChildResult)
       } catch {
         resolve(
           failure(

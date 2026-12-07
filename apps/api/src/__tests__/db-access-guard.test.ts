@@ -78,6 +78,11 @@ const ALLOWED_RAW_SQL_FILES: ReadonlySet<string> = new Set([
   // mints per connection (each mint is a new RC session; duplicates evict other
   // sessions). Parameterized tagged template; reads no table, no tenant data.
   'repositories/ringcentral-access-token.repository.ts',
+  // pg_advisory_xact_lock(hashtextextended($1, 0)) — serializes e-sign task
+  // creation per (portal link, document) so a workflow retry race makes one
+  // task (customer portal 2b, plans/completed/esign.md). Same shape as above:
+  // parameterized tagged template; reads no table, no tenant data.
+  'lib/esign/service.ts',
 ])
 
 describe('Guard 1: Raw SQL usage ($queryRaw / $executeRaw)', () => {
