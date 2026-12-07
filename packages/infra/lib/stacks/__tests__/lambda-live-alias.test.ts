@@ -175,29 +175,33 @@ describe.each(['staging', 'prod'] as const)('Lambda invokers target the live ali
     expect(checked).toBeGreaterThanOrEqual(3)
   })
 
-  // When an invoker moves from the function to the alias, its invoke permission
-  // is replaced in the same deploy. The invoker must not reach the alias first.
-  it('the user pool updates only after Cognito may invoke the trigger aliases', () => {
+  // Every pool now points at the aliases, so the account-wide grants the #1037
+  // migration needed are gone: each trigger alias is invokable by this pool only.
+  it('Cognito may invoke each trigger alias for this pool only', () => {
     const [cognito] = Object.entries(templates).filter(([f]) => f.includes('CognitoStack'))
     if (!cognito) throw new Error('no Cognito stack')
     const resources = cognito[1] as Record<
       string,
       { Type: string; DependsOn?: string[]; Properties?: Record<string, Json> }
     >
-    const [pool] = Object.values(resources).filter((r) => r.Type === 'AWS::Cognito::UserPool')
+    const [poolId] = Object.entries(resources).find(
+      ([, r]) => r.Type === 'AWS::Cognito::UserPool',
+    ) ?? [undefined]
+    const pool = poolId ? resources[poolId] : undefined
     const triggers = Object.values(
       (pool?.Properties?.['LambdaConfig'] ?? {}) as Record<string, Json>,
     ).flatMap(refs)
     expect(triggers).toHaveLength(4)
-    for (const alias of triggers) {
-      const early = Object.entries(resources).find(
-        ([id, r]) =>
+    const poolArn = { 'Fn::GetAtt': [poolId, 'Arn'] }
+    for (const alias of new Set(triggers)) {
+      const grants = Object.values(resources).filter(
+        (r) =>
           r.Type === 'AWS::Lambda::Permission' &&
-          refs(r.Properties?.['FunctionName'])[0] === alias &&
-          !JSON.stringify(r.Properties?.['SourceArn']).includes('UserPool') &&
-          (pool?.DependsOn ?? []).includes(id),
+          r.Properties?.['Principal'] === 'cognito-idp.amazonaws.com' &&
+          refs(r.Properties?.['FunctionName'])[0] === alias,
       )
-      expect(early, alias).toBeDefined()
+      expect(grants.length, alias).toBeGreaterThan(0)
+      for (const g of grants) expect(g.Properties?.['SourceArn'], alias).toEqual(poolArn)
     }
   })
 

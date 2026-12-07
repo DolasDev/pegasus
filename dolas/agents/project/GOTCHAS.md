@@ -4417,9 +4417,12 @@ integration, the Cognito triggers, the S3 converter notification and the
 - A console or CLI edit to a function's env or code no longer reaches callers: they
   run the published version the alias points at, until a deploy publishes a new one.
 - When an invoker moves to the alias, its invoke permission is replaced in the same
-  deploy. Order the invoker after the permission (the HTTP API integration depends on
-  its permission; the user pool depends on account-scoped grants on the trigger
-  aliases, because CDK's own grants name the pool and can only follow it).
+  deploy. Order the invoker after the permission where you can (the HTTP API
+  integration depends on its permission). Where the permission names the invoker
+  (EventBridge rules, the user pool), CloudFormation must create it after the
+  invoker: the #1037 migration covered the pool with temporary account-wide grants
+  (removed in the follow-up), and each schedule firing in its ~30 s gap was dropped
+  (1-2 ticks per env, not retried).
 
 Not covered (cross-stack, an alias would change an imported export): the document render
 function, the WireGuard tunnel proxy and MSSQL executor, and the assistant's Function URL
