@@ -21,6 +21,7 @@ import * as cdk from 'aws-cdk-lib'
 import * as cognito from 'aws-cdk-lib/aws-cognito'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
+import { liveAlias } from '../live-alias'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as ssm from 'aws-cdk-lib/aws-ssm'
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
@@ -393,6 +394,27 @@ export class CognitoStack extends cdk.Stack {
     // -------------------------------------------------------------------------
     // User Pool
     // -------------------------------------------------------------------------
+    // Each trigger is invoked through its `live` alias (lib/live-alias.ts), so
+    // sign-in never runs a half-deployed trigger. CDK's own invoke grant on each
+    // alias names this pool's ARN, so CloudFormation can only create it after
+    // the pool update that points the triggers at the aliases: tenant sign-ins
+    // would fail in between. These grants (any pool in this account, the same
+    // scope as the pre-auth Cognito policy below) exist before that update.
+    const triggerAliases = {
+      preAuthentication: liveAlias(preAuthFn),
+      preTokenGeneration: liveAlias(preTokenFn),
+      customMessage: liveAlias(customMessageFn),
+      preSignUp: liveAlias(preSignUpFn),
+    }
+    const triggerGrants = Object.values(triggerAliases).map((alias) => {
+      alias.addPermission('CognitoInvokeBeforePoolUpdate', {
+        principal: new iam.ServicePrincipal('cognito-idp.amazonaws.com'),
+        sourceAccount: cdk.Aws.ACCOUNT_ID,
+        sourceArn: `arn:aws:cognito-idp:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:userpool/*`,
+      })
+      return alias.node.findChild('CognitoInvokeBeforePoolUpdate') as lambda.CfnPermission
+    })
+
     this.userPool = new cognito.UserPool(this, 'UserPool', {
       userPoolName: 'pegasus-user-pool',
       // SES sender when migrated; otherwise Cognito's default email behavior.
@@ -432,16 +454,17 @@ export class CognitoStack extends cdk.Stack {
         tempPasswordValidity: cdk.Duration.days(7),
       },
       lambdaTriggers: {
-        preAuthentication: preAuthFn,
-        preTokenGeneration: preTokenFn,
-        customMessage: customMessageFn,
-        preSignUp: preSignUpFn,
+        ...triggerAliases,
       },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       // RETAIN: user accounts must survive stack updates and accidental
       // `cdk destroy` runs.
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     })
+    // On the pool resource only: node.addDependency would also reach the app
+    // clients (children of the pool construct), which stay frozen.
+    const cfnUserPool = this.userPool.node.defaultChild as cognito.CfnUserPool
+    for (const grant of triggerGrants) cfnUserPool.addDependency(grant)
 
     // Grant the trigger the minimum Cognito API permissions it needs to check
     // group membership and MFA enrollment status.

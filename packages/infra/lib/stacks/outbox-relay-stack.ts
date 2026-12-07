@@ -36,6 +36,7 @@ import * as eventsTargets from 'aws-cdk-lib/aws-events-targets'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as kms from 'aws-cdk-lib/aws-kms'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
+import { liveAlias } from '../live-alias'
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
@@ -237,7 +238,7 @@ export class OutboxRelayStack extends cdk.Stack {
       logGroup: mapperLogGroup,
     })
     dbSecret.grantRead(mapperFunction)
-    mapperFunction.addEventSource(
+    liveAlias(mapperFunction).addEventSource(
       new lambdaEventSources.SqsEventSource(bufferQueue, {
         batchSize: 10,
         reportBatchItemFailures: true,
@@ -413,7 +414,7 @@ export class OutboxRelayStack extends cdk.Stack {
     new events.Rule(this, 'LeafRenewSchedule', {
       description: 'Monthly Outbox Relay leaf-cert renewal',
       schedule: events.Schedule.rate(cdk.Duration.days(30)),
-      targets: [new eventsTargets.LambdaFunction(renewFn)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(renewFn))],
     })
 
     // Host pull: the relay role reads the current leaf (its KMS decrypt on

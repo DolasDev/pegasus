@@ -19,6 +19,7 @@ import * as path from 'path'
 import * as cdk from 'aws-cdk-lib'
 import * as ec2 from 'aws-cdk-lib/aws-ec2'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
+import { liveAlias } from '../live-alias'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as s3 from 'aws-cdk-lib/aws-s3'
@@ -123,7 +124,10 @@ export class DocumentsStack extends cdk.Stack {
     // S3 prefix filters only match from the start of the key, so we can't
     // filter on the mid-key `/original/` segment. The Lambda handler itself
     // skips non-original keys (see lambda-document-converter.ts).
-    bucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.LambdaDestination(converterFn))
+    bucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3n.LambdaDestination(liveAlias(converterFn)),
+    )
 
     // ---------------------------------------------------------------------------
     // Render Lambda — Typst templates → PDF, sandboxed (no network at all)

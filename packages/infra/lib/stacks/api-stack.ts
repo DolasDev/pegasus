@@ -5,6 +5,7 @@ import * as eventsTargets from 'aws-cdk-lib/aws-events-targets'
 import * as iam from 'aws-cdk-lib/aws-iam'
 import * as kms from 'aws-cdk-lib/aws-kms'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
+import { liveAlias } from '../live-alias'
 import * as logs from 'aws-cdk-lib/aws-logs'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2'
@@ -868,7 +869,10 @@ export class ApiStack extends cdk.Stack {
     }
     if (supportTriageFunction) {
       addApiEnvironment('SUPPORT_TRIAGE_ENABLED', 'true')
-      apiFunction.addEnvironment('SUPPORT_TRIAGE_FUNCTION_NAME', supportTriageFunction.functionName)
+      apiFunction.addEnvironment(
+        'SUPPORT_TRIAGE_FUNCTION_NAME',
+        liveAlias(supportTriageFunction).functionName,
+      )
       // A standalone Policy, not grantInvoke: the worker shares the API role, and
       // a statement in that role's default policy naming the worker would make
       // the worker depend on itself.
@@ -877,7 +881,12 @@ export class ApiStack extends cdk.Stack {
         statements: [
           new iam.PolicyStatement({
             actions: ['lambda:InvokeFunction'],
-            resources: [supportTriageFunction.functionArn],
+            // The function and its qualifiers (the live alias the API invokes),
+            // as grantInvoke would give.
+            resources: [
+              supportTriageFunction.functionArn,
+              `${supportTriageFunction.functionArn}:*`,
+            ],
           }),
         ],
       })
@@ -1132,7 +1141,7 @@ export class ApiStack extends cdk.Stack {
         schedule: events.Schedule.rate(cdk.Duration.minutes(1)),
         description:
           'Reconciles orphaned RUNNING workflow executions against Temporal Cloud (crash-recovery backstop).',
-        targets: [new eventsTargets.LambdaFunction(reconcileFunction)],
+        targets: [new eventsTargets.LambdaFunction(liveAlias(reconcileFunction))],
       })
 
       // -----------------------------------------------------------------------
@@ -1206,7 +1215,10 @@ export class ApiStack extends cdk.Stack {
       // A finished TENANT_RUNNER run (broker PATCH) kicks the dispatcher to
       // fill the freed concurrency-cap slot now (lib/trigger-dispatch-kick.ts).
       dispatchTriggersFunction.grantInvoke(apiFunction)
-      addApiEnvironment('TRIGGER_DISPATCHER_FUNCTION_NAME', dispatchTriggersFunction.functionName)
+      addApiEnvironment(
+        'TRIGGER_DISPATCHER_FUNCTION_NAME',
+        liveAlias(dispatchTriggersFunction).functionName,
+      )
 
       dbSecret.grantRead(dispatchTriggersFunction)
       temporalSecret.grantRead(dispatchTriggersFunction)
@@ -1230,7 +1242,7 @@ export class ApiStack extends cdk.Stack {
         schedule: events.Schedule.rate(cdk.Duration.minutes(1)),
         description:
           'Dispatches undispatched domain events to matching workflow triggers (event-driven executions).',
-        targets: [new eventsTargets.LambdaFunction(dispatchTriggersFunction)],
+        targets: [new eventsTargets.LambdaFunction(liveAlias(dispatchTriggersFunction))],
       })
 
       // -----------------------------------------------------------------------
@@ -1324,7 +1336,7 @@ export class ApiStack extends cdk.Stack {
         schedule: events.Schedule.rate(cdk.Duration.minutes(5)),
         description:
           'Task-await sweeper: delivers closed tasks to waiting durable Workflows (cloud redelivery + legacy poll) and abandons waits whose run ended.',
-        targets: [new eventsTargets.LambdaFunction(taskSweeperFunction)],
+        targets: [new eventsTargets.LambdaFunction(liveAlias(taskSweeperFunction))],
       })
 
       // -----------------------------------------------------------------------
@@ -1419,7 +1431,10 @@ export class ApiStack extends cdk.Stack {
         workflowTokenKey.grantEncryptDecrypt(provisionerFunction)
 
         provisionerFunction.grantInvoke(apiFunction)
-        addApiEnvironment('TEMPORAL_PROVISIONER_FUNCTION_NAME', provisionerFunction.functionName)
+        addApiEnvironment(
+          'TEMPORAL_PROVISIONER_FUNCTION_NAME',
+          liveAlias(provisionerFunction).functionName,
+        )
         // The dispatcher requests a tenant's namespace too (a trigger-fired
         // start for a tenant with none; phase 0 re-invokes a killed provision
         // and retries a FAILED one), and its start path gates on the variable.
@@ -1427,7 +1442,7 @@ export class ApiStack extends cdk.Stack {
           provisionerFunction.grantInvoke(dispatchTriggersFunction)
           dispatchTriggersFunction.addEnvironment(
             'TEMPORAL_PROVISIONER_FUNCTION_NAME',
-            provisionerFunction.functionName,
+            liveAlias(provisionerFunction).functionName,
           )
         }
 
@@ -1438,7 +1453,7 @@ export class ApiStack extends cdk.Stack {
           description:
             'Temporal key maintenance: retires rotated-out tenant keys, rotates keys near expiry (tenant and own), publishes the key-expiry gauges.',
           targets: [
-            new eventsTargets.LambdaFunction(provisionerFunction, {
+            new eventsTargets.LambdaFunction(liveAlias(provisionerFunction), {
               event: events.RuleTargetInput.fromObject({ action: 'daily-maintenance' }),
               retryAttempts: 0,
             }),
@@ -1843,7 +1858,7 @@ export class ApiStack extends cdk.Stack {
       schedule: events.Schedule.rate(cdk.Duration.hours(1)),
       description:
         'Hourly trigger for the AVP policy-store count metric emitter (Pegasus/Authorization/PolicyStoreCount).',
-      targets: [new eventsTargets.LambdaFunction(avpStoreCountFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(avpStoreCountFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -1912,7 +1927,7 @@ export class ApiStack extends cdk.Stack {
       schedule: events.Schedule.rate(cdk.Duration.days(7)),
       description:
         'Weekly trigger for the 400NG fuel-surcharge refresh from EIA (Pegasus/Rating/FscUpdate*).',
-      targets: [new eventsTargets.LambdaFunction(fscUpdateFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(fscUpdateFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -1974,7 +1989,7 @@ export class ApiStack extends cdk.Stack {
       schedule: events.Schedule.rate(cdk.Duration.days(1)),
       description:
         'Daily 400NG tariff coverage-staleness check (Pegasus/Rating/TariffCoverageDays).',
-      targets: [new eventsTargets.LambdaFunction(tariffCheckFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(tariffCheckFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2030,7 +2045,7 @@ export class ApiStack extends cdk.Stack {
       // before the next reconciliation sync would surface it.
       schedule: events.Schedule.rate(cdk.Duration.minutes(30)),
       description: 'Health-checks RingCentral connection credentials.',
-      targets: [new eventsTargets.LambdaFunction(ringcentralTokenRefreshFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralTokenRefreshFunction))],
     })
 
     // Capture that commits a new `sms.received` kicks the trigger dispatcher so
@@ -2040,7 +2055,10 @@ export class ApiStack extends cdk.Stack {
     const grantDispatchKick = (fn: lambda.Function) => {
       if (!dispatchTriggersFunction) return
       dispatchTriggersFunction.grantInvoke(fn)
-      fn.addEnvironment('TRIGGER_DISPATCHER_FUNCTION_NAME', dispatchTriggersFunction.functionName)
+      fn.addEnvironment(
+        'TRIGGER_DISPATCHER_FUNCTION_NAME',
+        liveAlias(dispatchTriggersFunction).functionName,
+      )
     }
 
     // ---------------------------------------------------------------------------
@@ -2086,7 +2104,7 @@ export class ApiStack extends cdk.Stack {
       // Safety-net cadence — near-real-time comes from the webhook (Phase 2).
       schedule: events.Schedule.rate(cdk.Duration.minutes(15)),
       description: 'RingCentral reconciliation sync (dual-store SMS capture).',
-      targets: [new eventsTargets.LambdaFunction(ringcentralSyncFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralSyncFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2131,7 +2149,7 @@ export class ApiStack extends cdk.Stack {
       // comfortably ahead and recreates a blacklisted sub within the hour.
       schedule: events.Schedule.rate(cdk.Duration.hours(1)),
       description: 'Ensures RingCentral webhook subscriptions stay alive.',
-      targets: [new eventsTargets.LambdaFunction(ringcentralRenewFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralRenewFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2184,7 +2202,7 @@ export class ApiStack extends cdk.Stack {
     dbSecret.grantRead(ringcentralCaptureFunction)
     ringcentralCaptureFunction.addToRolePolicy(ringcentralSecretPolicy)
     grantDispatchKick(ringcentralCaptureFunction)
-    ringcentralCaptureFunction.addEventSource(
+    liveAlias(ringcentralCaptureFunction).addEventSource(
       new lambdaEventSources.SqsEventSource(ringcentralCaptureQueue, {
         batchSize: 5,
         reportBatchItemFailures: true,
@@ -2246,7 +2264,7 @@ export class ApiStack extends cdk.Stack {
       // hammering it; backoff/jitter inside the Lambda spaces out retries.
       schedule: events.Schedule.rate(cdk.Duration.minutes(5)),
       description: 'Forwards captured RingCentral SMS to the on-prem SQL Server.',
-      targets: [new eventsTargets.LambdaFunction(ringcentralForwardFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralForwardFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2314,14 +2332,14 @@ export class ApiStack extends cdk.Stack {
     // only one that can load it. Each row is claimed before sending, so a
     // kicked run overlapping the scheduled one never sends a row twice.
     pushForwardFunction.grantInvoke(apiFunction)
-    addApiEnvironment('PUSH_FORWARD_FUNCTION_NAME', pushForwardFunction.functionName)
+    addApiEnvironment('PUSH_FORWARD_FUNCTION_NAME', liveAlias(pushForwardFunction).functionName)
 
     new events.Rule(this, 'PushForwardSchedule', {
       // Near-real-time: drivers expect assignment/request pushes promptly.
       // Backoff/jitter inside the Lambda spaces out retries for failing rows.
       schedule: events.Schedule.rate(cdk.Duration.minutes(1)),
       description: 'Delivers queued push notifications to drivers via Expo.',
-      targets: [new eventsTargets.LambdaFunction(pushForwardFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(pushForwardFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2367,7 +2385,7 @@ export class ApiStack extends cdk.Stack {
       // Every 6h keeps the PII body's worst-case lifetime ≈ 72h window + 6h.
       schedule: events.Schedule.rate(cdk.Duration.hours(6)),
       description: 'Purges forwarded RingCentral SMS bodies + old tombstones from Neon.',
-      targets: [new eventsTargets.LambdaFunction(ringcentralBufferPurgeFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralBufferPurgeFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2409,7 +2427,7 @@ export class ApiStack extends cdk.Stack {
     new events.Rule(this, 'UsageStatementCloseSchedule', {
       schedule: events.Schedule.rate(cdk.Duration.days(1)),
       description: 'Closes monthly usage statements (billable automated actions) per tenant.',
-      targets: [new eventsTargets.LambdaFunction(usageStatementCloseFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(usageStatementCloseFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2462,7 +2480,7 @@ export class ApiStack extends cdk.Stack {
     new events.Rule(this, 'RingCentralMetricsSchedule', {
       schedule: events.Schedule.rate(cdk.Duration.minutes(15)),
       description: 'Emits RingCentral capture-health gauges (Pegasus/RingCentral).',
-      targets: [new eventsTargets.LambdaFunction(ringcentralMetricsFunction)],
+      targets: [new eventsTargets.LambdaFunction(liveAlias(ringcentralMetricsFunction))],
     })
 
     // ---------------------------------------------------------------------------
@@ -2642,8 +2660,24 @@ export class ApiStack extends cdk.Stack {
     httpApi.addRoutes({
       path: '/{proxy+}',
       methods: [apigwv2.HttpMethod.ANY],
-      integration: new apigwv2i.HttpLambdaIntegration('LambdaIntegration', apiFunction),
+      integration: new apigwv2i.HttpLambdaIntegration('LambdaIntegration', liveAlias(apiFunction)),
     })
+    // When the integration's target changes (function -> alias), its invoke
+    // permission is replaced in the same update, and nothing orders the two: the
+    // integration could reach the new target before API Gateway may invoke it,
+    // and every request would fail until the permission lands. Order them.
+    const proxyIntegrations = httpApi.node
+      .findAll()
+      .filter((c): c is apigwv2.CfnIntegration => c instanceof apigwv2.CfnIntegration)
+    const proxyPermissions = httpApi.node
+      .findAll()
+      .filter((c): c is lambda.CfnPermission => c instanceof lambda.CfnPermission)
+    if (proxyIntegrations.length !== 1 || proxyPermissions.length !== 1) {
+      throw new Error(
+        `expected one proxy integration and one invoke permission, found ${proxyIntegrations.length} and ${proxyPermissions.length}`,
+      )
+    }
+    proxyIntegrations[0]!.addDependency(proxyPermissions[0]!)
 
     this.apiUrl = httpApi.apiEndpoint
     this.lambdaFunctionName = apiFunction.functionName
