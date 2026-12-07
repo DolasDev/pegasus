@@ -16,7 +16,7 @@ import {
 import { SCRIPT_FONT_FACE, SignatureAdopt, SignaturePreview } from './SignatureAdopt'
 
 // ---------------------------------------------------------------------------
-// One e-sign task in the customer portal (plans/in-progress/esign.md E14).
+// One e-sign task in the customer portal (plans/completed/esign.md E14).
 //
 //   1. The document itself, every page, with the customer's fields overlaid
 //      where the template put them. Opening it is recorded: consent needs it.
@@ -57,7 +57,9 @@ export function missingFields(fields: EsignField[], values: Values): string[] {
   return missing
 }
 
-const today = () => new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })
+/** The date the server stamps: today in UTC (lib/esign/fields.ts utcDate). Shown as is, so
+ *  the preview never differs from the signed copy. */
+const stampDate = () => new Date().toISOString().slice(0, 10)
 
 function FieldBox({
   field,
@@ -125,7 +127,7 @@ function FieldBox({
         className={`${box} border-dashed border-muted-foreground/40 bg-white/60 text-muted-foreground`}
         title="Filled in when you sign"
       >
-        {today()}
+        {stampDate()}
       </div>
     )
   }

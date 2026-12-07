@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // The e-records disclosure a customer accepts before signing electronically
 // (15 USC 7001(c)(1); 49 CFR 390.32(b)-(d) makes proof of it a condition of a
-// valid e-signed Part 375 record). plans/in-progress/esign.md E11.
+// valid e-signed Part 375 record). plans/completed/esign.md E11.
 //
 // DRAFT: counsel reviews this text (and the completion certificate) before the
 // first prod tenant. Any wording change is a NEW version: an acceptance

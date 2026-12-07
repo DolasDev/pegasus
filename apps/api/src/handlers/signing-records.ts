@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Signing records — /api/v1/signing-records (customer portal Phase 2b,
-// plans/in-progress/esign.md E13).
+// plans/completed/esign.md E13).
 //
 //   GET /:id    ReadSigningRecord  the record of one e-sign task's signing and a
 //                                  5-minute URL to the signed copy (stamped,

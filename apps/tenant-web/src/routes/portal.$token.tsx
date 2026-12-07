@@ -28,7 +28,7 @@ import { EsignTask } from '@/components/portal/EsignTask'
 //   2. Enter the code — the API returns a session, kept in sessionStorage.
 //   3. Home: the company, the order reference and the customer's open tasks.
 //   4. An `esign` task opens the document to sign (components/portal/EsignTask;
-//      plans/in-progress/esign.md).
+//      plans/completed/esign.md).
 //
 // Built for a phone first. Plan: plans/completed/customer-portal-access.md.
 // ---------------------------------------------------------------------------
@@ -242,7 +242,9 @@ function Home({
     )
   }
 
-  const { company, order, customer, tasks } = home.data
+  const { company, order, customer } = home.data
+  const tasks = home.data.tasks.filter((t) => t.status !== 'completed')
+  const signedTasks = home.data.tasks.filter((t) => t.status === 'completed')
   if (openTask) {
     return (
       <Shell>
@@ -312,6 +314,35 @@ function Home({
           )}
         </CardContent>
       </Card>
+      {signedTasks.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              Signed documents
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {signedTasks.map((t) => (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenTask(t.id)}
+                    className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm"
+                  >
+                    <span>{t.title}</span>
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      Download
+                      <ChevronRight className="h-4 w-4" />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </Shell>
   )
 }

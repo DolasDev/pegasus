@@ -1,6 +1,6 @@
 # Customer portal: one link where a customer handles their move (sign, pay, later more)
 
-> **Status 2026-12-04: APPROVED; Phase 1 SHIPPED** (#1023, Deploy fixes #1027/#1028; staging smoke passed; plan archived to `plans/completed/customer-portal-access.md`). Phase 2 split (Steve, 2026-12-04): **2a SHIPPED** (#1034, SDK 0.76.0: generate + store documents). **2b IN PROGRESS** on `feat/esign` (`plans/in-progress/esign.md`: Object Lock Governance 3 y, `@cantoo/pdf-lib`, typed + drawn signatures). Was: Phase 1 IN PROGRESS on `feat/customer-portal-access`
+> **Status 2026-12-04: APPROVED; Phase 1 SHIPPED** (#1023, Deploy fixes #1027/#1028; staging smoke passed; plan archived to `plans/completed/customer-portal-access.md`). Phase 2 split (Steve, 2026-12-04): **2a SHIPPED** (#1034, SDK 0.76.0: generate + store documents). **2b BUILT** on `feat/esign`, PR pending; staging smoke and counsel review owed (`plans/completed/esign.md`: Object Lock Governance 3 y, `@cantoo/pdf-lib`, typed + drawn signatures). Was: Phase 1 IN PROGRESS on `feat/customer-portal-access`
 > (`plans/completed/customer-portal-access.md`, which records where Phase 1 departs
 > from this plan: K2 contact change, K4 extra tables, K6 no logo/colours yet, K7-K9).
 > Each phase gets its own `feat/` worktree.

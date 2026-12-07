@@ -2582,8 +2582,8 @@ class PegasusClient:
         """List the platform document kinds a workflow can generate.
 
         Each kind has ``kind``, ``title``, ``description`` and ``generatable``.
-        A kind listed with ``generatable: False`` (for example
-        ``bill-of-lading`` until e-signing ships) also has ``unavailableReason``.
+        A kind listed with ``generatable: False`` also has
+        ``unavailableReason``.
         ``fieldKinds`` lists the e-sign field kinds templates declare. Public:
         needs no particular action.
 

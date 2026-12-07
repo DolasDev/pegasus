@@ -12,7 +12,7 @@
 // (apps/api/src/document-render/assets/templates/<kind>/main.typ); the
 // template's sample.json must validate (document-kinds.test.ts).
 //
-// bill-of-lading became generatable with e-sign (2b, plans/in-progress/esign.md
+// bill-of-lading became generatable with e-sign (2b, plans/completed/esign.md
 // E3): its `bol.loadDate` is persisted with the document so the 3-day rule
 // (375.505(h)) reads what was rendered, and an e-sign task requires its
 // valuation choice group (375.505(b)(12)). Its template is still a layout

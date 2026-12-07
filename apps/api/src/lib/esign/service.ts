@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// E-sign: tasks, consent, signing, reads (plans/in-progress/esign.md).
+// E-sign: tasks, consent, signing, reads (plans/completed/esign.md).
 //
 // Every function takes the db and filters tenantId (and, on the public side,
 // the link) EXPLICITLY: the portal's public handler works with the root client
@@ -312,11 +312,19 @@ export async function acceptConsent(
   if (body.version !== DISCLOSURE_VERSION) {
     throw new EsignError(409, 'DISCLOSURE_CHANGED', 'The disclosure has changed. Read it again.')
   }
+  // The view must be THIS sign-in's: a contact change ends every session, so
+  // a view recorded before the latest verified code may be someone else's.
+  const signedIn = await db.portalAudit.findFirst({
+    where: { linkId: link.id, action: 'otp.verified' },
+    orderBy: { at: 'desc' },
+    select: { at: true },
+  })
   const viewed = await db.portalAudit.findFirst({
     where: {
       linkId: link.id,
       action: 'document.viewed',
       detail: { path: ['documentId'], equals: body.documentId },
+      ...(signedIn ? { at: { gte: signedIn.at } } : {}),
     },
   })
   if (!viewed) {
@@ -561,6 +569,9 @@ export async function signTask(
         sizeBytes: signedBytes.length,
         retainUntil,
         auditTrail: events,
+        // The time printed on the certificate and stamped as the date; the
+        // finish (possibly a later retry) reuses it.
+        signedAt: now,
       },
     })
   } catch (err) {
@@ -577,7 +588,7 @@ async function finish(db: PrismaClient, link: PortalLink, recordId: string, meta
       where: { id: recordId, tenantId: link.tenantId },
       include: { generatedDocument: { select: { kind: true } } },
     })
-    const signedAt = record.signedAt ?? new Date()
+    const signedAt = record.signedAt ?? new Date() // always set after the put
     const { count } = await tx.signingRecord.updateMany({
       where: { id: recordId, status: 'signing' },
       data: { status: 'signed', signedAt },

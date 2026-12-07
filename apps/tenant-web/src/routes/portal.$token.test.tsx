@@ -158,4 +158,26 @@ describe('CustomerPortalPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByText(/Sign your estimate/)).toBeInTheDocument()
   })
+
+  it('keeps signed documents reachable for the download', async () => {
+    sessionStorage.setItem(`portal-session:${TOKEN}`, 'cps_s')
+    api.getHome.mockResolvedValue({
+      ...HOME,
+      tasks: [
+        {
+          id: 't-done',
+          kind: 'esign',
+          status: 'completed',
+          title: 'Sign your receipt',
+          dueAt: null,
+          createdAt: 'x',
+        },
+      ],
+    })
+    renderPage()
+    expect(await screen.findByText('Signed documents')).toBeInTheDocument()
+    expect(screen.getByText(/Nothing for you to do right now/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Sign your receipt/ }))
+    expect(await screen.findByText('Signing task t-done')).toBeInTheDocument()
+  })
 })

@@ -397,7 +397,7 @@ retention. See `plans/completed/document-generation-api.md` K2.
 ## E-sign: stamped in the sandbox, stored under Object Lock, pre-move fields only (2026-12-07)
 
 The customer portal signs a generated document without a third-party signing service
-(customer-portal plan D1). Choices, with the reasons (`plans/in-progress/esign.md`):
+(customer-portal plan D1). Choices, with the reasons (`plans/completed/esign.md`):
 
 - **The signed copy is made in the render Lambda,** not the API. It already holds the
   fonts and has no network, DB or S3 access. Typst renders every value (typed names

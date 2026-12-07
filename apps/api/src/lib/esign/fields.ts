@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Which fields a customer signs in the portal, and validating what they send
-// (plans/in-progress/esign.md E4-E7, E12).
+// (plans/completed/esign.md E4-E7, E12).
 //
 // The client never decides what counts as signed: every submitted value is
 // checked here against the field metadata STORED with the document. Only the

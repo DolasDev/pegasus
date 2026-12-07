@@ -1,6 +1,8 @@
 # Customer portal Phase 2b: remote e-sign
 
-**Branch:** `feat/esign`, worktree `../pegasus-esign`.
+**Status 2026-12-07: BUILT** on `feat/esign` (worktree `../pegasus-esign`); archived
+before the PR per the workflow rule. **Owed after merge:** the staging smoke (checklist
+below) and counsel review of the disclosure + certificate before any prod flag.
 **Master plans:** `plans/todo/customer-portal.md` Phase 2 and
 `plans/todo/document-generation-typst.md` Phase 2. 2a (#1034, generate + store) shipped
 2026-12-06.

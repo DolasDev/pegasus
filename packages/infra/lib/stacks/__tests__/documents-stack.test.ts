@@ -237,7 +237,7 @@ describe('DocumentsStack — document render Lambda sandbox', () => {
   })
 })
 
-describe('DocumentsStack — signed-records bucket (e-sign, plans/in-progress/esign.md E2)', () => {
+describe('DocumentsStack — signed-records bucket (e-sign, plans/completed/esign.md E2)', () => {
   const signedBucket = (t: Template) => {
     const found = Object.entries(t.findResources('AWS::S3::Bucket')).filter(([id]) =>
       id.startsWith('SignedRecordsBucket'),

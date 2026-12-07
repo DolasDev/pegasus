@@ -29,7 +29,7 @@ import { type Construct } from 'constructs'
 export class DocumentsStack extends cdk.Stack {
   public readonly bucket: s3.IBucket
   /**
-   * Signed e-sign records (customer portal Phase 2b, plans/in-progress/esign.md
+   * Signed e-sign records (customer portal Phase 2b, plans/completed/esign.md
    * E2): versioned, Object Lock in GOVERNANCE mode with a 3-year default.
    */
   public readonly signedRecordsBucket: s3.IBucket

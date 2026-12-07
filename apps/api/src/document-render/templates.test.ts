@@ -100,7 +100,7 @@ describe('platform templates render their samples', () => {
       'shipper.origin.date',
       'inventory.shipper.ack',
     ])
-    // Only the pre-move fields are signed remotely (plans/in-progress/esign.md E4).
+    // Only the pre-move fields are signed remotely (plans/completed/esign.md E4).
     const stageOf = (id: string) => r.fields.find((f) => f.id === id)!.stage
     expect(stageOf('valuation.fvp')).toBe('pre-move')
     expect(stageOf('shipper.premove.signature')).toBe('pre-move')

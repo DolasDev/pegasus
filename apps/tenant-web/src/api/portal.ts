@@ -92,6 +92,8 @@ export interface CodeSent {
 export interface PortalTaskSummary {
   id: string
   kind: string
+  /** `open`, or `completed` for a signed e-sign task (kept for its download). */
+  status?: string
   title: string
   dueAt: string | null
   createdAt: string

@@ -6,7 +6,7 @@
 //   POST /links/:orderRef/revoke     ManagePortalLink  revoke it
 //   POST /links/:orderRef/esign-tasks ManagePortalLink  put a generated document
 //                                    in front of the customer to sign (Phase 2b,
-//                                    plans/in-progress/esign.md E13; also needs
+//                                    plans/completed/esign.md E13; also needs
 //                                    DOCUMENT_GENERATION_ENABLED)
 //
 // Workflow/automation code calls PUT with the order reference and the customer
@@ -244,7 +244,7 @@ portalLinksHandler.put('/links', requirePermission(Actions.ManagePortalLink), as
   )
 })
 
-function taskDto(t: PortalTask) {
+function taskDto(t: PortalTask, signingRecordId: string | null = null) {
   return {
     id: t.id,
     kind: t.kind,
@@ -252,6 +252,8 @@ function taskDto(t: PortalTask) {
     title: t.title,
     /** For an `esign` task: the GeneratedDocument to sign. */
     documentId: t.kind === 'esign' ? t.payloadRef : null,
+    /** For a signed `esign` task: GET /signing-records/:id has the signed copy. */
+    signingRecordId,
     dueAt: t.dueAt?.toISOString() ?? null,
     createdAt: t.createdAt.toISOString(),
     completedAt: t.completedAt?.toISOString() ?? null,
@@ -272,20 +274,25 @@ portalLinksHandler.get('/links/:orderRef', requirePermission(Actions.ReadPortalL
   const link = await findByRef(c)
   if (!link) return notFound(c)
   const db = c.get('db')
-  const [tasks, audit] = await Promise.all([
+  const [tasks, audit, signed] = await Promise.all([
     db.portalTask.findMany({ where: { linkId: link.id }, orderBy: { createdAt: 'asc' } }),
     db.portalAudit.findMany({
       where: { linkId: link.id },
       orderBy: { at: 'desc' },
       take: AUDIT_LIMIT,
     }),
+    db.signingRecord.findMany({
+      where: { linkId: link.id, status: 'signed' },
+      select: { id: true, taskId: true },
+    }),
   ])
+  const recordOf = new Map(signed.map((r) => [r.taskId, r.id]))
   // The url is not repeated on reads: only an ensure (ManagePortalLink) hands
   // it out, so a read-only viewer can't open the customer's portal.
   return c.json({
     data: {
       ...linkDto(link, null),
-      tasks: tasks.map(taskDto),
+      tasks: tasks.map((t) => taskDto(t, recordOf.get(t.id) ?? null)),
       audit: audit.map((a) => ({
         action: a.action,
         actor: a.actor,

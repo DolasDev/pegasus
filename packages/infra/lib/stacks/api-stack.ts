@@ -1597,7 +1597,7 @@ export class ApiStack extends cdk.Stack {
         'DOCUMENT_RENDER_FUNCTION_NAME',
         props.documentRenderFunction.functionName,
       )
-      // E-sign (plans/in-progress/esign.md E2): the portal's sign route stamps
+      // E-sign (plans/completed/esign.md E2): the portal's sign route stamps
       // through the same render function and stores the signed copy here.
       // Put needs s3:PutObjectRetention too, because every put sets its own
       // retain-until. No delete and no s3:BypassGovernanceRetention.

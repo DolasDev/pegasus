@@ -1,7 +1,7 @@
 # Document generation, Phase 2a: generate API + stored documents
 
 **SHIPPED** as #1034 (2026-12-06), SDK 0.76.0. Phase 2b (e-sign) is
-`plans/in-progress/esign.md`.
+`plans/completed/esign.md`.
 
 **Branch:** `feat/document-generation-api` (removed).
 **Master plans:**

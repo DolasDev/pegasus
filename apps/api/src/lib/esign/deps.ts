@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// E-sign I/O, injectable for tests (plans/in-progress/esign.md E2, E8).
+// E-sign I/O, injectable for tests (plans/completed/esign.md E2, E8).
 //
 //   stamp      → the render Lambda's `{stamp}` form (sandboxed; no DB or S3).
 //   putSigned  → the signed-records bucket: versioned, Object Lock GOVERNANCE.

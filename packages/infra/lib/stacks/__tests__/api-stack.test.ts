@@ -2447,7 +2447,7 @@ describe('ApiStack — document generation switch (documentGenerationEnabled)', 
   })
 })
 
-describe('ApiStack — e-sign signed-records bucket (plans/in-progress/esign.md E2)', () => {
+describe('ApiStack — e-sign signed-records bucket (plans/completed/esign.md E2)', () => {
   const RENDER_ARN =
     'arn:aws:lambda:us-east-1:111111111111:function:pegasus-staging-documents-Render'
   const BUCKET = 'pegasus-signed-records-111111111111-us-east-1'

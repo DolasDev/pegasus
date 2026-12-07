@@ -1,6 +1,6 @@
 # Document generation: Typst templates rendered by Pegasus, authorable through the SDK
 
-> **Status 2026-12-04: APPROVED; Phase 1 SHIPPED** (#1020, the sandboxed render Lambda; staging smoke passed; plan archived to `plans/completed/typst-render.md`). **Phase 2a SHIPPED** (#1034, SDK 0.76.0; generate API + stored documents; plan `plans/completed/document-generation-api.md`). **Phase 2b (e-sign) IN PROGRESS** on `feat/esign` (`plans/in-progress/esign.md`).
+> **Status 2026-12-04: APPROVED; Phase 1 SHIPPED** (#1020, the sandboxed render Lambda; staging smoke passed; plan archived to `plans/completed/typst-render.md`). **Phase 2a SHIPPED** (#1034, SDK 0.76.0; generate API + stored documents; plan `plans/completed/document-generation-api.md`). **Phase 2b (e-sign) BUILT** on `feat/esign` (`plans/completed/esign.md`), PR pending; staging smoke and counsel review owed.
 > Plan branch: `docs/customer-portal-plans`. Each phase gets its own `feat/` worktree
 > (`scripts/new-worktree.sh feat <slug>`).
 > Sibling plan: `plans/todo/customer-portal.md`. That plan's e-signing needs Phases 1-2 here.

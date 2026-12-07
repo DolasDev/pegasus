@@ -186,7 +186,7 @@ export function fieldStage(f: Pick<EsignField, 'stage'>): FieldStage {
   return f.stage ?? 'pre-move'
 }
 
-// ── Stamping (customer portal Phase 2b, plans/in-progress/esign.md E8) ────────
+// ── Stamping (customer portal Phase 2b, plans/completed/esign.md E8) ────────
 //
 // The API sends the ORIGINAL PDF, the fields to fill with their values, the
 // adopted signature and the completion-certificate data. The renderer compiles

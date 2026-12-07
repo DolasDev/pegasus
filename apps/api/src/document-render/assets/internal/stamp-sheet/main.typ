@@ -1,4 +1,4 @@
-// Stamp sheet (customer portal Phase 2b; plans/in-progress/esign.md E8).
+// Stamp sheet (customer portal Phase 2b; plans/completed/esign.md E8).
 //
 // Not a tenant template: the renderer compiles this with data it builds
 // itself (document-render/stamp.ts). The output is

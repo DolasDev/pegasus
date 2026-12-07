@@ -316,15 +316,27 @@ describe.skipIf(!hasDb)('customer portal (integration)', () => {
           title: 'Done already',
           status: 'completed',
         },
+        {
+          tenantId: tenantA,
+          linkId: link.id,
+          kind: 'esign',
+          title: 'Withdrawn',
+          status: 'cancelled',
+        },
       ],
     })
     const res = await home(token, session)
     expect(res.status).toBe(200)
+    // A signed e-sign task stays listed (its signed copy is downloaded from it);
+    // a cancelled one doesn't.
     expect(await data(res)).toMatchObject({
       company: { name: 'Acme Movers' },
       order: { reference: '9100' },
       customer: { name: 'Jane Customer' },
-      tasks: [{ kind: 'esign', title: 'Sign your estimate' }],
+      tasks: [
+        { kind: 'esign', status: 'open', title: 'Sign your estimate' },
+        { kind: 'esign', status: 'completed', title: 'Done already' },
+      ],
     })
 
     const audit = await db.portalAudit.findMany({

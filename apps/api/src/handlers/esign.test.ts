@@ -1,6 +1,6 @@
 /**
  * Integration tests for e-sign (customer portal Phase 2b,
- * plans/in-progress/esign.md): the m2m task route, the public portal routes
+ * plans/completed/esign.md): the m2m task route, the public portal routes
  * (task, viewed, consent, sign, signed copy) and the signing-records read.
  *
  * Real Postgres, Cedar offline, and the REAL renderer: documents are rendered
@@ -419,6 +419,20 @@ describe.skipIf(!hasDb)('e-sign (integration)', () => {
     expect((await data<{ url: string }>(copy)).url).toContain(`versionId=${record.s3VersionId}`)
     const viewAfter = await data<TaskView>(await getTask(token, s, task.id))
     expect(viewAfter.signed).toMatchObject({ signingRecordId })
+    // A fresh session still finds it from home, to download the signed copy.
+    const s2 = await signIn(token)
+    const homeAfter = await data<{ tasks: { id: string; status: string }[] }>(
+      await publicApp().request(`/p/${token}/home`, { headers: session(s2) }),
+    )
+    expect(homeAfter.tasks).toEqual([expect.objectContaining({ id: task.id, status: 'completed' })])
+
+    // The workflow can also find the record from the order's link.
+    const linkRead = await data<{ tasks: { id: string; signingRecordId: string | null }[] }>(
+      await tenantApp(tenantA).request('/portal/links/E-100'),
+    )
+    expect(linkRead.tasks).toEqual([
+      expect.objectContaining({ id: task.id, signingRecordId, documentId: doc.id }),
+    ])
 
     const rec = await tenantApp(tenantA).request(`/sr/${signingRecordId}`)
     expect(rec.status).toBe(200)
@@ -485,7 +499,11 @@ describe.skipIf(!hasDb)('e-sign (integration)', () => {
     const pending = await db.signingRecord.findFirstOrThrow({ where: { taskId } })
     expect(pending).toMatchObject({ status: 'signing' })
     expect(pending.s3VersionId).toBeTruthy()
+    const stampedAt = pending.signedAt
+    expect(stampedAt?.getTime()).toBe(now.getTime())
     const before = signedPuts
+    // The retry comes later; the record keeps the time on its certificate.
+    now = new Date(now.getTime() + 60 * 60_000)
     const retry = await sign(token, s, taskId, {
       adoption: TYPED,
       values: receiptValues,
@@ -496,6 +514,7 @@ describe.skipIf(!hasDb)('e-sign (integration)', () => {
     expect(await db.signingRecord.findFirstOrThrow({ where: { taskId } })).toMatchObject({
       status: 'signed',
       s3VersionId: pending.s3VersionId,
+      signedAt: stampedAt,
     })
   }, 120_000)
 
@@ -645,6 +664,11 @@ describe.skipIf(!hasDb)('e-sign (integration)', () => {
     const view = await data<TaskView>(await getTask(token, s2, taskId))
     expect(view.consent.accepted).toBe(false)
     expect(doc.id).toBe(view.document.id)
+    // The previous contact's view doesn't count: this sign-in must open it.
+    const stale = await consent(token, s2, doc.id)
+    expect(await stale.json()).toMatchObject({ code: 'DOCUMENT_NOT_VIEWED' })
+    expect((await viewed(token, s2, taskId)).status).toBe(200)
+    expect((await consent(token, s2, doc.id)).status).toBe(200)
   }, 120_000)
 
   it('404s e-sign when document generation is off', async () => {

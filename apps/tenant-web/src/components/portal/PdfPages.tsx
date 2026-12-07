@@ -8,6 +8,9 @@ import { Loader2 } from 'lucide-react'
 // number and CSS pixels per PDF point, so callers place boxes given in points
 // (top-left origin, as e-sign fields are) with `left: x * scale`.
 //
+// It loads pdf.js's LEGACY build: this page faces customers on whatever phone
+// they have, and the modern build targets only current browsers.
+//
 // `onLoaded` fires once the first page has painted: the customer has the
 // actual document in front of them (the e-sign consent requires it).
 // ---------------------------------------------------------------------------
@@ -61,8 +64,8 @@ export default function PdfPages({ url, overlay, onLoaded, onError }: PdfPagesPr
     void (async () => {
       try {
         const [pdfjs, worker] = await Promise.all([
-          import('pdfjs-dist'),
-          import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+          import('pdfjs-dist/legacy/build/pdf.mjs'),
+          import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
         ])
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default
         const task = pdfjs.getDocument({ url })

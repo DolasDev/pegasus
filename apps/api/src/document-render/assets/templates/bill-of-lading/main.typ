@@ -11,7 +11,7 @@
 //   - 375.505(f): destination signature stays on paper until in-person
 //     signing ships (customer-portal plan D3).
 //
-// Field stages (plans/in-progress/esign.md E4): the customer portal signs only
+// Field stages (plans/completed/esign.md E4): the customer portal signs only
 // the `pre-move` fields (the valuation choice + initials and the 375.505(h)
 // signature before loading). The origin signatures and the inventory
 // acknowledgement are `stage: "origin"`: signed in person, on paper for now.

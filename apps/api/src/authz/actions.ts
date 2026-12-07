@@ -610,7 +610,7 @@ export const Actions = {
     resourceType: 'Document',
     permission: 'documents:read_generated',
   },
-  // A customer's signed copy (customer portal Phase 2b, plans/in-progress/esign.md
+  // A customer's signed copy (customer portal Phase 2b, plans/completed/esign.md
   // E13): the signing record and a URL to the Object-Lock-stored PDF. Same
   // audience as ReadGeneratedDocument (customer data; not on the viewer baseline).
   ReadSigningRecord: {

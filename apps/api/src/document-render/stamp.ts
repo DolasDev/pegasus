@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Stamping a signed copy (customer portal Phase 2b; plans/in-progress/esign.md E8).
+// Stamping a signed copy (customer portal Phase 2b; plans/completed/esign.md E8).
 //
 // Runs INSIDE the disposable render child, after the stamp sheet compiled
 // (render.ts builds the sheet request, child.ts compiles it). The sheet's

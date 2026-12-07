@@ -8,9 +8,10 @@
 //
 //   POST /:token/otp     — send a one-time code to the contact ON FILE.
 //   POST /:token/verify  — trade the code for a session bearer.
-//   GET  /:token/home    — (session) tenant name, order reference, open tasks.
+//   GET  /:token/home    — (session) tenant name, order reference, open tasks
+//                          (and signed e-sign tasks, for the download).
 //
-// E-sign (Phase 2b, plans/in-progress/esign.md E11/E12), all with a session:
+// E-sign (Phase 2b, plans/completed/esign.md E11/E12), all with a session:
 //   GET  /:token/tasks/:taskId          — the document (hash-checked URL), the
 //                                         customer's fields, consent state.
 //   POST /:token/tasks/:taskId/viewed   — the viewer opened the PDF (audited;
@@ -375,10 +376,21 @@ portalPublicHandler.get('/:token/home', (c) =>
     const link = await authorised(c)
     const [tenant, tasks] = await Promise.all([
       rootDb.tenant.findUnique({ where: { id: link.tenantId }, select: { name: true } }),
+      // Open tasks, plus signed e-sign tasks: the signed copy stays downloadable
+      // in the portal (D6), so a completed signing must stay reachable.
       rootDb.portalTask.findMany({
-        where: { linkId: link.id, tenantId: link.tenantId, status: 'open' },
-        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
-        select: { id: true, kind: true, title: true, dueAt: true, createdAt: true },
+        where: {
+          linkId: link.id,
+          tenantId: link.tenantId,
+          OR: [{ status: 'open' }, { status: 'completed', kind: 'esign' }],
+        },
+        // Open first ('open' > 'completed'), then by due date and age.
+        orderBy: [
+          { status: 'desc' },
+          { dueAt: { sort: 'asc', nulls: 'last' } },
+          { createdAt: 'asc' },
+        ],
+        select: { id: true, kind: true, status: true, title: true, dueAt: true, createdAt: true },
       }),
     ])
     return c.json({
@@ -389,6 +401,7 @@ portalPublicHandler.get('/:token/home', (c) =>
         tasks: tasks.map((t) => ({
           id: t.id,
           kind: t.kind,
+          status: t.status,
           title: t.title,
           dueAt: t.dueAt?.toISOString() ?? null,
           createdAt: t.createdAt.toISOString(),
