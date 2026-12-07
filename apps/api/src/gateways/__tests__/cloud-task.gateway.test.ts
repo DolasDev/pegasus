@@ -257,6 +257,7 @@ describe('workItemToRecord', () => {
     appliesWhen: null,
     satisfiedWhen: null,
     nextEvalAt: null,
+    needsOrderFacts: false,
     createdAt: new Date('2026-11-21T10:00:00Z'),
     updatedAt: new Date('2026-11-21T10:00:00Z'),
     doneAt: null,

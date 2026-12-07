@@ -31,7 +31,12 @@ import {
 } from './task.gateway'
 import { isPegiiInt } from './pegii-task.gateway'
 import { logger } from '../lib/logger'
-import { canonicalJson } from '@pegasus/domain'
+import {
+  canonicalJson,
+  needsOrderFacts,
+  taskPredicatePaths,
+  type TaskPredicate,
+} from '@pegasus/domain'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -167,10 +172,16 @@ function predicateColumns(
   appliesWhen: Prisma.InputJsonValue | typeof Prisma.DbNull
   satisfiedWhen: Prisma.InputJsonValue | typeof Prisma.DbNull
   nextEvalAt: Date | null
+  needsOrderFacts: boolean
 } {
   const applies = predicates?.appliesWhen ?? null
   const satisfied = predicates?.satisfiedWhen ?? null
   return {
+    // Which sweeper window it waits in (lane (d)): one that reads the order, or not.
+    needsOrderFacts: needsOrderFacts([
+      ...taskPredicatePaths(applies as TaskPredicate | null),
+      ...taskPredicatePaths(satisfied as TaskPredicate | null),
+    ]),
     appliesWhen: applies === null ? Prisma.DbNull : (applies as Prisma.InputJsonValue),
     satisfiedWhen: satisfied === null ? Prisma.DbNull : (satisfied as Prisma.InputJsonValue),
     // Evaluated on the sweeper's next tick; null = never (no predicate).

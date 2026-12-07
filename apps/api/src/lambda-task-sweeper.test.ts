@@ -30,6 +30,8 @@ vi.mock('@aws-sdk/client-cloudwatch', () => ({
 import { db } from './db'
 import {
   CLOUD_RECHECK_MS,
+  EVAL_TUNNEL_ORDERS_PER_TICK,
+  EVAL_TUNNEL_WINDOW,
   LEGACY_POLL_INTERVAL_MS,
   REDELIVERY_GRACE_MS,
   TASK_AWAIT_METRICS,
@@ -672,6 +674,7 @@ describe.skipIf(!hasDb)('task sweeper lane (d): task predicates (integration)', 
       definitionKey?: string
       nextEvalAt?: Date | null
       status?: 'open' | 'blocked' | 'done'
+      needsOrderFacts?: boolean
     } = {},
   ) {
     return db.workItem.create({
@@ -686,6 +689,7 @@ describe.skipIf(!hasDb)('task sweeper lane (d): task predicates (integration)', 
         appliesWhen: (over.appliesWhen ?? undefined) as never,
         satisfiedWhen: (over.satisfiedWhen ?? undefined) as never,
         nextEvalAt: over.nextEvalAt === undefined ? new Date(Date.now() - 1000) : over.nextEvalAt,
+        needsOrderFacts: over.needsOrderFacts ?? false,
       },
     })
   }
@@ -839,6 +843,75 @@ describe.skipIf(!hasDb)('task sweeper lane (d): task predicates (integration)', 
     expect(orders.reads[0]?.caller.principal).toMatchObject({
       tenantUserId: account.id,
       isServiceAccount: true,
+    })
+  })
+
+  describe('due-windows (tunnel orders never starve cloud-only ones)', () => {
+    /** `n` order-reading tasks on orders 700000.., all older than anything else. */
+    async function seedTunnelBacklog(n: number) {
+      const old = new Date(Date.now() - 60 * 60_000)
+      await db.workItem.createMany({
+        data: Array.from({ length: n }, (_, i) => ({
+          tenantId,
+          orderNum: 700000 + i,
+          taskType: 'confirm-oa',
+          title: 'Backlog',
+          owningRole: 'coordinator',
+          status: 'open' as const,
+          satisfiedWhen: DELIVERED,
+          nextEvalAt: old,
+          needsOrderFacts: true,
+        })),
+      })
+    }
+
+    it('a cloud-only task is evaluated behind a backlog bigger than every window', async () => {
+      await seedTunnelBacklog(EVAL_TUNNEL_WINDOW + 150) // > the old single 220-row window
+      await addBol()
+      const cloudOnly = await seedPredicateTask({ satisfiedWhen: BOL })
+      const orders = fakeOrders(async () => ({ KeyMoveDates: {} })) // not delivered yet
+
+      const counts = await sweep({
+        orderGateway: orders.orderGateway,
+        legacyConfigured: async () => true,
+      })
+
+      expect((await db.workItem.findUniqueOrThrow({ where: { id: cloudOnly.id } })).status).toBe(
+        'done',
+      )
+      expect(counts.evaluation.orderReads).toBe(EVAL_TUNNEL_ORDERS_PER_TICK)
+      expect(counts.evaluation.tunnelCapped).toBe(EVAL_TUNNEL_WINDOW - EVAL_TUNNEL_ORDERS_PER_TICK)
+    })
+
+    it('a tenant with no MoveManager site spends no reads: its tunnel orders rotate', async () => {
+      await seedTunnelBacklog(EVAL_TUNNEL_ORDERS_PER_TICK + 10)
+      const orders = fakeOrders(async () => {
+        throw new Error('must not read')
+      })
+
+      const counts = await sweep({ orderGateway: orders.orderGateway })
+
+      expect(orders.reads).toHaveLength(0)
+      expect(counts.evaluation).toMatchObject({
+        orderReads: 0,
+        tunnelCapped: 0,
+        deferred: EVAL_TUNNEL_ORDERS_PER_TICK + 10,
+      })
+    })
+
+    it('a misclassified row (flag false, order.* predicate) still reads the order and counts', async () => {
+      const orders = fakeOrders(async () => ({
+        KeyMoveDates: { DelResidence: { Planned: '2026-12-01', Actual: '2026-12-02' } },
+      }))
+      const item = await seedPredicateTask({ satisfiedWhen: DELIVERED, needsOrderFacts: false })
+
+      const counts = await sweep({
+        orderGateway: orders.orderGateway,
+        legacyConfigured: async () => true,
+      })
+
+      expect(counts.evaluation).toMatchObject({ orderReads: 1, done: 1 })
+      expect((await db.workItem.findUniqueOrThrow({ where: { id: item.id } })).status).toBe('done')
     })
   })
 
