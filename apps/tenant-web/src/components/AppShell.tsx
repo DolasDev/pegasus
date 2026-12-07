@@ -63,6 +63,7 @@ const OPERATIONS_CHILDREN = [
   { to: '/driver-planning/shipments' as const, label: 'Shipments', exact: false },
   { to: '/driver-planning/activities' as const, label: 'Services', exact: false },
   { to: '/driver-planning/itinerary' as const, label: 'Itinerary', exact: false },
+  { to: '/driver-planning/local-dispatch' as const, label: 'Local Dispatch', exact: false },
   { to: '/driver-planning/labor' as const, label: 'Labor', exact: false },
 ] as const
 

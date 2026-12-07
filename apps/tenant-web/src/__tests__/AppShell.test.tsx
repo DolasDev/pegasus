@@ -278,6 +278,7 @@ describe('AppShell — Operations submenu role gate', () => {
     // granted it; it now inherits the group's gate like every other child.
     expect(screen.getByText('Services')).toBeInTheDocument()
     expect(screen.getByText('Labor')).toBeInTheDocument()
+    expect(screen.getByText('Local Dispatch')).toBeInTheDocument()
   })
 
   it('shows the whole Operations section to central_planning_dispatch as well', () => {
@@ -316,6 +317,7 @@ describe('AppShell — Operations submenu role gate', () => {
     expect(screen.queryByText('Planning')).not.toBeInTheDocument()
     expect(screen.queryByText('Trips')).not.toBeInTheDocument()
     expect(screen.queryByText('Labor')).not.toBeInTheDocument()
+    expect(screen.queryByText('Local Dispatch')).not.toBeInTheDocument()
   })
 })
 

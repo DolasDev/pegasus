@@ -95,6 +95,11 @@ const ItineraryModuleLazy = lazy(() =>
     default: m.ItineraryModule,
   })),
 )
+const LocalDispatchModuleLazy = lazy(() =>
+  import('@/features/driver-planning/routes/LocalDispatchModule').then((m) => ({
+    default: m.LocalDispatchModule,
+  })),
+)
 const TripDetailLazy = lazy(() =>
   import('@/features/driver-planning/containers/Trip').then((m) => ({ default: m.Trip })),
 )
@@ -618,6 +623,15 @@ const dpItineraryRoute = createRoute({
   component: ItineraryModuleLazy,
 })
 
+// Local Dispatch: a read-only day board of legacy local dispatch jobs.
+// Operations-only, like its siblings (the API enforces the same gate).
+const dpLocalDispatchRoute = createRoute({
+  getParentRoute: () => driverPlanningRoute,
+  path: 'local-dispatch',
+  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  component: LocalDispatchModuleLazy,
+})
+
 const dpShipmentsRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'shipments',
@@ -669,6 +683,7 @@ const routeTree = rootRoute.addChildren([
       dpShipmentsRoute,
       dpActivitiesRoute,
       dpItineraryRoute,
+      dpLocalDispatchRoute,
       dpLaborRoute,
     ]),
     settingsLayout.addChildren([

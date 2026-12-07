@@ -27,6 +27,10 @@ import { chatHandler } from './handlers/chat'
 import { supportHandler } from './handlers/support'
 import { laborHandler } from './handlers/labor'
 import { operationsLocalDriversHandler } from './handlers/longhaul-cloud/local-drivers'
+import {
+  localDispatchBoardHandler,
+  localDispatchUnsavedHandler,
+} from './handlers/longhaul-cloud/local-dispatch-board'
 import { localDriversHandler } from './handlers/local-drivers'
 import { availabilityFiltersHandler } from './handlers/availability-filters'
 import { servicesFiltersHandler } from './handlers/services-filters'
@@ -671,6 +675,9 @@ v1.get('/onprem/longhaul/drivers/itinerary', driverItineraryHandler)
 // Itinerary pickers. See handlers/longhaul-cloud/phone-status.ts.
 v1.get('/onprem/longhaul/drivers/phone-status', driverPhoneStatusHandler)
 v1.get('/onprem/longhaul/local-drivers', operationsLocalDriversHandler)
+// Operations → Local Dispatch (read-only day board; plans/in-progress/local-dispatch-board.md).
+v1.get('/onprem/longhaul/local-dispatch/board', localDispatchBoardHandler)
+v1.get('/onprem/longhaul/local-dispatch/unsaved', localDispatchUnsavedHandler)
 // Phase 3: /filter-options and /dispatchers are served cloud-direct. Their
 // per-client query config (MoveType filter, dispatcher SQL) is resolved from
 // the tenant's longhaulClient column — see lib/longhaul-client-config.ts.
