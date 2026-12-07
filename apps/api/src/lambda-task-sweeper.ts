@@ -33,8 +33,10 @@
 //       Workflows awaiting it are signalled); else re-evaluated in
 //       EVAL_INTERVAL_MS. Three-valued (@pegasus/domain): an unread or missing
 //       fact is unknown, and unknown never acts. Lanes (a)/(b) stop
-//       EVAL_RESERVE_MS before the budget so (d) always gets time; (d) caps
-//       cloud-only orders and tunnel-read orders separately, and one failed
+//       EVAL_RESERVE_MS before the budget so (d) always gets time. (d) reads
+//       two due-windows, cloud-only orders first, then orders whose tasks
+//       name order.* (WorkItem.needsOrderFacts), so tunnel orders left due by
+//       the per-tick read cap can never starve cloud-only ones; and one failed
 //       order read defers the rest of that tenant's tunnel orders this tick.
 //
 // Identity (D7): a legacy poll is a pegII read, and pegII tokens need a
@@ -123,6 +125,12 @@ export const EVAL_RESERVE_MS = 60 * 1000
 export const EVAL_CLOUD_ORDERS_PER_TICK = 200
 /** Lane (d): orders per tick that need a legacy (tunnel) read. */
 export const EVAL_TUNNEL_ORDERS_PER_TICK = 20
+/**
+ * Lane (d): the tunnel-class window (orders whose tasks name `order.*`). Wider
+ * than the read cap so a tenant with no MoveManager site, whose orders cost no
+ * read (unknown, deferred), can't use up the reads' slots.
+ */
+export const EVAL_TUNNEL_WINDOW = 100
 
 export interface SweepCounts {
   abandonedEnded: number
@@ -447,128 +455,146 @@ async function reevaluateTaskPredicates(args: {
   const ev = counts.evaluation
   const nextEval = new Date(now.getTime() + EVAL_INTERVAL_MS)
 
-  const due = await db.workItem.groupBy({
-    by: ['tenantId', 'orderNum'],
-    where: { ...scope, status: { in: ['open', 'blocked'] }, nextEvalAt: { lte: now } },
-    _min: { nextEvalAt: true },
-    orderBy: { _min: { nextEvalAt: 'asc' } },
-    take: EVAL_CLOUD_ORDERS_PER_TICK + EVAL_TUNNEL_ORDERS_PER_TICK,
-  })
-  const ordersByTenant = new Map<string, number[]>()
-  for (const { tenantId, orderNum } of due) {
-    ordersByTenant.set(tenantId, [...(ordersByTenant.get(tenantId) ?? []), orderNum])
-  }
-
+  // Shared across both windows: order reads are capped per tick, whichever
+  // window asks (a row the flag misclassifies still reads, and still counts).
   let cloudOrders = 0
   let tunnelOrders = 0
-  for (const [tenantId, orderNums] of ordersByTenant) {
+
+  // Two due-windows, cloud-only first (cheap, and no slow site can hold it up).
+  // Each class is oldest-first on its own, so tunnel orders left due by the
+  // read cap can never fill the window cloud-only orders wait in.
+  for (const needsOrderClass of [false, true]) {
     if (overBudget()) {
       counts.budgetExhausted = true
       return
     }
-    const tenantDb = createTenantDb(db, tenantId) as unknown as PrismaClient
-    const items = await db.workItem.findMany({
+    const due = await db.workItem.groupBy({
+      by: ['tenantId', 'orderNum'],
       where: {
-        tenantId,
-        orderNum: { in: orderNums },
+        ...scope,
         status: { in: ['open', 'blocked'] },
+        needsOrderFacts: needsOrderClass,
         nextEvalAt: { lte: now },
       },
+      _min: { nextEvalAt: true },
+      orderBy: { _min: { nextEvalAt: 'asc' } },
+      take: needsOrderClass ? EVAL_TUNNEL_WINDOW : EVAL_CLOUD_ORDERS_PER_TICK,
     })
-    const cloudFacts = await loadCloudOrderFacts(tenantDb, tenantId, orderNums)
-    const gateway = resolveCloudTaskGateway({ db: tenantDb, tenantId, actorUserId: null })
-    let legacy: boolean | null = null // resolved on first need
-    let tenantReadFailed = false
+    const ordersByTenant = new Map<string, number[]>()
+    for (const { tenantId, orderNum } of due) {
+      ordersByTenant.set(tenantId, [...(ordersByTenant.get(tenantId) ?? []), orderNum])
+    }
 
-    for (const orderNum of orderNums) {
+    for (const [tenantId, orderNums] of ordersByTenant) {
       if (overBudget()) {
         counts.budgetExhausted = true
         return
       }
-      const orderItems = items.filter((i) => i.orderNum === orderNum)
-      if (orderItems.length === 0) continue
-      const predicateOf = (v: unknown) => (v === null ? null : (v as TaskPredicate))
-      const needsOrder = orderItems.some((i) =>
-        needsOrderFacts([
-          ...taskPredicatePaths(predicateOf(i.appliesWhen)),
-          ...taskPredicatePaths(predicateOf(i.satisfiedWhen)),
-        ]),
-      )
+      const tenantDb = createTenantDb(db, tenantId) as unknown as PrismaClient
+      const items = await db.workItem.findMany({
+        where: {
+          tenantId,
+          orderNum: { in: orderNums },
+          status: { in: ['open', 'blocked'] },
+          needsOrderFacts: needsOrderClass,
+          nextEvalAt: { lte: now },
+        },
+      })
+      const cloudFacts = await loadCloudOrderFacts(tenantDb, tenantId, orderNums)
+      const gateway = resolveCloudTaskGateway({ db: tenantDb, tenantId, actorUserId: null })
+      let legacy: boolean | null = null // resolved on first need
+      let tenantReadFailed = false
 
-      let order: OrderFacts | null = null
-      if (needsOrder) {
-        if (legacy === null) legacy = await args.legacyConfigured(tenantDb, tenantId)
-        if (legacy && !tenantReadFailed) {
-          if (tunnelOrders >= EVAL_TUNNEL_ORDERS_PER_TICK) {
-            ev.tunnelCapped += 1
-            continue // left due: first in line next tick
+      for (const orderNum of orderNums) {
+        if (overBudget()) {
+          counts.budgetExhausted = true
+          return
+        }
+        const orderItems = items.filter((i) => i.orderNum === orderNum)
+        if (orderItems.length === 0) continue
+        const predicateOf = (v: unknown) => (v === null ? null : (v as TaskPredicate))
+        const needsOrder = orderItems.some((i) =>
+          needsOrderFacts([
+            ...taskPredicatePaths(predicateOf(i.appliesWhen)),
+            ...taskPredicatePaths(predicateOf(i.satisfiedWhen)),
+          ]),
+        )
+
+        let order: OrderFacts | null = null
+        if (needsOrder) {
+          if (legacy === null) legacy = await args.legacyConfigured(tenantDb, tenantId)
+          if (legacy && !tenantReadFailed) {
+            if (tunnelOrders >= EVAL_TUNNEL_ORDERS_PER_TICK) {
+              ev.tunnelCapped += 1
+              continue // left due: first in line next tick
+            }
+            tunnelOrders += 1
+            try {
+              const tenantUserId = await ensureTaskSweeperAccount(db, tenantId)
+              const correlationId = `task-sweeper-eval-${randomUUID()}`
+              const orders = await args.orderGateway(tenantDb, tenantId, () =>
+                buildPegiiCaller(tenantDb, { tenantId, tenantUserId, correlationId }),
+              )
+              ev.orderReads += 1
+              order = await loadOrderFacts(orders, orderNum, now)
+            } catch (err) {
+              // A down site: this order's order facts are unknown, and the rest
+              // of the tenant's tunnel orders wait for the next tick.
+              tenantReadFailed = true
+              ev.orderReadFailures += 1
+              logger.warn('Task predicate order read failed; its facts are unknown this tick', {
+                tenantId,
+                orderNum,
+                error: errorMessage(err),
+              })
+            }
           }
-          tunnelOrders += 1
+        } else {
+          if (cloudOrders >= EVAL_CLOUD_ORDERS_PER_TICK) continue
+          cloudOrders += 1
+        }
+
+        ev.ordersEvaluated += 1
+        const orderCloud = cloudFacts.get(orderNum) ?? null
+        const defer: string[] = []
+        for (const item of orderItems) {
+          // A task is never its own sibling (tasks.<its key>.status).
+          const resolve = taskFactResolver({
+            order,
+            cloud: orderCloud === null ? null : cloudFactsExcluding(orderCloud, item.id),
+          })
+          const satisfied = item.satisfiedWhen
+            ? evaluateTaskPredicate(predicateOf(item.satisfiedWhen) as TaskPredicate, resolve)
+            : null
+          const applies = item.appliesWhen
+            ? evaluateTaskPredicate(predicateOf(item.appliesWhen) as TaskPredicate, resolve)
+            : null
           try {
-            const tenantUserId = await ensureTaskSweeperAccount(db, tenantId)
-            const correlationId = `task-sweeper-eval-${randomUUID()}`
-            const orders = await args.orderGateway(tenantDb, tenantId, () =>
-              buildPegiiCaller(tenantDb, { tenantId, tenantUserId, correlationId }),
-            )
-            ev.orderReads += 1
-            order = await loadOrderFacts(orders, orderNum, now)
+            if (satisfied === true) {
+              await gateway.closeTask(item.id, AUTO_DONE_REASON)
+              ev.done += 1
+            } else if (applies === false) {
+              await gateway.cancelTask(item.id, AUTO_CANCEL_REASON)
+              ev.cancelled += 1
+            } else {
+              defer.push(item.id)
+            }
           } catch (err) {
-            // A down site: this order's order facts are unknown, and the rest
-            // of the tenant's tunnel orders wait for the next tick.
-            tenantReadFailed = true
-            ev.orderReadFailures += 1
-            logger.warn('Task predicate order read failed; its facts are unknown this tick', {
+            defer.push(item.id)
+            logger.warn('Task auto-transition failed; re-evaluated next interval', {
               tenantId,
-              orderNum,
+              taskId: item.id,
               error: errorMessage(err),
             })
           }
         }
-      } else {
-        if (cloudOrders >= EVAL_CLOUD_ORDERS_PER_TICK) continue
-        cloudOrders += 1
-      }
-
-      ev.ordersEvaluated += 1
-      const orderCloud = cloudFacts.get(orderNum) ?? null
-      const defer: string[] = []
-      for (const item of orderItems) {
-        // A task is never its own sibling (tasks.<its key>.status).
-        const resolve = taskFactResolver({
-          order,
-          cloud: orderCloud === null ? null : cloudFactsExcluding(orderCloud, item.id),
-        })
-        const satisfied = item.satisfiedWhen
-          ? evaluateTaskPredicate(predicateOf(item.satisfiedWhen) as TaskPredicate, resolve)
-          : null
-        const applies = item.appliesWhen
-          ? evaluateTaskPredicate(predicateOf(item.appliesWhen) as TaskPredicate, resolve)
-          : null
-        try {
-          if (satisfied === true) {
-            await gateway.closeTask(item.id, AUTO_DONE_REASON)
-            ev.done += 1
-          } else if (applies === false) {
-            await gateway.cancelTask(item.id, AUTO_CANCEL_REASON)
-            ev.cancelled += 1
-          } else {
-            defer.push(item.id)
-          }
-        } catch (err) {
-          defer.push(item.id)
-          logger.warn('Task auto-transition failed; re-evaluated next interval', {
-            tenantId,
-            taskId: item.id,
-            error: errorMessage(err),
+        if (defer.length > 0) {
+          const { count } = await db.workItem.updateMany({
+            where: { tenantId, id: { in: defer }, status: { in: ['open', 'blocked'] } },
+            data: { nextEvalAt: nextEval },
           })
+          ev.deferred += count
         }
-      }
-      if (defer.length > 0) {
-        const { count } = await db.workItem.updateMany({
-          where: { tenantId, id: { in: defer }, status: { in: ['open', 'blocked'] } },
-          data: { nextEvalAt: nextEval },
-        })
-        ev.deferred += count
       }
     }
   }
