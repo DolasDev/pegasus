@@ -15,6 +15,22 @@ import {
 } from '../api-stack'
 import { CognitoStack } from '../cognito-stack'
 
+/** Logical id of the `live` alias on function `fnId` (lib/live-alias.ts). */
+function liveAliasId(template: Template, fnId: string): string {
+  const entry = Object.entries(template.findResources('AWS::Lambda::Alias')).find(
+    ([, a]) => JSON.stringify(a.Properties?.FunctionName) === JSON.stringify({ Ref: fnId }),
+  )
+  if (!entry) throw new Error(`no live alias on ${fnId}`)
+  return entry[0]
+}
+
+/** What `liveAlias(fn).functionName` synthesizes to: `<function name>:live`. */
+function liveAliasName(aliasId: string) {
+  return {
+    'Fn::Join': ['', [{ 'Fn::Select': [6, { 'Fn::Split': [':', { Ref: aliasId }] }] }, ':live']],
+  }
+}
+
 function synthApiStack() {
   const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
   const apiStack = new ApiStack(app, 'TestApi')
@@ -1304,9 +1320,9 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
         Object.entries(fns).find(([id]) => id.startsWith(prefix) && !id.includes('LogRetention')) ??
         []
       if (!fn) throw new Error(`${prefix} not found`)
-      expect(fn.Properties?.Environment?.Variables?.TRIGGER_DISPATCHER_FUNCTION_NAME).toEqual({
-        Ref: dispatcher,
-      })
+      expect(fn.Properties?.Environment?.Variables?.TRIGGER_DISPATCHER_FUNCTION_NAME).toEqual(
+        liveAliasName(liveAliasId(template, dispatcher)),
+      )
       const roleRef = (fn.Properties?.Role as { 'Fn::GetAtt'?: string[] })['Fn::GetAtt']?.[0]
       const docs = JSON.stringify(
         policies
@@ -1314,6 +1330,8 @@ describe('ApiStack — workflow-execution reconcile poller (Phase 2 Unit 6.5)', 
           .map((p) => p.Properties?.PolicyDocument),
       )
       expect(docs).toContain('lambda:InvokeFunction')
+      // Granted on the function and its qualifiers (grantInvoke), so the bare
+      // name keeps working for old code mid-deploy.
       expect(docs).toContain(dispatcher)
     }
   })
@@ -1392,7 +1410,7 @@ describe('ApiStack — task-await sweeper (task queue Phase 3b)', () => {
       State: 'ENABLED',
       Description: DESCRIPTION,
       Targets: Match.arrayWith([
-        Match.objectLike({ Arn: { 'Fn::GetAtt': [sweeper(template).logicalId, 'Arn'] } }),
+        Match.objectLike({ Arn: { Ref: liveAliasId(template, sweeper(template).logicalId) } }),
       ]),
     })
   })
@@ -1770,7 +1788,9 @@ describe('ApiStack — Temporal namespace provisioner (Phase 3b)', () => {
         'DispatchWorkflowTriggersFunction',
       ])
       for (const [, fn] of withName) {
-        expect(vars(fn)['TEMPORAL_PROVISIONER_FUNCTION_NAME']).toEqual({ Ref: provisionerId })
+        expect(vars(fn)['TEMPORAL_PROVISIONER_FUNCTION_NAME']).toEqual(
+          liveAliasName(liveAliasId(template, provisionerId)),
+        )
       }
       template.hasResourceProperties('AWS::IAM::Policy', {
         PolicyDocument: {
@@ -1904,7 +1924,9 @@ describe('ApiStack — move chat kicks the push forwarder', () => {
       expect.stringMatching(/^ApiFunction/) as unknown as string,
       expect.stringMatching(/^AssistantFunction/) as unknown as string,
     ])
-    expect(vars(withName[0]![1])['PUSH_FORWARD_FUNCTION_NAME']).toEqual({ Ref: forwarderId })
+    expect(vars(withName[0]![1])['PUSH_FORWARD_FUNCTION_NAME']).toEqual(
+      liveAliasName(liveAliasId(template, forwarderId)),
+    )
     template.hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: {
         Statement: Match.arrayWith([
@@ -2375,20 +2397,25 @@ describe('ApiStack — support channel (supportEnabled)', () => {
       expect(vars['SUPPORT_ENABLED']).toBe('true')
       expect(vars['ASSISTANT_MODEL_ID']).toBeDefined()
 
+      // On the alias the API invokes, not only on $LATEST (lib/live-alias.ts).
       t.hasResourceProperties('AWS::Lambda::EventInvokeConfig', {
         FunctionName: { Ref: id },
+        Qualifier: 'live',
         MaximumRetryAttempts: 0,
       })
 
       const env = apiEnv(t)
       expect(env['SUPPORT_TRIAGE_ENABLED']).toBe('true')
-      expect(env['SUPPORT_TRIAGE_FUNCTION_NAME']).toEqual({ Ref: id })
+      expect(env['SUPPORT_TRIAGE_FUNCTION_NAME']).toEqual(liveAliasName(liveAliasId(t, id)))
       t.hasResourceProperties('AWS::IAM::Policy', {
         PolicyDocument: Match.objectLike({
           Statement: Match.arrayWith([
             Match.objectLike({
               Action: 'lambda:InvokeFunction',
-              Resource: { 'Fn::GetAtt': [id, 'Arn'] },
+              Resource: [
+                { 'Fn::GetAtt': [id, 'Arn'] },
+                { 'Fn::Join': ['', [{ 'Fn::GetAtt': [id, 'Arn'] }, ':*']] },
+              ],
             }),
           ]),
         }),

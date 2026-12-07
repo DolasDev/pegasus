@@ -4393,6 +4393,38 @@ Five master switches that had been on in staging and prod for months were retire
 staging-only switch reaches prod and has stayed on, retire it the same way: delete the
 check, the CDK prop and the env var.
 
+## Invokers target a Lambda's `live` alias, never the function
+
+CloudFormation updates a function's configuration and its code in two calls, about six
+seconds apart (CloudTrail on prod: UpdateFunctionConfiguration 02:34:42,
+UpdateFunctionCode 02:34:48). In between, `$LATEST` runs the old code against the new
+config. When #1033 swapped `DATABASE_URL` for `DATABASE_URL_SECRET_ID`, the busy
+functions each threw "DATABASE_URL environment variable is not set" once, mid-deploy.
+
+So every in-stack invoker targets `liveAlias(fn)` (`packages/infra/lib/live-alias.ts`):
+a version snapshots code + config after both updates, and the alias moves to it in one
+step. Covered: EventBridge schedules, SQS event-source mappings, the HTTP API
+integration, the Cognito triggers, the S3 converter notification and the
+`*_FUNCTION_NAME` env vars for Lambda-to-Lambda invokes. Rules:
+
+- Wire a new invoker to `liveAlias(fn)`; `lambda-live-alias.test.ts` synthesizes the
+  staging and prod apps and fails on any invoker that names a function directly.
+- Set `retryAttempts` / `maxEventAge` in the function's props. They are per qualifier;
+  `liveAlias()` copies them onto the alias, or async invokes of the alias would fall
+  back to 2 retries / 6 h.
+- Keep `grantInvoke` on the function: it covers the function and `:*`, so moving a
+  caller to the alias changes no policy and old code calling the bare name still works.
+- When an invoker moves to the alias, its invoke permission is replaced in the same
+  deploy. Order the invoker after the permission (the HTTP API integration depends on
+  its permission; the user pool depends on account-scoped grants on the trigger
+  aliases, because CDK's own grants name the pool and can only follow it).
+
+Not covered (cross-stack, an alias would change an imported export): the document render
+function, the WireGuard tunnel proxy and MSSQL executor, and the assistant's Function URL
+(exported to the tenant frontend stack; moving it to an alias mints a new hostname).
+Those still have the six-second window; avoid removing an env var their old code needs
+in the same deploy that adds its replacement.
+
 ## A task predicate's unknown is never false
 
 Task predicates (`packages/domain/src/tasks/predicate.ts`) are three-valued: a fact whose source
