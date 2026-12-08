@@ -16,9 +16,13 @@ isn't) filled in".
 
 ## Open before starting
 
-- **`local_dispatch`-only users can't open the board** (it is gated on `OPERATIONS_ROLES`, which
-  doesn't include `local_dispatch`; Phase 1's handler test pins the 403). Steve to decide whether the
-  screen — and these writes — should widen to that role (needs per-child nav roles).
+- **Gate the writes on `LOCAL_DISPATCH_ROLES`, like the board** (Steve, 2026-12-08: "open it to
+  local_dispatch too"). That is `hasLocalDispatchRole` in `lib/longhaul-read-scope`, not
+  `hasOperationsRole`: `local_dispatch` is deliberately not an Operations role.
+- **Order drawer for `local_dispatch`-only users:** off in Phase 1 (cards not clickable), because
+  the drawer reads through `resolveOrderReadScope`, which grants every order to Operations roles
+  only. Steve to decide whether that role should read orders (it would read all of them, not just
+  local ones).
 - Browser look at the deployed board on a real tenant (owed from Phase 1).
 
 ## Phase 2 — edit a job's needs → legacy `*_req`
@@ -26,7 +30,7 @@ isn't) filled in".
 - `PATCH /onprem/longhaul/local-dispatch/jobs/:id/needs`
   `{ needs: {trucks, trailers, drivers, helpers}, previous: {…same four, as the dispatcher saw them} }`
   (null ⇄ legacy 0).
-- Pattern: `handlers/longhaul-cloud/_write-template.ts` — zod, Operations role check (the existing
+- Pattern: `handlers/longhaul-cloud/_write-template.ts` — zod, `hasLocalDispatchRole` check (the existing
   dispatcher writes lack one — don't copy that gap), `resolveLonghaulUser` → `modified_by_code`.
 - SQL: `UPDATE LocalDispatchJobs SET trucks_req=@t, trailers_req=@tr, drivers_req=@d, helpers_req=@h,
 date_modified=CAST(GETDATE() AS date), modified_by_code=@by WHERE id=@id AND trucks_req=@oldT AND

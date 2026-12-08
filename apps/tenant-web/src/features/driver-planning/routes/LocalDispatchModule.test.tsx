@@ -12,10 +12,16 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { LocalDispatchBoard, LocalJob } from '@/api/queries/local-dispatch'
 
-const { apiFetchMock, selectShipmentMock } = vi.hoisted(() => ({
+const { apiFetchMock, selectShipmentMock, session } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
   selectShipmentMock: vi.fn((row: unknown) => ({ type: 'test/selectShipment', payload: row })),
+  session: { roleNames: ['long_distance_dispatch'] as string[] },
 }))
+
+vi.mock('@/auth/session', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('@/auth/session')
+  return { ...actual, getSession: () => ({ roleNames: session.roleNames }) }
+})
 
 vi.mock('@/api/client', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@/api/client')
@@ -129,8 +135,8 @@ const BOARD: LocalDispatchBoard = {
 }
 
 const OFFICES = [
-  { value: '03', label: 'NELSON WESTERBERG OF NEW JERSEY' },
-  { value: '05', label: 'NELSON WESTERBERG OF TEXAS' },
+  { value: '03', label: 'NORTH OFFICE' },
+  { value: '05', label: 'SOUTH OFFICE' },
 ]
 
 const renderModule = () =>
@@ -142,6 +148,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 7, 9, 0), toFake: ['Date'] })
   apiFetchMock.mockReset()
   selectShipmentMock.mockClear()
+  session.roleNames = ['long_distance_dispatch']
   apiFetchMock.mockImplementation(async (path: string) => {
     if (path.startsWith('/api/v1/onprem/longhaul/local-dispatch/board')) return BOARD
     if (path.startsWith('/api/v1/onprem/longhaul/local-dispatch/unsaved'))
@@ -249,6 +256,16 @@ describe('LocalDispatchModule', () => {
     await user.click(cards[cards.length - 1]!)
     expect(selectShipmentMock).toHaveBeenCalledWith({ order_num: 1001 })
     expect(screen.getByTestId('mock-shipment-detail')).toBeInTheDocument()
+  })
+
+  it('shows a local_dispatch-only user the board, without the order drawer', async () => {
+    session.roleNames = ['local_dispatch']
+    renderModule()
+    const cards = await screen.findAllByTestId('local-job-card')
+    expect(cards[0]!.tagName).not.toBe('BUTTON')
+    expect(screen.queryAllByRole('button', { name: /#100\d/ })).toEqual([])
+    expect(screen.queryByTestId('mock-shipment-detail')).not.toBeInTheDocument()
+    expect(selectShipmentMock).not.toHaveBeenCalled()
   })
 
   it('shows an empty state for a day with no jobs', async () => {

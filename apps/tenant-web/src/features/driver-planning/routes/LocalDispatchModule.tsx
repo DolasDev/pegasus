@@ -13,10 +13,13 @@
 // Selecting a card selects its order, and the shared ShipmentDetail drawer
 // opens as it does on Services and Itinerary; leaving the screen clears it.
 //
-// Operations-only (router `beforeLoad` + nav); the API enforces the same gate.
+// Gated on LOCAL_DISPATCH_ROLES (router `beforeLoad` + nav): the Operations
+// roles plus `local_dispatch`. The API enforces the same gate. The order drawer
+// is Operations-only (its reads use the Operations read scope), so for a
+// `local_dispatch`-only user the cards are not clickable.
 // Plan: plans/completed/92c5c48e-local-dispatch-board.md.
 // ---------------------------------------------------------------------------
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -24,6 +27,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
+import { hasOperationsRole } from '@/auth/role-guard'
+import { getSession } from '@/auth/session'
 import {
   localDispatchBoardQueryOptions,
   localDispatchUnsavedQueryOptions,
@@ -64,6 +69,46 @@ function Route({ origin, destination }: Pick<LocalJob, 'origin' | 'destination'>
   )
 }
 
+/** Opens an order in the drawer; null when the user may not open orders. */
+type OpenOrder = ((orderNum: number) => void) | null
+
+/**
+ * A card that opens its order when the user may (a button), and is a plain
+ * block when they may not. `local_dispatch`-only users get the board but not
+ * the order drawer, whose reads are scoped to the Operations roles.
+ */
+function CardShell({
+  orderNum,
+  onOpen,
+  className,
+  testId,
+  children,
+}: {
+  orderNum: number
+  onOpen: OpenOrder
+  className: string
+  testId: string
+  children: ReactNode
+}) {
+  if (!onOpen) {
+    return (
+      <div className={`w-full rounded-md p-2 text-left ${className}`} data-testid={testId}>
+        {children}
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className={`w-full rounded-md p-2 text-left hover:bg-muted/50 ${className}`}
+      onClick={() => onOpen(orderNum)}
+      data-testid={testId}
+    >
+      {children}
+    </button>
+  )
+}
+
 function JobCard({
   job,
   warnings,
@@ -71,7 +116,7 @@ function JobCard({
 }: {
   job: LocalJob
   warnings: string[]
-  onOpen: (orderNum: number) => void
+  onOpen: OpenOrder
 }) {
   const eta = formatEta(job)
   const lines = needLines(job)
@@ -80,11 +125,11 @@ function JobCard({
   )
   const secondDriver = job.drivers[1]
   return (
-    <button
-      type="button"
-      className="w-full rounded-md border bg-background p-2 text-left shadow-sm hover:bg-muted/50"
-      onClick={() => onOpen(job.orderNum)}
-      data-testid="local-job-card"
+    <CardShell
+      orderNum={job.orderNum}
+      onOpen={onOpen}
+      className="border bg-background shadow-sm"
+      testId="local-job-card"
     >
       <span className="flex items-start justify-between gap-2">
         <span className="text-sm font-medium">
@@ -150,23 +195,17 @@ function JobCard({
           ))}
         </span>
       )}
-    </button>
+    </CardShell>
   )
 }
 
-function UnsavedCard({
-  job,
-  onOpen,
-}: {
-  job: UnsavedLocalJob
-  onOpen: (orderNum: number) => void
-}) {
+function UnsavedCard({ job, onOpen }: { job: UnsavedLocalJob; onOpen: OpenOrder }) {
   return (
-    <button
-      type="button"
-      className="w-full rounded-md border border-dashed bg-background p-2 text-left hover:bg-muted/50"
-      onClick={() => onOpen(job.orderNum)}
-      data-testid="unsaved-job-card"
+    <CardShell
+      orderNum={job.orderNum}
+      onOpen={onOpen}
+      className="border border-dashed bg-background"
+      testId="unsaved-job-card"
     >
       <span className="block text-sm font-medium">
         #{job.orderNum}
@@ -187,7 +226,7 @@ function UnsavedCard({
           {job.estimatedTrucks ? `${job.estimatedTrucks} trucks` : ''}
         </span>
       )}
-    </button>
+    </CardShell>
   )
 }
 
@@ -198,7 +237,7 @@ function LaneColumn({
 }: {
   lane: Lane
   warnings: Map<number, string[]>
-  onOpen: (orderNum: number) => void
+  onOpen: OpenOrder
 }) {
   const equipment = [lane.truck, lane.trailer].filter((e) => e !== null).map((e) => e!.code)
   const count = lane.kind === 'unsaved' ? lane.unsaved.length : lane.jobs.length
@@ -296,8 +335,12 @@ export function LocalDispatchModule() {
   const pool = useMemo(() => (board.data ? poolView(board.data) : null), [board.data])
   const inactive = jobs.filter((j) => !j.active)
 
-  const openOrder = (orderNum: number) =>
-    dispatch(selectShipment({ order_num: orderNum } as LonghaulShipmentRow) as any)
+  // The order drawer reads through the Operations read scope, so only those
+  // roles get it; a `local_dispatch`-only user sees the board without it.
+  const canOpenOrders = hasOperationsRole(getSession()?.roleNames)
+  const openOrder: OpenOrder = canOpenOrders
+    ? (orderNum) => dispatch(selectShipment({ order_num: orderNum } as LonghaulShipmentRow) as any)
+    : null
 
   return (
     <div className="LocalDispatchModule__container">
@@ -477,14 +520,21 @@ export function LocalDispatchModule() {
                 <ul className="mt-1 space-y-1">
                   {inactive.map((j) => (
                     <li key={j.id}>
-                      <button
-                        type="button"
-                        className="text-left text-xs hover:underline"
-                        onClick={() => openOrder(j.orderNum)}
-                      >
-                        #{j.orderNum}
-                        {j.shipperName ? ` · ${j.shipperName}` : ''} — {inactiveLabel(j)}
-                      </button>
+                      {openOrder ? (
+                        <button
+                          type="button"
+                          className="text-left text-xs hover:underline"
+                          onClick={() => openOrder(j.orderNum)}
+                        >
+                          #{j.orderNum}
+                          {j.shipperName ? ` · ${j.shipperName}` : ''} — {inactiveLabel(j)}
+                        </button>
+                      ) : (
+                        <span className="text-xs">
+                          #{j.orderNum}
+                          {j.shipperName ? ` · ${j.shipperName}` : ''} — {inactiveLabel(j)}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -493,7 +543,7 @@ export function LocalDispatchModule() {
           </>
         )}
       </div>
-      <ShipmentDetail />
+      {canOpenOrders && <ShipmentDetail />}
     </div>
   )
 }

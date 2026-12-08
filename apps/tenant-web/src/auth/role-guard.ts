@@ -36,6 +36,14 @@ import { getSession } from './session'
 export { OPERATIONS_ROLES } from '@pegasus/auth'
 
 /**
+ * Roles that can reach the Local Dispatch board: the Operations roles plus
+ * `local_dispatch`. Gates that one route and the Operations nav group (whose
+ * other children narrow back to OPERATIONS_ROLES). The API enforces the same
+ * list on the board's endpoints.
+ */
+export { LOCAL_DISPATCH_ROLES, hasOperationsRole } from '@pegasus/auth'
+
+/**
  * Roles that can reach the read-only Automations view (`/automations` and
  * `/automations/$workflowId`) — the holders of Cedar `ReadWorkflow`: the viewer
  * baseline (20-viewer.cedar), the workflow_developer persona, and tenant_admin

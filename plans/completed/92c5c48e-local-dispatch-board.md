@@ -26,6 +26,14 @@ Phase 3 (assignment writes) are separate PRs; they're outlined at the end so the
   (`packages/auth/src/roles.ts`; enforced copy `apps/api/src/lib/longhaul-read-scope.ts`), so a
   local-dispatch-only user can't see this screen yet. Widening it needs per-child nav roles and is a
   follow-up, not this PR.
+  - **Superseded before landing (Steve, 2026-12-08): "open it to local_dispatch too."** The board is
+    gated on `LOCAL_DISPATCH_ROLES` = `OPERATIONS_ROLES` + `local_dispatch` (`packages/auth`, with the
+    API copy and agree-test in `longhaul-read-scope`). `local_dispatch` is **not** added to
+    `OPERATIONS_ROLES`, so it gains no read scope, task routing or other screen. The Operations nav
+    group shows to the wider list; every other child narrows back to `OPERATIONS_ROLES`, and the group
+    header takes a local-dispatch-only user to Local Dispatch (`groupLandingPath`). The order drawer
+    reads through the Operations read scope, so for that user the cards are not clickable (no
+    drawer); whether to widen order reads is a separate decision.
 - **Lane = `driver_id1`** (plus that driver's `truck_code1`/`trailer_code1`). Legacy has no crew or
   track entity; a lane is derived, never stored.
 - **Office filter = `service_branch_id`**, the same choice the Services board's local rows make
@@ -242,7 +250,10 @@ where `LocalJob = { id, orderNum, shipperName, services: string[], active, whyNo
       day paging, office filter → unsaved lane, drawer, empty and error states. `styles.css`: the
       container joins the Services/Itinerary layout, height-pin and drawer rules.
 - [x] 8. Router `/driver-planning/local-dispatch` (`requireRole(...OPERATIONS_ROLES)`) + nav child
-      "Local Dispatch" + `AppShell.test.tsx`.
+      "Local Dispatch" + `AppShell.test.tsx`. Then widened to `LOCAL_DISPATCH_ROLES` (see
+      Assumptions): handler, route, nav (per-child roles + `groupLandingPath`), cards inert without
+      an Operations role; tests in `packages/auth`, the API handler + agree-test, `role-guard`,
+      `AppShell` and the module. auth 36, api 6,116, tenant-web 1,869; browser spec re-run green.
 - [x] 9. typecheck + lint clean (api, tenant-web); api 387 files / 6,113 tests, tenant-web 180 /
       1,858. Three more checks, since jsdom lays nothing out and the local stack can't reach a legacy DB:
   - **Browser:** `apps/e2e/tests/browser/local-dispatch-board.spec.ts` (`@local-only`, stubbed

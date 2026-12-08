@@ -4462,3 +4462,10 @@ column, check it here:
 - `crews.branch_id`, `vehicles.branch_id` and `LocalDispatchJobs.service_branch_id` all use
   `branches.branch_id` codes (char-padded on some tenants — trim). `branches.agency_code` is padded
   on RVS (`'20130    '`).
+- **The Local Dispatch board admits `local_dispatch`, which is NOT an Operations role.** It is gated
+  on `LOCAL_DISPATCH_ROLES` (`hasLocalDispatchRole`), and only the board's endpoints and route use
+  it. Don't "simplify" by adding `local_dispatch` to `OPERATIONS_ROLES`: that list also grants
+  `kind: 'all'` longhaul/order read scope, task routing and every other Operations screen. In the
+  Operations nav, every child except Local Dispatch carries `roles: OPERATIONS_ROLES`;
+  Availability and Shipments have no route guard, so a child without it would show them to a
+  local-dispatch-only user.

@@ -102,8 +102,15 @@ describe('GET /onprem/longhaul/local-dispatch/board', () => {
     })
   })
 
-  it('refuses a non-Operations login without touching the legacy database', async () => {
-    for (const roles of [['driver'], ['local_dispatch'], []]) {
+  it('serves a local_dispatch login, which is not an Operations role', async () => {
+    executeMock.mockResolvedValue({ recordset: [], recordsets: [[], [], []], rowsAffected: [] })
+    const { status, body } = await get('board?date=2026-12-07', ['local_dispatch'])
+    expect(status).toBe(200)
+    expect(body['data']['jobs']).toEqual([])
+  })
+
+  it('refuses any other login without touching the legacy database', async () => {
+    for (const roles of [['driver'], ['sales'], ['viewer'], []]) {
       const { status, body } = await get('board?date=2026-12-07', roles)
       expect(status).toBe(403)
       expect(body['code']).toBe('FORBIDDEN')
@@ -221,7 +228,17 @@ describe('GET /onprem/longhaul/local-dispatch/unsaved', () => {
     expect(body['data']['unavailable']).toBe(true)
   })
 
-  it('refuses a non-Operations login', async () => {
+  it('serves a local_dispatch login', async () => {
+    executeMock.mockResolvedValue({
+      recordset: [],
+      recordsets: [[{ agency_code: '1523', proc_present: true }], []],
+      rowsAffected: [],
+    })
+    const { status } = await get('unsaved?date=2026-12-07&branchId=03', ['local_dispatch'])
+    expect(status).toBe(200)
+  })
+
+  it('refuses a login without a Local Dispatch role', async () => {
     const { status } = await get('unsaved?date=2026-12-07&branchId=03', ['driver'])
     expect(status).toBe(403)
     expect(executeMock).not.toHaveBeenCalled()

@@ -9,8 +9,9 @@
 //     yet — one office at a time, because the proc costs ~2–3 s per agency on
 //     QMM (plan step 0). Its own request, so it never holds up the lanes.
 //
-// Read-only. Operations roles only, gated by role name in the handler like the
-// other longhaul reads (lib/longhaul-read-scope.ts says why it isn't Cedar).
+// Read-only. Gated by role name in the handler like the other longhaul reads
+// (lib/longhaul-read-scope.ts says why it isn't Cedar): the Operations roles
+// plus `local_dispatch` (LOCAL_DISPATCH_ROLES), the board's main audience.
 // Plan: plans/completed/92c5c48e-local-dispatch-board.md.
 // ---------------------------------------------------------------------------
 
@@ -19,7 +20,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../../types'
 import { legacyConnectionString } from '../../lib/chat-access'
 import { logger } from '../../lib/logger'
-import { hasOperationsRole } from '../../lib/longhaul-read-scope'
+import { hasLocalDispatchRole } from '../../lib/longhaul-read-scope'
 import { executeSql } from '../../lib/mssql-executor-client'
 import {
   JOB_ROW_CAP,
@@ -70,10 +71,10 @@ function validationError(c: Context<AppEnv>, error: z.ZodError) {
 }
 
 function forbidden(c: Context<AppEnv>): Response | null {
-  if (hasOperationsRole(c.get('principal')?.roleNames ?? [])) return null
+  if (hasLocalDispatchRole(c.get('principal')?.roleNames ?? [])) return null
   return c.json(
     {
-      error: 'Local Dispatch needs an Operations role',
+      error: 'Local Dispatch needs an Operations or Local Dispatch role',
       code: 'FORBIDDEN',
       correlationId: c.get('correlationId'),
     },
