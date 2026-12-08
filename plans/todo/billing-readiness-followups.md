@@ -9,7 +9,7 @@
   audit date set · invoiced (done). COD and Allied alike. Start when planned or actual
   delivery is on or before today; end when invoiced.
 
-## Next: staging acceptance on Dolios (after the 5a deploy + SDK 0.67.1 publish)
+## Next: acceptance (originally planned on staging Dolios; now live RVS — see Rollout gates)
 
 Dolios is the staging E2E-gate tenant (NW data). **Ask Steve before publishing there**
 (platform sessions don't publish workflows by default), and terminate the test instances
@@ -28,9 +28,15 @@ afterwards (open instances keep the tenant runner up).
 
 ## Rollout gates (RVS — prod)
 
-- **Prod flag flip** (`customEventsEnabled` for prod in `packages/infra/bin/app.ts`) only
-  after the Dolios acceptance, with Steve's approval. It opens the event-type registry and
-  emit to every prod tenant (management still needs `ManageEventTypes`).
+- **Prod flag flip: DONE** (`chore/prod-custom-events`, Steve approved 2026-12-08). The
+  Dolios acceptance was skipped: Dolios is staging's _platform_ tenant (its publishes are
+  GLOBAL) and its on-prem pegII API (`10.200.0.2:65274`) answers 502. The acceptance runs on
+  **live RVS** instead (0 workflows / triggers today, namespace already ACTIVE) with: escalation
+  OFF (`ESCALATE_ROLES` / `ESCALATE_EMAILS` empty), `ONLY_ORDERS` = 2–3 **already-invoiced**
+  orders (keys are single-use, so burn only orders that never need tracking), no SCHEDULE
+  trigger (manual sweep runs), low `MAX_OPEN_DAYS`, and the test instances terminated after.
+  Needs an RVS `workflow_developer` key — verify its tenant in the prod DB before publishing.
+  Re-publish as `0.1.1`: `0.1.0` of both names is reserved by the retired staging rows.
 - **Keep `ONLY_ORDERS` set until 5b ships**: without "invoiced" every instance lives
   `MAX_OPEN_DAYS` (~5/day × 90 ≈ 450 open vs the 500 cap).
 - **Keys are single-use for life**: an RVS order run through a 5a instance never gets a
@@ -40,8 +46,8 @@ afterwards (open instances keep the tenant runner up).
 
 - [ ] **5b — pegII billing facts.** An API-key (`m2mV1`) route + SDK
       `get_order_billing(order_num)` → `{deliveredActual, invoices[{invoiceNum, status,
-  invoiceDate, auditDate}], premiumServices[{id, status, accountStatus,
-  description}]}`, through the existing read-only legacy-SQL executor path (no
+invoiceDate, auditDate}], premiumServices[{id, status, accountStatus,
+description}]}`, through the existing read-only legacy-SQL executor path (no
       movemanager release). Then the check activity fills `premiumServicesAuthorized`,
       `audited`, `invoiced`. First measure RVS's `PremiumServiceDetail.status` codes in use
       (prod SSO login; aggregates only). Invoices join on `invoicemaster.rvs_job` at RVS —
