@@ -4438,6 +4438,41 @@ over it, for every operator. Don't add an `exists` operator or a default that tu
 into `false`: `appliesWhen: daysUntilPlanned lte 7` on an order with no plan would then cancel the
 task for good. The sweeper acts only on a definite `true` / `false`.
 
+## Legacy local dispatch data: what is (and isn't) filled in
+
+Measured read-only on prod NW, QMM and RVS, 2026-12-06/07 (Operations → Local Dispatch,
+`plans/completed/92c5c48e-local-dispatch-board.md`). Before building on a `LocalDispatchJobs` or `crews`
+column, check it here:
+
+- **Needs (`trucks_req`, `helpers_req`, …) are mostly 0 = "not set".** QMM never sets them; NW on
+  ~40% of jobs, RVS ~10%. The sale's survey estimates (`sales.est_men`, `sales.trucks`) are 0 at NW and
+  QMM too. Never treat 0 as "needs none", and never call an unset need "short".
+- **`start_time` is a default, not a time**: 08:00 on 93–100% of jobs; `minutes` (duration) is almost
+  never set. The arrival window (`eta_minimum`/`eta_maximum`, a 1900-01-01 datetime; 00:00 = unset)
+  is the real time of day.
+- **Jobs are saved 1–7 days ahead.** Beyond ~2 days most of a day's work is not yet a row; the
+  legacy `sp_GetLocalDispatchJobsDateRange(@from, @to, @agencyCode)` lists the orders (SELECT-only on
+  all three DBs, bodies differ per DB; QMM's handles sister agencies). It costs ~2–3 s **per agency
+  code** on QMM, so all nine QMM codes in one batch exceed the executor's 15 s — call it per office.
+- **`*_desc` slot names are always filled when the id/code is**, so job reads need no `crews` join.
+- **`crew_class` and `is_local_drv` are unreliable**: at QMM 35 people driving jobs aren't
+  `is_local_drv='Y'`, and many helpers have a blank class. A crew list filtered on either misses people
+  (`listLocalDrivers` does filter on `is_local_drv`).
+- **`date_modified` is a DATE (midnight), not a timestamp** — it can't serve as an optimistic
+  concurrency token for a write; two edits on the same day look identical.
+- **Vehicle `exp_date` / `ins_date` are stale**: RVS's active trucks show insurance expired in 2022.
+  Don't warn from them.
+- `crews.branch_id`, `vehicles.branch_id` and `LocalDispatchJobs.service_branch_id` all use
+  `branches.branch_id` codes (char-padded on some tenants — trim). `branches.agency_code` is padded
+  on RVS (`'20130    '`).
+- **The Local Dispatch board admits `local_dispatch`, which is NOT an Operations role.** It is gated
+  on `LOCAL_DISPATCH_ROLES` (`hasLocalDispatchRole`), and only the board's endpoints and route use
+  it. Don't "simplify" by adding `local_dispatch` to `OPERATIONS_ROLES`: that list also grants
+  `kind: 'all'` longhaul/order read scope, task routing and every other Operations screen. In the
+  Operations nav, every child except Local Dispatch carries `roles: OPERATIONS_ROLES`;
+  Availability and Shipments have no route guard, so a child without it would show them to a
+  local-dispatch-only user.
+
 ## pdf.js 6 frees a document through its loading task
 
 `PDFDocumentProxy` has no `destroy()` in pdfjs-dist 6; keep the `getDocument(...)`

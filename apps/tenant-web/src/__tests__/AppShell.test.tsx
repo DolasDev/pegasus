@@ -278,6 +278,7 @@ describe('AppShell — Operations submenu role gate', () => {
     // granted it; it now inherits the group's gate like every other child.
     expect(screen.getByText('Services')).toBeInTheDocument()
     expect(screen.getByText('Labor')).toBeInTheDocument()
+    expect(screen.getByText('Local Dispatch')).toBeInTheDocument()
   })
 
   it('shows the whole Operations section to central_planning_dispatch as well', () => {
@@ -316,6 +317,55 @@ describe('AppShell — Operations submenu role gate', () => {
     expect(screen.queryByText('Planning')).not.toBeInTheDocument()
     expect(screen.queryByText('Trips')).not.toBeInTheDocument()
     expect(screen.queryByText('Labor')).not.toBeInTheDocument()
+    expect(screen.queryByText('Local Dispatch')).not.toBeInTheDocument()
+  })
+
+  it('gives local_dispatch only Local Dispatch, and points the Operations header at it', () => {
+    // local_dispatch is not an Operations role: it reaches this one board.
+    // Availability and Shipments have no route guard, so the nav is what keeps
+    // them away; the group header must not land on Availability either.
+    currentPathname = '/driver-planning/local-dispatch'
+    mockPermissions = {
+      isLoading: false,
+      roles: ['local_dispatch'],
+      capabilities: { longhaul: true },
+    }
+    render(
+      <AppShell>
+        <div />
+      </AppShell>,
+    )
+    expect(screen.getByText('Operations').closest('a')).toHaveAttribute(
+      'href',
+      '/driver-planning/local-dispatch',
+    )
+    expect(screen.getByText('Local Dispatch')).toBeInTheDocument()
+    for (const hidden of [
+      'Availability',
+      'Planning',
+      'Trips',
+      'Shipments',
+      'Services',
+      'Itinerary',
+      'Labor',
+    ]) {
+      expect(screen.queryByText(hidden)).not.toBeInTheDocument()
+    }
+  })
+
+  it('keeps the Operations header on Availability for Operations roles', () => {
+    mockPermissions = {
+      isLoading: false,
+      roles: ['local_dispatch', 'long_distance_dispatch'],
+      capabilities: { longhaul: true },
+    }
+    render(
+      <AppShell>
+        <div />
+      </AppShell>,
+    )
+    expect(screen.getByText('Operations').closest('a')).toHaveAttribute('href', '/driver-planning')
+    expect(screen.getByText('Availability')).toBeInTheDocument()
   })
 })
 

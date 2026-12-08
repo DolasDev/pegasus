@@ -138,7 +138,8 @@
 }
 
 .driver-planning-root .ActivitiesModule__container,
-.driver-planning-root .ItineraryModule__container {
+.driver-planning-root .ItineraryModule__container,
+.driver-planning-root .LocalDispatchModule__container {
   display: flex;
   flex: 1;
   margin: 10px 0;
@@ -179,15 +180,18 @@
  * Without it the root grows to content height, AppShell's <main> takes over the
  * scrolling, and the header scrolls away with the cards. It also mounts the
  * Shipment Detail drawer, so it shares the drawer rule below. Itinerary is the
- * same shape (a scrolling list beside the drawer). */
+ * same shape (a scrolling list beside the drawer), and so is Local Dispatch (lanes
+ * that scroll sideways and down beside the drawer). */
 .driver-planning-root:has(> .ActivitiesModule__container),
-.driver-planning-root:has(> .ItineraryModule__container) {
+.driver-planning-root:has(> .ItineraryModule__container),
+.driver-planning-root:has(> .LocalDispatchModule__container) {
   height: 100%;
   min-height: 0;
 }
 
 .driver-planning-root:has(> .ActivitiesModule__container) > .ActivitiesModule__container,
-.driver-planning-root:has(> .ItineraryModule__container) > .ItineraryModule__container {
+.driver-planning-root:has(> .ItineraryModule__container) > .ItineraryModule__container,
+.driver-planning-root:has(> .LocalDispatchModule__container) > .LocalDispatchModule__container {
   min-height: 0;
 }
 
@@ -198,7 +202,8 @@
  * instead; the drawer already scrolls internally (`overflow: auto`). */
 .driver-planning-root:has(> .PlanningModule__container) [data-target='shipment-detail'],
 .driver-planning-root:has(> .ActivitiesModule__container) [data-target='shipment-detail'],
-.driver-planning-root:has(> .ItineraryModule__container) [data-target='shipment-detail'] {
+.driver-planning-root:has(> .ItineraryModule__container) [data-target='shipment-detail'],
+.driver-planning-root:has(> .LocalDispatchModule__container) [data-target='shipment-detail'] {
   top: 0;
   margin-top: 0;
   height: 100%;

@@ -7,4 +7,9 @@ export {
 } from './cognito-client'
 export { type Session, isSessionExpired } from './session'
 export { normalizeEmail } from './email'
-export { OPERATIONS_ROLES, hasOperationsRole } from './roles'
+export {
+  OPERATIONS_ROLES,
+  hasOperationsRole,
+  LOCAL_DISPATCH_ROLES,
+  hasLocalDispatchRole,
+} from './roles'

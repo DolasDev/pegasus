@@ -39,6 +39,18 @@ export function hasOperationsRole(roleNames: readonly string[]): boolean {
 }
 
 /**
+ * Roles that reach the Local Dispatch board: Operations plus `local_dispatch`.
+ * Gates only that board's endpoints. `local_dispatch` is not an Operations
+ * role, so it gains no read scope here. Must agree with LOCAL_DISPATCH_ROLES
+ * in packages/auth/src/roles.ts.
+ */
+export const LOCAL_DISPATCH_ROLES: readonly string[] = [...OPERATIONS_ROLES, 'local_dispatch']
+
+export function hasLocalDispatchRole(roleNames: readonly string[]): boolean {
+  return roleNames.some((r) => LOCAL_DISPATCH_ROLES.includes(r))
+}
+
+/**
  * Driver 0 is the placeholder "unassigned" driver in the legacy tables, so a
  * login mapped to 0 must match nothing (see driver-activity-eta.ts).
  */

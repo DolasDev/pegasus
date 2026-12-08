@@ -5,7 +5,7 @@ vi.mock('@/auth/session', () => ({
   getSession: vi.fn(),
 }))
 
-import { requireRole, OPERATIONS_ROLES } from '@/auth/role-guard'
+import { requireRole, LOCAL_DISPATCH_ROLES, OPERATIONS_ROLES } from '@/auth/role-guard'
 import { getSession } from '@/auth/session'
 import type { Session } from '@/auth/session'
 
@@ -123,5 +123,31 @@ describe('OPERATIONS_ROLES', () => {
     } catch (err) {
       expect(err).toMatchObject({ options: { to: '/dashboard' } })
     }
+  })
+})
+
+describe('LOCAL_DISPATCH_ROLES', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  // The Local Dispatch route spreads this const into requireRole. It is the
+  // Operations roles plus local_dispatch, and only that route uses it.
+  it.each([...OPERATIONS_ROLES, 'local_dispatch'])('admits %s to Local Dispatch', (role) => {
+    mockedGetSession.mockReturnValue(makeSession({ roleNames: [role] }))
+
+    expect(() => requireRole(...LOCAL_DISPATCH_ROLES)()).not.toThrow()
+  })
+
+  it('keeps local_dispatch out of the other Operations routes', () => {
+    mockedGetSession.mockReturnValue(makeSession({ roleNames: ['local_dispatch'] }))
+
+    expect(() => requireRole(...OPERATIONS_ROLES)()).toThrow()
+  })
+
+  it('turns away a role outside both lists', () => {
+    mockedGetSession.mockReturnValue(makeSession({ roleNames: ['sales'] }))
+
+    expect(() => requireRole(...LOCAL_DISPATCH_ROLES)()).toThrow()
   })
 })

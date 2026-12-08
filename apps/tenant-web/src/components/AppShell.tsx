@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils'
 import { getSession, clearSession } from '@/auth/session'
 import { getCognitoConfig, buildLogoutUrl } from '@/auth/cognito'
 import { usePermissions } from '@/auth/permissions'
-import { AUTOMATION_VIEW_ROLES, OPERATIONS_ROLES } from '@/auth/role-guard'
+import { AUTOMATION_VIEW_ROLES, LOCAL_DISPATCH_ROLES, OPERATIONS_ROLES } from '@/auth/role-guard'
 import { ChatUnreadBadge } from '@/features/chat/components/ChatUnreadBadge'
 import { SupportUnreadBadge } from '@/features/support/components/SupportUnreadBadge'
 import { ActivityBell } from '@/features/activity/ActivityBell'
@@ -49,21 +49,47 @@ const MOVES_VIEW_ROLES = ['tenant_admin', 'driver'] as const
 // Roles that may read published integration configs — mirrors the Cedar grant
 // (viewer baseline + integration_publisher; tenant_admin via permit-all).
 const INTEGRATION_VIEW_ROLES = ['tenant_admin', 'viewer', 'integration_publisher'] as const
-// The section is gated on OPERATIONS_ROLES (auth/role-guard.ts), shared with the
-// route `beforeLoad` guards on these same paths in router.tsx. Every role in it
-// reaches every screen, so the children carry no `roles` of their own and
-// inherit the group's gate. (Planning and Trips were once narrowed to
-// tenant_admin + operations_admin, and Services was too until the dispatch
-// roles were granted it. Labor, the company crew list, is Operations-only like
-// the rest.)
+// The section is shown to LOCAL_DISPATCH_ROLES (the Operations roles plus
+// `local_dispatch`), and every child except Local Dispatch narrows itself back
+// to OPERATIONS_ROLES (auth/role-guard.ts). The route `beforeLoad` guards in
+// router.tsx use the same lists. So a `local_dispatch`-only user sees Operations
+// with one child, Local Dispatch, and the group header takes them there (see
+// groupLandingPath). Availability and Shipments have no route guard, so this
+// `roles` is all that keeps them out of that user's nav.
 const OPERATIONS_CHILDREN = [
-  { to: '/driver-planning' as const, label: 'Availability', exact: true },
-  { to: '/driver-planning/planning' as const, label: 'Planning', exact: false },
-  { to: '/driver-planning/trips' as const, label: 'Trips', exact: false },
-  { to: '/driver-planning/shipments' as const, label: 'Shipments', exact: false },
-  { to: '/driver-planning/activities' as const, label: 'Services', exact: false },
-  { to: '/driver-planning/itinerary' as const, label: 'Itinerary', exact: false },
-  { to: '/driver-planning/labor' as const, label: 'Labor', exact: false },
+  {
+    to: '/driver-planning' as const,
+    label: 'Availability',
+    exact: true,
+    roles: OPERATIONS_ROLES,
+  },
+  {
+    to: '/driver-planning/planning' as const,
+    label: 'Planning',
+    exact: false,
+    roles: OPERATIONS_ROLES,
+  },
+  { to: '/driver-planning/trips' as const, label: 'Trips', exact: false, roles: OPERATIONS_ROLES },
+  {
+    to: '/driver-planning/shipments' as const,
+    label: 'Shipments',
+    exact: false,
+    roles: OPERATIONS_ROLES,
+  },
+  {
+    to: '/driver-planning/activities' as const,
+    label: 'Services',
+    exact: false,
+    roles: OPERATIONS_ROLES,
+  },
+  {
+    to: '/driver-planning/itinerary' as const,
+    label: 'Itinerary',
+    exact: false,
+    roles: OPERATIONS_ROLES,
+  },
+  { to: '/driver-planning/local-dispatch' as const, label: 'Local Dispatch', exact: false },
+  { to: '/driver-planning/labor' as const, label: 'Labor', exact: false, roles: OPERATIONS_ROLES },
 ] as const
 
 const NAV_ITEMS = [
@@ -149,7 +175,7 @@ const NAV_ITEMS = [
     label: 'Operations',
     icon: MapPinned,
     exact: false,
-    roles: OPERATIONS_ROLES,
+    roles: LOCAL_DISPATCH_ROLES,
     children: OPERATIONS_CHILDREN,
     // Operations (longhaul driver planning) hits legacy-MSSQL endpoints that
     // 422 without a `mssqlConnectionString`. Hide the whole section on tenants
@@ -366,6 +392,22 @@ function NavItem({ to, label, icon: Icon, exact, collapsed, badge }: NavItemProp
 // of the listed roles (e.g. Planning/Trips under Operations).
 type NavChild = { to: string; label: string; exact: boolean; roles?: readonly string[] }
 
+/**
+ * Where a group's header (and its collapsed-sidebar icon) links. Normally the
+ * group's own path. But when that path is one of its children and the user
+ * can't see that child, the header goes to the first child they can see. This
+ * is how a `local_dispatch`-only user lands on Local Dispatch rather than on
+ * Availability, which they can't use.
+ */
+function groupLandingPath(
+  to: string,
+  all: readonly NavChild[],
+  visible: readonly NavChild[],
+): string {
+  const ownPathHidden = all.some((c) => c.to === to) && !visible.some((c) => c.to === to)
+  return ownPathHidden && visible[0] ? visible[0].to : to
+}
+
 type NavGroupProps = {
   to: string
   label: string
@@ -553,7 +595,7 @@ export function AppShell({ children }: AppShellProps) {
               item.children ? (
                 <NavGroup
                   key={item.to}
-                  to={item.to}
+                  to={groupLandingPath(item.to, item.children, visibleChildren(item.children))}
                   label={item.label}
                   icon={item.icon}
                   exact={item.exact}

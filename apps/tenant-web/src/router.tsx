@@ -13,7 +13,12 @@ import {
   redirectLegacyWorkflowsList,
   validateAutomationDetailSearch,
 } from '@/lib/legacy-workflow-redirects'
-import { requireRole, AUTOMATION_VIEW_ROLES, OPERATIONS_ROLES } from '@/auth/role-guard'
+import {
+  requireRole,
+  AUTOMATION_VIEW_ROLES,
+  LOCAL_DISPATCH_ROLES,
+  OPERATIONS_ROLES,
+} from '@/auth/role-guard'
 import { DashboardPage } from '@/routes/index'
 import { MovesPage } from '@/routes/moves.index'
 import { MessagesPage } from '@/routes/messages'
@@ -93,6 +98,11 @@ const LaborModuleLazy = lazy(() =>
 const ItineraryModuleLazy = lazy(() =>
   import('@/features/driver-planning/routes/ItineraryModule').then((m) => ({
     default: m.ItineraryModule,
+  })),
+)
+const LocalDispatchModuleLazy = lazy(() =>
+  import('@/features/driver-planning/routes/LocalDispatchModule').then((m) => ({
+    default: m.LocalDispatchModule,
   })),
 )
 const TripDetailLazy = lazy(() =>
@@ -618,6 +628,16 @@ const dpItineraryRoute = createRoute({
   component: ItineraryModuleLazy,
 })
 
+// Local Dispatch: a read-only day board of legacy local dispatch jobs. Wider
+// than its siblings: the Operations roles plus `local_dispatch`
+// (LOCAL_DISPATCH_ROLES; the API enforces the same gate).
+const dpLocalDispatchRoute = createRoute({
+  getParentRoute: () => driverPlanningRoute,
+  path: 'local-dispatch',
+  beforeLoad: requireRole(...LOCAL_DISPATCH_ROLES),
+  component: LocalDispatchModuleLazy,
+})
+
 const dpShipmentsRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'shipments',
@@ -669,6 +689,7 @@ const routeTree = rootRoute.addChildren([
       dpShipmentsRoute,
       dpActivitiesRoute,
       dpItineraryRoute,
+      dpLocalDispatchRoute,
       dpLaborRoute,
     ]),
     settingsLayout.addChildren([
