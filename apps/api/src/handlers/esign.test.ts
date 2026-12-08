@@ -44,7 +44,7 @@ import { setEsignDepsForTests, SIGNED_RETENTION_DAYS, type EsignDeps } from '../
 import { DISCLOSURE_VERSION } from '../lib/esign/disclosure'
 import { renderDocument, stampDocument, type ChildCommand } from '../document-render/render'
 import { loadPlatformTemplate } from '../document-render/templates'
-import type { EsignField } from '../document-render/contract'
+import type { CertificateData, EsignField } from '../document-render/contract'
 import { portalLinksHandler } from './portal-links'
 import { portalPublicHandler } from './portal-public'
 import { signingRecordsHandler } from './signing-records'
@@ -70,6 +70,8 @@ const signed = new Map<string, Buffer>()
 const retention = new Map<string, Date>()
 let puts = 0
 let signedPuts = 0
+/** The certificate the last stamp request carried. */
+let lastCertificate: CertificateData | null = null
 let now = new Date()
 let emails: CodeEmail[] = []
 let restorePortal: () => void = () => undefined
@@ -91,7 +93,10 @@ const genDeps: Partial<DocumentGenerationDeps> = {
 }
 
 const esignFakes: Partial<EsignDeps> = {
-  stamp: (req) => stampDocument(req, { child }),
+  stamp: (req) => {
+    lastCertificate = req.stamp.certificate
+    return stampDocument(req, { child })
+  },
   async putSigned(key, bytes, sha256Hex, retainUntil) {
     expect(sha(bytes)).toBe(sha256Hex)
     const v = `s${++signedPuts}`
@@ -452,6 +457,61 @@ describe.skipIf(!hasDb)('e-sign (integration)', () => {
     // A stored copy that no longer matches its hash is never handed out.
     signed.set(`${record.s3Key}@${record.s3VersionId}`, Buffer.from('%PDF-tampered'))
     expect((await tenantApp(tenantA).request(`/sr/${signingRecordId}`)).status).toBe(500)
+  }, 120_000)
+
+  it('warns when the printed shipper name is not the contact, and the certificate shows both', async () => {
+    const token = await ensureLink('E-500') // contact "Jane Signer"
+    const other = await generate('rights-receipt', 'E-500') // prints "Jane Q. Customer"
+    const same = await generate('rights-receipt', 'E-500', (d) => {
+      ;(d['shipper'] as { name: string }).name = '  JANE  signer. '
+    })
+    expect(other.shipperName).toBe('Jane Q. Customer')
+
+    const warned = await createTask('E-500', { documentId: other.id })
+    expect(warned.status).toBe(201) // a warning, not a refusal
+    const warnedTask = await data<{ id: string; warnings: unknown[] }>(warned)
+    expect(warnedTask.warnings).toEqual([
+      expect.objectContaining({
+        code: 'SIGNER_NAME_MISMATCH',
+        documentName: 'Jane Q. Customer',
+        contactName: 'Jane Signer',
+      }),
+    ])
+    // The repeat (idempotent) still says so.
+    expect(
+      (await data<{ warnings: unknown[] }>(await createTask('E-500', { documentId: other.id })))
+        .warnings,
+    ).toHaveLength(1)
+    const audit = await db.portalAudit.findFirstOrThrow({
+      where: {
+        action: 'task.created',
+        link: { tenantId: tenantA, orderRef: 'E-500' },
+        detail: { path: ['taskId'], equals: warnedTask.id },
+      },
+    })
+    expect(audit.detail).toMatchObject({ warning: 'SIGNER_NAME_MISMATCH' })
+
+    const clean = await createTask('E-500', { documentId: same.id })
+    const cleanTask = await data<{ id: string; warnings: unknown[] }>(clean)
+    expect(cleanTask.warnings).toEqual([])
+
+    const s = await signIn(token)
+    for (const t of [warnedTask, cleanTask]) {
+      expect((await viewed(token, s, t.id)).status).toBe(200)
+    }
+    expect((await consent(token, s, other.id)).status).toBe(200)
+    const body = { adoption: TYPED, values: receiptValues, agree: true }
+
+    lastCertificate = null
+    expect((await sign(token, s, warnedTask.id, body)).status).toBe(200)
+    expect(lastCertificate).toMatchObject({
+      printedName: 'Jane Q. Customer',
+      signer: expect.objectContaining({ name: 'Jane Signer' }),
+    })
+    lastCertificate = null
+    expect((await sign(token, s, cleanTask.id, body)).status).toBe(200)
+    expect(lastCertificate).not.toBeNull()
+    expect(lastCertificate).not.toHaveProperty('printedName')
   }, 120_000)
 
   it('stamps a drawn signature', async () => {

@@ -4082,7 +4082,7 @@ export function getOpenApiSpec() {
           operationId: 'createEsignTask',
           summary: "Ask the order's customer to sign a generated document (ManagePortalLink)",
           description:
-            "Body: { documentId, title?, dueAt? }. Puts the GeneratedDocument in front of the customer as an `esign` task on the order's portal link; the workflow delivers the link itself. Idempotent per (link, document): a repeat returns the task (200). The customer signs only their pre-move fields; `document.signed` fires when they do. A bill of lading needs its valuation choice and at least 3 days before its load date (49 CFR 375.505(h)), checked again when the customer signs. Errors: 404 (no link / document), 409 SUBJECT_MISMATCH (document generated for another order), 409 BOL_TOO_LATE (loadDate, daysBeforeLoad), 422 NOTHING_TO_SIGN | VALUATION_REQUIRED | LOAD_DATE_MISSING. Needs DOCUMENT_GENERATION_ENABLED. SDK: PegasusClient.create_esign_task.",
+            "Body: { documentId, title?, dueAt? }. Puts the GeneratedDocument in front of the customer as an `esign` task on the order's portal link; the workflow delivers the link itself. Idempotent per (link, document): a repeat returns the task (200). The customer signs only their pre-move fields; `document.signed` fires when they do. A bill of lading needs its valuation choice and at least 3 days before its load date (49 CFR 375.505(h)), checked again when the customer signs. `warnings` is always present: `SIGNER_NAME_MISMATCH` (`documentName`, `contactName`) when the shipper name printed on the document differs from the link's contact, ignoring case, spacing and punctuation. The task is still created; the signed copy's certificate shows both names. Errors: 404 (no link / document), 409 SUBJECT_MISMATCH (document generated for another order), 409 BOL_TOO_LATE (loadDate, daysBeforeLoad), 422 NOTHING_TO_SIGN | VALUATION_REQUIRED | LOAD_DATE_MISSING. Needs DOCUMENT_GENERATION_ENABLED. SDK: PegasusClient.create_esign_task.",
           tags: ['Customer portal'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [
@@ -4091,9 +4091,9 @@ export function getOpenApiSpec() {
           responses: {
             '201': {
               description:
-                '{data: { id, kind: "esign", status, title, documentId, dueAt, createdAt, completedAt, orderRef, linkStatus, created: true }}',
+                '{data: { id, kind: "esign", status, title, documentId, dueAt, createdAt, completedAt, orderRef, linkStatus, created: true, warnings: [{ code, message, documentName, contactName }] }}',
             },
-            '200': { description: '{data: { ...task, created: false }} - already asked' },
+            '200': { description: '{data: { ...task, created: false, warnings }} - already asked' },
             '400': { $ref: '#/components/responses/ValidationError' },
             '404': { description: 'No portal link for this order, or no such document' },
             '409': { description: 'SUBJECT_MISMATCH | BOL_TOO_LATE' },

@@ -20,7 +20,7 @@ import type {
   RenderResult,
 } from '../document-render/contract'
 import { emitDomainEvent } from './domain-events'
-import { isPlatformKind, loadDateOf, validateKindData } from './document-kinds'
+import { isPlatformKind, loadDateOf, shipperNameOf, validateKindData } from './document-kinds'
 import { documentsBucketName } from './documents-s3'
 
 /** Master switch: the generate and read routes 404 when off. */
@@ -240,6 +240,7 @@ export async function generateDocument(
   }
   const dataSha256 = sha256Hex(canonicalJson(valid.data))
   const loadDate = loadDateOf(kind, valid.data)
+  const shipperName = shipperNameOf(valid.data)
 
   if (input.requestKey) {
     const existing = await tenantDb.generatedDocument.findUnique({
@@ -300,6 +301,7 @@ export async function generateDocument(
           sizeBytes: bytes.length,
           fields: rendered.fields as unknown as Prisma.InputJsonValue,
           loadDate: loadDate ? new Date(`${loadDate}T00:00:00.000Z`) : null,
+          shipperName,
           s3Key: key,
           s3VersionId: stored.versionId,
           createdBy: input.principalId,

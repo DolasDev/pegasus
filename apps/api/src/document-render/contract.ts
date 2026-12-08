@@ -277,6 +277,8 @@ export const CertificateData = z
         acceptedAt: z.string().max(40),
       })
       .strict(),
+    /** Set only when the shipper name printed on the document differs from the signer's. */
+    printedName: z.string().max(200).optional(),
     adoptionMethod: z.enum(['typed', 'drawn']),
     signedAt: z.string().max(40),
     /** Which parties' fields this signing completed, e.g. ["shipper"]. */

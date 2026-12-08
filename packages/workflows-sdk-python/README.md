@@ -670,6 +670,11 @@ async def ask_to_sign(order_ref: str, document_id: str, contact: dict) -> str:
   valuation choice (Full Value Protection or the released-value waiver) must be chosen.
 - **A document for another order** (its `subject_ref` differs) raises 409
   `SUBJECT_MISMATCH`.
+- **The printed name vs the signer:** the result's `warnings` lists
+  `SIGNER_NAME_MISMATCH` (with `documentName`, `contactName`) when the `shipper.name`
+  you rendered isn't the portal link's contact name, ignoring case, spacing and
+  punctuation. The task is still created, and the certificate prints both names. Log
+  or act on it: generate the document with the contact's name, or fix the link's contact.
 
 Wait for the signature with an event-routed signal on `document.signed`, keyed on the
 order (see "Routing events to an instance"):

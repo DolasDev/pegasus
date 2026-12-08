@@ -369,6 +369,14 @@ portalLinksHandler.post(
         taskId: out.task.id,
         created: out.created,
       })
+      for (const w of out.warnings) {
+        logger.warn('portal esign task name mismatch', {
+          tenantId: c.get('tenantId'),
+          linkId: link.id,
+          taskId: out.task.id,
+          code: w.code,
+        })
+      }
       return c.json(
         {
           data: {
@@ -376,6 +384,7 @@ portalLinksHandler.post(
             orderRef: link.orderRef,
             linkStatus: status(link),
             created: out.created,
+            warnings: out.warnings,
           },
         },
         out.created ? 201 : 200,

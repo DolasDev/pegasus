@@ -2710,6 +2710,13 @@ class PegasusClient:
         ``bol.loadDate`` (49 CFR 375.505(h)): the task is refused with fewer
         days left, and the customer can't sign once the window closes.
 
+        Check ``warnings`` in the result. ``SIGNER_NAME_MISMATCH`` (with
+        ``documentName`` and ``contactName``) means the shipper name printed on
+        the document isn't the link's contact, ignoring case, spacing and
+        punctuation. The task is still created, and the signed copy's
+        certificate will show both names; regenerate the document or update the
+        link's contact if they should match.
+
         Args:
             order_ref: The order whose portal link gets the task.
             document_id: A generated document's ``id``. If it was generated with
@@ -2719,7 +2726,9 @@ class PegasusClient:
 
         Returns:
             ``{id, kind: "esign", status, title, documentId, dueAt, createdAt,
-            completedAt, orderRef, linkStatus, created}``.
+            completedAt, orderRef, linkStatus, created, warnings}``;
+            ``warnings`` is a list of ``{code, message, documentName,
+            contactName}`` (empty when there is nothing to flag).
 
         Raises:
             PegasusApiError: 404 (no link for the order, no such document, or
@@ -2739,6 +2748,7 @@ class PegasusClient:
                 "documentId": document_id,
                 "orderRef": order_ref,
                 "created": False,
+                "warnings": [],
                 "dryRun": True,
             },
         )

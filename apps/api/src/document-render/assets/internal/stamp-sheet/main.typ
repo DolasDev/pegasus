@@ -93,6 +93,10 @@
   ..row([Signing record ID], raw(c.signingRecordId)),
   ..row([Original document SHA-256], text(7.5pt, raw(c.originalSha256))),
   ..row([Signed by], [#c.signer.name (#c.signers.join(", ") only)]),
+  // Only when they differ (the API compares them ignoring case and punctuation).
+  ..if c.at("printedName", default: none) != none {
+    row([Name printed on the document], [#c.printedName #text(fill: rgb("#8a4b00"))[— differs from the verified signer above]])
+  } else { () },
   ..row([Identity verified by], [one-time code sent by #c.signer.verifiedBy to #c.signer.verifiedTo]),
   ..row([Consent to electronic records], [#c.consent.version, accepted #c.consent.acceptedAt \ disclosure SHA-256 #text(7.5pt, raw(c.consent.textSha256))]),
   ..row([Signature], if c.adoptionMethod == "typed" [typed name, shown in a script font] else [drawn by the signer]),
