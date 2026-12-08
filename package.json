@@ -68,6 +68,7 @@
     "tsx": "NOT unused — do not remove. The root `create-admin-user` script runs `tsx` by name, the `scripts/*.ts` operational scripts are run as `npx tsx`, and apps/e2e + .github/workflows invoke `node ../../node_modules/.bin/tsx`. All of that needs tsx AT THE ROOT, and until now it only landed there by luck: four workspaces (api, e2e, infra, vpn-agent) happened to declare one range, so npm hoisted it. #762 showed that is not a guarantee — a nested vite 8.3.1 left the root tsx slot holding vite 8.3.0's *optional* peer, and npm does not install an optional peer nothing depends on, so `node_modules/.bin/tsx` was never linked and the e2e webServer died with `Cannot find module '<root>/node_modules/.bin/tsx'`. Same class as the `prisma` entry in `//overrides` below, and the same lesson: the `node ../../node_modules/.bin/<tool>` convention requires the root to OWN the tool. prisma gets that from a pin; tsx gets it from this edge. Keep this range equal to the workspaces' so all five dedupe to one hoisted copy."
   },
   "//overrides": {
+    "exceljs": "unzipper GHSA-2756-j7rr-9464 Zip Slip (fixed 0.12.4); exceljs 4.4.0 pins ^0.10.11 and only calls unzipper.Parse (streaming reader), never Extract. Drop when exceljs takes unzipper >=0.12.4",
     "handlebars": "CVE-2019-19919 prototype pollution",
     "flatted": "security fix",
     "@xmldom/xmldom": "CVE-2022-39353 XML parsing (>=0.8.10 has fix; 0.9.x breaks @expo/plist mimeType API)",
@@ -110,6 +111,9 @@
     "typed-rest-client": "qs: GHSA-q8mj-m7cp-5q26 (moderate, remotely triggerable DoS - qs.stringify throws a TypeError on null/undefined entries in comma-format arrays when encodeValuesOnly is set; vulnerable >=6.11.1 <=6.15.1). typed-rest-client pins qs at an EXACT 6.15.1, so Dependabot reports security_update_not_possible and can never fix this on its own - an override is the only route. Dev-scope: the only path is packages/domain > @stryker-mutator/core > typed-rest-client (mutation testing), which never runs in production. Parent-scoped rather than tree-wide because this is the sole copy and that exact pin is the whole reason the entry exists. Remove once typed-rest-client relaxes or bumps its qs pin."
   },
   "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.4"
+    },
     "handlebars": ">=4.7.9",
     "flatted": ">=3.4.2",
     "@xmldom/xmldom": ">=0.9.9",
