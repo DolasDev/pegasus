@@ -181,27 +181,45 @@ describe('stampDocument (child process)', () => {
     expect(certText).toContain('otp.verified')
   }, 60_000)
 
-  it('prints every field label in the top strip the stamp leaves clear, whatever the layout', async () => {
-    // The initials boxes sit in `grid(align: horizon)`; the label must not
-    // inherit that and drift down into the stamp's area (seen on staging).
-    const { runs } = await textRuns(receipt.pdfBase64, 1)
-    const labelled = receipt.fields.filter((f) => f.label.trim() !== '' && f.page === 1)
-    expect(labelled.map((f) => f.id)).toContain('agreement.initials')
-    for (const f of labelled) {
-      const top = f.pageHeight - f.y
-      const run = runs.find(
-        (r) =>
-          r.str.trim() === f.label.trim() &&
-          r.x >= f.x &&
-          r.x <= f.x + f.w &&
-          r.y < top &&
-          r.y > top - f.h,
+  it.each(['rights-receipt', 'bill-of-lading'] as const)(
+    '%s: prints every field label in the top strip the stamp leaves clear, whatever the layout',
+    async (kind) => {
+      // The initials boxes sit in `grid(align: horizon)`; the label must not
+      // inherit that and drift down into the stamp's area (seen on staging).
+      const doc =
+        kind === 'rights-receipt'
+          ? receipt
+          : await renderDocument(
+              {
+                platform: { kind },
+                data: loadPlatformTemplate(kind).sample,
+                creationTimestamp: TS,
+              },
+              { child },
+            )
+      if (!doc.ok) throw new Error(doc.message)
+      const labelled = doc.fields.filter((f) => f.label.trim() !== '')
+      expect(labelled.map((f) => f.id)).toContain(
+        kind === 'rights-receipt' ? 'agreement.initials' : 'valuation.initials',
       )
-      expect(run, f.id).toBeDefined()
-      // The baseline of a 7pt label padded 3pt sits ~8.5pt below the box top.
-      expect(top - run!.y, f.id).toBeLessThan(11)
-    }
-  })
+      for (const f of labelled) {
+        const { runs } = await textRuns(doc.pdfBase64, f.page)
+        const top = f.pageHeight - f.y
+        const run = runs.find(
+          (r) =>
+            r.str.trim() === f.label.trim() &&
+            r.x >= f.x &&
+            r.x <= f.x + f.w &&
+            r.y < top &&
+            r.y > top - f.h,
+        )
+        expect(run, f.id).toBeDefined()
+        // The baseline of a 7pt label padded 3pt sits ~8.5pt below the box top.
+        expect(top - run!.y, f.id).toBeLessThan(11)
+      }
+    },
+    60_000,
+  )
 
   it("keeps script initials and a typed signature out of their boxes' printed labels", async () => {
     const sig = byId('shipper.signature')

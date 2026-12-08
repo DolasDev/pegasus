@@ -1233,7 +1233,10 @@ def resource_reference_document_kinds() -> str:
         "``document.signed`` fires with ``signingRecordId`` (route it to your Workflow with "
         "``correlation_path=\"payload.orderRef\"``) and ``client.get_signing_record(id)`` "
         "returns the signed copy (needs ``ReadSigningRecord``). A bill of lading must be "
-        "signed at least 3 days before its ``bol.loadDate``.\n\n"
+        "signed at least 3 days before its ``bol.loadDate``. Check the task's ``warnings``: "
+        "``SIGNER_NAME_MISMATCH`` means the ``shipper.name`` you rendered isn't the link's "
+        "contact name (the task is still created and the certificate shows both); render "
+        "the document with the contact's name to avoid it.\n\n"
         f"Source: ``GET {_public_base_url()}/api/v1/document-kinds[/<kind>]``\n\n"
     )
     if not listing:
