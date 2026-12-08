@@ -71,6 +71,7 @@ describe('emitDomainEvent', () => {
       'pegasus_event.received',
       'feedback.submitted',
       'document.generated',
+      'document.signed',
       'sms.received',
       'trip.accepted',
       'shipment.actual_weight_entered',

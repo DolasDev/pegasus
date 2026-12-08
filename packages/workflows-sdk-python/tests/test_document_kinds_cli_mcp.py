@@ -1,6 +1,7 @@
 """Document kinds discovery (0.76.0): the CLI (``documents kinds`` / ``documents kind``)
 and the MCP resource ``pegasus://reference/document-kinds``. The API's
-``GET /api/v1/document-kinds`` is the only source.
+``GET /api/v1/document-kinds`` is the only source. E-sign (0.77.0): the CLI
+``documents signing-record`` and the resource's e-sign paragraph.
 """
 
 from __future__ import annotations
@@ -51,6 +52,12 @@ def _handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"data": ESTIMATE})
     if path.startswith("/api/v1/document-kinds/"):
         return httpx.Response(404, json={"error": "Unknown document kind", "code": "NOT_FOUND"})
+    if path == "/api/v1/signing-records/r1":
+        return httpx.Response(
+            200, json={"data": {"id": "r1", "signers": ["shipper"], "url": "https://s3/x"}}
+        )
+    if path.startswith("/api/v1/signing-records/"):
+        return httpx.Response(404, json={"error": "No signed record", "code": "NOT_FOUND"})
     raise AssertionError(f"unexpected request {request.method} {path}")
 
 
@@ -104,6 +111,16 @@ def test_documents_group_is_registered_on_the_root_cli() -> None:
     result = runner.invoke(app, ["documents", "--help"])
     assert result.exit_code == 0, result.output
     assert "kinds" in result.output and "kind" in result.output
+    assert "signing-record" in result.output
+
+
+@pytest.mark.usefixtures("cli_env")
+def test_cli_signing_record_prints_the_record() -> None:
+    result = runner.invoke(docs.documents_app, ["signing-record", "r1", "--token", _TOKEN])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["signers"] == ["shipper"]
+    missing = runner.invoke(docs.documents_app, ["signing-record", "nope", "--token", _TOKEN])
+    assert missing.exit_code == 1
 
 
 def test_mcp_resource_embeds_the_live_kinds_and_each_contract(
@@ -131,6 +148,8 @@ def test_mcp_resource_embeds_the_live_kinds_and_each_contract(
     assert "# Document kinds (live)" in text
     assert "## estimate" in text and '"totalCents": 100' in text
     assert "generate_document" in text
+    assert "create_esign_task" in text and "document.signed" in text
+    assert 'correlation_path="payload.orderRef"' in text
 
 
 def test_mcp_resource_says_so_when_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:

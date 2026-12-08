@@ -51,7 +51,9 @@
 // Read/ManagePortalLink let a workflow ensure an order's customer-portal link
 // (it delivers the url itself) and read its tasks and audit trail.
 // GenerateDocument / ReadGeneratedDocument let a workflow render a platform
-// document from the data it supplies and fetch the stored PDF.
+// document from the data it supplies and fetch the stored PDF; with
+// ManagePortalLink it puts one in front of the customer as an e-sign task, and
+// ReadSigningRecord fetches the signed copy.
 // Read/WriteDriverRating let a feed workflow list drivers and set the
 // Availability screen's driver rating, and nothing else on that row.
 permit (
@@ -97,6 +99,7 @@ permit (
     Pegasus::Action::"ManagePortalLink",
     Pegasus::Action::"GenerateDocument",
     Pegasus::Action::"ReadGeneratedDocument",
+    Pegasus::Action::"ReadSigningRecord",
     Pegasus::Action::"ReadUsage",
     Pegasus::Action::"RunAutomationStep"
   ],

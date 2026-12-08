@@ -395,25 +395,16 @@ export class CognitoStack extends cdk.Stack {
     // User Pool
     // -------------------------------------------------------------------------
     // Each trigger is invoked through its `live` alias (lib/live-alias.ts), so
-    // sign-in never runs a half-deployed trigger. CDK's own invoke grant on each
-    // alias names this pool's ARN, so CloudFormation can only create it after
-    // the pool update that points the triggers at the aliases: tenant sign-ins
-    // would fail in between. These grants (any pool in this account, the same
-    // scope as the pre-auth Cognito policy below) exist before that update.
+    // sign-in never runs a half-deployed trigger. CDK grants each alias to this
+    // pool only (SourceArn = the pool's ARN). The #1037 migration also needed
+    // account-wide grants to cover the pool switching to the aliases; those
+    // were removed once every pool pointed at an alias (see GOTCHAS).
     const triggerAliases = {
       preAuthentication: liveAlias(preAuthFn),
       preTokenGeneration: liveAlias(preTokenFn),
       customMessage: liveAlias(customMessageFn),
       preSignUp: liveAlias(preSignUpFn),
     }
-    const triggerGrants = Object.values(triggerAliases).map((alias) => {
-      alias.addPermission('CognitoInvokeBeforePoolUpdate', {
-        principal: new iam.ServicePrincipal('cognito-idp.amazonaws.com'),
-        sourceAccount: cdk.Aws.ACCOUNT_ID,
-        sourceArn: `arn:aws:cognito-idp:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:userpool/*`,
-      })
-      return alias.node.findChild('CognitoInvokeBeforePoolUpdate') as lambda.CfnPermission
-    })
 
     this.userPool = new cognito.UserPool(this, 'UserPool', {
       userPoolName: 'pegasus-user-pool',
@@ -461,10 +452,6 @@ export class CognitoStack extends cdk.Stack {
       // `cdk destroy` runs.
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     })
-    // On the pool resource only: node.addDependency would also reach the app
-    // clients (children of the pool construct), which stay frozen.
-    const cfnUserPool = this.userPool.node.defaultChild as cognito.CfnUserPool
-    for (const grant of triggerGrants) cfnUserPool.addDependency(grant)
 
     // Grant the trigger the minimum Cognito API permissions it needs to check
     // group membership and MFA enrollment status.

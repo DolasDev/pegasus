@@ -23,6 +23,15 @@ vi.mock('@/api/portal', async () => {
 
 const TOKEN = `cpl_${'a'.repeat(48)}`
 
+vi.mock('@/components/portal/EsignTask', () => ({
+  EsignTask: ({ taskId, onBack }: { taskId: string; onBack: () => void }) => (
+    <div>
+      <p>Signing task {taskId}</p>
+      <button onClick={onBack}>Back</button>
+    </div>
+  ),
+}))
+
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ token: TOKEN }),
 }))
@@ -133,5 +142,42 @@ describe('CustomerPortalPage', () => {
     renderPage()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send me a code' })).toBeTruthy())
     expect(sessionStorage.getItem(`portal-session:${TOKEN}`)).toBeNull()
+  })
+
+  it('opens an e-sign task from the to-do list and comes back', async () => {
+    sessionStorage.setItem(`portal-session:${TOKEN}`, 'cps_s')
+    api.getHome.mockResolvedValue({
+      ...HOME,
+      tasks: [
+        { id: 't-esign', kind: 'esign', title: 'Sign your estimate', dueAt: null, createdAt: 'x' },
+      ],
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Sign your estimate/ }))
+    expect(await screen.findByText('Signing task t-esign')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText(/Sign your estimate/)).toBeInTheDocument()
+  })
+
+  it('keeps signed documents reachable for the download', async () => {
+    sessionStorage.setItem(`portal-session:${TOKEN}`, 'cps_s')
+    api.getHome.mockResolvedValue({
+      ...HOME,
+      tasks: [
+        {
+          id: 't-done',
+          kind: 'esign',
+          status: 'completed',
+          title: 'Sign your receipt',
+          dueAt: null,
+          createdAt: 'x',
+        },
+      ],
+    })
+    renderPage()
+    expect(await screen.findByText('Signed documents')).toBeInTheDocument()
+    expect(screen.getByText(/Nothing for you to do right now/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Sign your receipt/ }))
+    expect(await screen.findByText('Signing task t-done')).toBeInTheDocument()
   })
 })

@@ -13,7 +13,8 @@
   },
   "bol": {
     "number": "BL-2026-004211",
-    "pickupWindow": "2026-12-14",
+    "loadDate": "2026-12-14",
+    "pickupWindow": "8:00-10:00 a.m.",
     "deliveryWindow": "2026-12-18 to 2026-12-22"
   },
   "valuation": {

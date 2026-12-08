@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Document kinds: the data contract of each platform template
-// (plans/in-progress/document-generation-api.md K4/K5).
+// (plans/completed/document-generation-api.md K4/K5).
 //
 // A workflow posts the contract JSON for a kind (G2: Pegasus reads no legacy
 // data for documents). The Zod schema here validates it BEFORE rendering, so a
@@ -12,9 +12,11 @@
 // (apps/api/src/document-render/assets/templates/<kind>/main.typ); the
 // template's sample.json must validate (document-kinds.test.ts).
 //
-// bill-of-lading is listed but NOT generatable in 2a: its legal guards (the
-// 3-day rule, 375.505(h); the valuation choice, 375.505(b)(12)) arrive with
-// e-sign in 2b (K5).
+// bill-of-lading became generatable with e-sign (2b, plans/completed/esign.md
+// E3): its `bol.loadDate` is persisted with the document so the 3-day rule
+// (375.505(h)) reads what was rendered, and an e-sign task requires its
+// valuation choice group (375.505(b)(12)). Its template is still a layout
+// fixture with pending legal text.
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
@@ -23,6 +25,7 @@ import { PLATFORM_TEMPLATE_KINDS, type PlatformTemplateKind } from '../document-
 // only the RENDER Lambda's bundle carries the template assets.
 import rightsReceiptSample from '../document-render/assets/templates/rights-receipt/sample.json'
 import estimateSample from '../document-render/assets/templates/estimate/sample.json'
+import billOfLadingSample from '../document-render/assets/templates/bill-of-lading/sample.json'
 
 const text = (description: string) => z.string().trim().min(1).max(500).describe(description)
 const isoDate = (description: string) =>
@@ -147,6 +150,65 @@ const Estimate = z
   })
   .strict()
 
+const BillOfLading = z
+  .object({
+    carrier: Carrier.pick({ name: true, usdot: true }).strict(),
+    shipper: z.object({ name: text('The individual shipper’s name.') }).strict(),
+    order: z
+      .object({
+        number: text('The order number.'),
+        origin: text('Origin address.'),
+        destination: text('Destination address.'),
+      })
+      .strict(),
+    bol: z
+      .object({
+        number: text('The bill of lading number.'),
+        loadDate: isoDate(
+          'The agreed loading (pickup) date. The customer must sign at least 3 days before it (49 CFR 375.505(h)): an e-sign task is refused when fewer remain.',
+        ),
+        pickupWindow: text(
+          'Optional time window on the load date, e.g. "8:00-10:00 a.m.".',
+        ).optional(),
+        deliveryWindow: text('The agreed delivery date or window.'),
+      })
+      .strict(),
+    valuation: z
+      .object({
+        declaredValueCents: cents('Declared value under Full Value Protection, in integer cents.'),
+        fvpChargeCents: cents('The Full Value Protection charge, in integer cents.'),
+      })
+      .strict(),
+    charges: z
+      .array(
+        z
+          .object({
+            description: text('What the charge is for.'),
+            amountCents: cents('The charge, in integer cents.'),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100),
+    inventory: z
+      .array(
+        z
+          .object({
+            no: z.number().int().positive(),
+            article: text('The article.'),
+            room: text('The room.'),
+            condition: text('Condition at origin (exception codes).'),
+          })
+          .strict(),
+      )
+      .max(2000)
+      .optional()
+      .describe(
+        'The descriptive inventory, when it exists. Usually prepared at origin, so a pre-move bill of lading omits it.',
+      ),
+  })
+  .strict()
+
 export interface DocumentKind {
   kind: PlatformTemplateKind
   title: string
@@ -182,12 +244,11 @@ export const DOCUMENT_KINDS: Record<PlatformTemplateKind, DocumentKind> = {
   'bill-of-lading': {
     kind: 'bill-of-lading',
     title: 'Bill of lading',
-    description: 'Household-goods bill of lading (49 CFR 375.505).',
-    generatable: false,
-    unavailableReason:
-      'Arrives with e-signing, which adds its legal guards: the 3-day rule (375.505(h)) and the valuation choice (375.505(b)(12)).',
-    schema: null,
-    sample: null,
+    description:
+      'Household-goods bill of lading (49 CFR 375.505). The customer signs its pre-move fields remotely (the valuation choice and the signature before loading); origin and destination signatures stay in person. A layout fixture: its legal text is pending.',
+    generatable: true,
+    schema: BillOfLading,
+    sample: billOfLadingSample,
   },
 }
 
@@ -205,6 +266,13 @@ export type ValidateResult =
   | { ok: true; data: unknown }
   | { ok: false; code: 'KIND_NOT_AVAILABLE'; message: string }
   | { ok: false; code: 'DATA_INVALID'; issues: { path: string; message: string }[] }
+
+/** The load date (YYYY-MM-DD) a kind's validated data carries, if any (the BOL's 3-day rule). */
+export function loadDateOf(kind: PlatformTemplateKind, data: unknown): string | null {
+  if (kind !== 'bill-of-lading') return null
+  const d = (data as { bol?: { loadDate?: unknown } } | null)?.bol?.loadDate
+  return typeof d === 'string' ? d : null
+}
 
 /** Validate a caller's data against a kind's contract. */
 export function validateKindData(kind: PlatformTemplateKind, data: unknown): ValidateResult {

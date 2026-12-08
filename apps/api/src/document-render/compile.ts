@@ -21,12 +21,13 @@ import {
 import { STDLIB_DIR } from './lint'
 
 /**
- * Fonts a rendered PDF may embed: the vendored DejaVu Sans set plus the fonts
+ * Fonts a rendered PDF may embed: the vendored DejaVu Sans set and Great Vibes
+ * (the script font typed signatures are shown in, also open to templates), plus the fonts
  * the Typst binding itself embeds (Libertinus Serif, New Computer Modern,
  * DejaVu Sans Mono). Pinning the set keeps a developer machine (which also
  * exposes its system fonts) from rendering something the Lambda cannot.
  */
-const ALLOWED_FONT_PREFIXES = ['DejaVuSans', 'LibertinusSerif', 'NewCM']
+const ALLOWED_FONT_PREFIXES = ['DejaVuSans', 'LibertinusSerif', 'NewCM', 'GreatVibes']
 
 export interface CompileAssets {
   /** Directory holding the vendored .ttf files. */
@@ -113,7 +114,7 @@ export function compileInWorkspace(
   if (missingFonts.length > 0) {
     return failure(
       'FONT_NOT_AVAILABLE',
-      `${missingFonts[0]!.message}. Available: DejaVu Sans, Libertinus Serif, New Computer Modern, DejaVu Sans Mono`,
+      `${missingFonts[0]!.message}. Available: DejaVu Sans, Great Vibes, Libertinus Serif, New Computer Modern, DejaVu Sans Mono`,
       missingFonts.map((w) => ({ ...w, severity: 'error' })),
     )
   }
@@ -167,7 +168,7 @@ export function compileInWorkspace(
   if (disallowed.length > 0) {
     return failure(
       'FONT_NOT_AVAILABLE',
-      `font "${disallowed[0]}" is not available in the renderer. Available: DejaVu Sans, Libertinus Serif, New Computer Modern, DejaVu Sans Mono`,
+      `font "${disallowed[0]}" is not available in the renderer. Available: DejaVu Sans, Great Vibes, Libertinus Serif, New Computer Modern, DejaVu Sans Mono`,
     )
   }
 

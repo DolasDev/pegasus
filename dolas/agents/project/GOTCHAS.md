@@ -4417,9 +4417,12 @@ integration, the Cognito triggers, the S3 converter notification and the
 - A console or CLI edit to a function's env or code no longer reaches callers: they
   run the published version the alias points at, until a deploy publishes a new one.
 - When an invoker moves to the alias, its invoke permission is replaced in the same
-  deploy. Order the invoker after the permission (the HTTP API integration depends on
-  its permission; the user pool depends on account-scoped grants on the trigger
-  aliases, because CDK's own grants name the pool and can only follow it).
+  deploy. Order the invoker after the permission where you can (the HTTP API
+  integration depends on its permission). Where the permission names the invoker
+  (EventBridge rules, the user pool), CloudFormation must create it after the
+  invoker: the #1037 migration covered the pool with temporary account-wide grants
+  (removed in the follow-up), and each schedule firing in its ~30 s gap was dropped
+  (1-2 ticks per env, not retried).
 
 Not covered (cross-stack, an alias would change an imported export): the document render
 function, the WireGuard tunnel proxy and MSSQL executor, and the assistant's Function URL
@@ -4469,3 +4472,17 @@ column, check it here:
   Operations nav, every child except Local Dispatch carries `roles: OPERATIONS_ROLES`;
   Availability and Shipments have no route guard, so a child without it would show them to a
   local-dispatch-only user.
+
+## pdf.js 6 frees a document through its loading task
+
+`PDFDocumentProxy` has no `destroy()` in pdfjs-dist 6; keep the `getDocument(...)`
+loading task and call `task.destroy()` (apps/tenant-web PdfPages, the api's stamp
+test). Calling it on the document is a TypeError at runtime and a TS error.
+
+## An Object Lock upload needs a checksum-algorithm header, not just the checksum
+
+S3 refuses a PutObject to an Object Lock bucket without `Content-MD5` or
+`x-amz-sdk-checksum-algorithm` (PutObject API reference). With SDK v3 pass
+`ChecksumAlgorithm: 'SHA256'` alongside your own `ChecksumSHA256`. Setting
+`ObjectLockMode`/`ObjectLockRetainUntilDate` on the put also needs
+`s3:PutObjectRetention` (apps/api/src/lib/esign/deps.ts).

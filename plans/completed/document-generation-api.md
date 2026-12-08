@@ -1,6 +1,9 @@
 # Document generation, Phase 2a: generate API + stored documents
 
-**Branch:** `feat/document-generation-api`, worktree `../pegasus-document-generation-api`.
+**SHIPPED** as #1034 (2026-12-06), SDK 0.76.0. Phase 2b (e-sign) is
+`plans/completed/esign.md`.
+
+**Branch:** `feat/document-generation-api` (removed).
 **Master plans:**
 
 - `plans/todo/document-generation-typst.md`, Phase 2;
@@ -114,8 +117,9 @@ pageCount}`, added to the event catalog.
 - [ ] Visual review of the three PDFs with Steve (carried from Phase 1). They are
       rendered locally; the estimate's liability notice is still `TEXT PENDING` (STB
       released-rates text, 375.401(g)), which blocks real use, not 2a.
-- [ ] Staging smoke after merge: generate a rights receipt through the SDK and fetch
-      it back, checking the hash.
+- [x] Staging smoke after merge (2026-12-06): a rights receipt generated through the
+      SDK in 2.6 s, read back with a matching hash; S3 VersionId present and S3's
+      ChecksumSHA256 equal to pdfSha256; requestKey replay and conflict; BOL refused.
 
 ## Owed to 2b
 

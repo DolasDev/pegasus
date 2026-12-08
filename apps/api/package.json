@@ -33,6 +33,7 @@
     "@aws-sdk/client-ssm": "^3.1161.0",
     "@aws-sdk/client-verifiedpermissions": "^3.1161.0",
     "@aws-sdk/s3-request-presigner": "^3.1161.0",
+    "@cantoo/pdf-lib": "2.11.1",
     "@cedar-policy/cedar-wasm": "^4.15.0",
     "@hono/node-server": "^1.19.17",
     "@hono/swagger-ui": "^0.6.2",
@@ -52,7 +53,7 @@
     "fast-xml-parser": "^5.11.2",
     "hono": "^4.13.16",
     "jose": "^6.2.14",
-    "pdfjs-dist": "^6.4.299",
+    "pdfjs-dist": "^6.5.438",
     "reflect-metadata": "^0.2.2",
     "sharp": "^0.35.5",
     "zod": "^4.6.7"

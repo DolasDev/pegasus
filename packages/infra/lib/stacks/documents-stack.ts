@@ -29,6 +29,11 @@ import { type Construct } from 'constructs'
 
 export class DocumentsStack extends cdk.Stack {
   public readonly bucket: s3.IBucket
+  /**
+   * Signed e-sign records (customer portal Phase 2b, plans/completed/esign.md
+   * E2): versioned, Object Lock in GOVERNANCE mode with a 3-year default.
+   */
+  public readonly signedRecordsBucket: s3.IBucket
   /** Synchronously invoked by the API's document generation (Phase 2). */
   public readonly renderFunction: lambda.IFunction
 
@@ -79,6 +84,42 @@ export class DocumentsStack extends cdk.Stack {
     })
 
     this.bucket = bucket
+
+    // ---------------------------------------------------------------------------
+    // Signed records (e-sign). A SEPARATE bucket because Object Lock applies to
+    // the whole bucket and can never be turned off again: the documents bucket
+    // holds drafts, uploads and 7-day blobs that must stay deletable.
+    //   - Object Lock GOVERNANCE, default retention 1095 days (D9: 3 years).
+    //     The API also sets an explicit retain-until on every put, so a record
+    //     knows its own date (and a tenant can later be given longer).
+    //     Governance, not Compliance (Steve, 2026-12-04): a principal with
+    //     s3:BypassGovernanceRetention can still remove a version, e.g. on a
+    //     court order; nothing in the app holds that permission.
+    //   - RETAIN on stack delete, like the documents bucket.
+    // ---------------------------------------------------------------------------
+    const signedRecordsBucket = new s3.Bucket(this, 'SignedRecordsBucket', {
+      bucketName: `pegasus-signed-records-${cdk.Stack.of(this).account}-${this.region}`,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      versioned: true,
+      enforceSSL: true,
+      objectLockEnabled: true,
+      objectLockDefaultRetention: s3.ObjectLockRetention.governance(cdk.Duration.days(1095)),
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      lifecycleRules: [
+        {
+          id: 'transition-to-intelligent-tiering',
+          enabled: true,
+          transitions: [
+            {
+              storageClass: s3.StorageClass.INTELLIGENT_TIERING,
+              transitionAfter: cdk.Duration.days(90),
+            },
+          ],
+        },
+      ],
+    })
+    this.signedRecordsBucket = signedRecordsBucket
 
     // ---------------------------------------------------------------------------
     // Converter Lambda — generates thumb + web variants from uploaded originals

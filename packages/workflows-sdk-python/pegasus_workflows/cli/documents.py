@@ -4,7 +4,10 @@
 generated yet; ``documents kind NAME`` prints one kind's data contract (JSON
 Schema) and a sample payload that renders. Both read the live API
 (``GET /api/v1/document-kinds``), so the contract is never older than the API
-you point at. Generate from a workflow with ``client.generate_document``.
+you point at. Generate from a workflow with ``client.generate_document``, then
+ask the customer to sign it with ``client.create_esign_task``.
+``documents signing-record ID`` shows a signed record (the id comes from the
+``document.signed`` event) with a 5-minute link to the signed copy.
 """
 
 from __future__ import annotations
@@ -21,7 +24,10 @@ __all__ = ["documents_app"]
 
 documents_app = typer.Typer(
     name="documents",
-    help="List the document kinds a workflow can generate, with their data contracts.",
+    help=(
+        "List the document kinds a workflow can generate, with their data contracts, "
+        "and read signed records (e-sign)."
+    ),
     no_args_is_help=True,
     add_completion=False,
 )
@@ -91,3 +97,27 @@ def documents_kind_command(
     typer.echo(json.dumps(entry.get("schema"), indent=2))
     typer.echo("Sample:")
     typer.echo(json.dumps(entry.get("sample"), indent=2))
+
+
+@documents_app.command("signing-record")
+def documents_signing_record_command(
+    signing_record_id: str = typer.Argument(
+        ..., help="The signing record id (payload.signingRecordId of document.signed)."
+    ),
+    token: str = token_option(),
+    base_url: str = base_url_option(),
+    profile: str = profile_option(),
+) -> None:
+    """Show a signed e-sign record (who signed, how, hashes) and a link to the signed copy.
+
+    The signed copy is the original with the customer's values stamped on and a
+    completion certificate appended, kept under Object Lock for 3 years. The link
+    expires in 5 minutes. Needs ReadSigningRecord.
+    """
+    client = _client(token, base_url, profile)
+    try:
+        record: dict[str, Any] = client.get_signing_record(signing_record_id)
+    except PegasusApiError as exc:
+        typer.secho(f"failed: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(json.dumps(record, indent=2))

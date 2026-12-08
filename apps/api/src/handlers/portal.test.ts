@@ -220,7 +220,9 @@ describe.skipIf(!hasDb)('customer portal (integration)', () => {
     expect((await otp(token)).status).toBe(200)
     expect(emails.at(-1)!.to).toBe('new.address@portal.test')
 
-    const audit = await db.portalAudit.findMany({ where: { action: 'contact.changed' } })
+    const audit = await db.portalAudit.findMany({
+      where: { action: 'contact.changed', link: { tenantId: tenantA } },
+    })
     expect(audit).toHaveLength(1)
     expect(audit[0]!.detail).toMatchObject({
       from: { email: EMAIL },
@@ -316,15 +318,27 @@ describe.skipIf(!hasDb)('customer portal (integration)', () => {
           title: 'Done already',
           status: 'completed',
         },
+        {
+          tenantId: tenantA,
+          linkId: link.id,
+          kind: 'esign',
+          title: 'Withdrawn',
+          status: 'cancelled',
+        },
       ],
     })
     const res = await home(token, session)
     expect(res.status).toBe(200)
+    // A signed e-sign task stays listed (its signed copy is downloaded from it);
+    // a cancelled one doesn't.
     expect(await data(res)).toMatchObject({
       company: { name: 'Acme Movers' },
       order: { reference: '9100' },
       customer: { name: 'Jane Customer' },
-      tasks: [{ kind: 'esign', title: 'Sign your estimate' }],
+      tasks: [
+        { kind: 'esign', status: 'open', title: 'Sign your estimate' },
+        { kind: 'esign', status: 'completed', title: 'Done already' },
+      ],
     })
 
     const audit = await db.portalAudit.findMany({
@@ -367,7 +381,11 @@ describe.skipIf(!hasDb)('customer portal (integration)', () => {
       { requestContext: { http: { sourceIp: '198.51.100.20' } } },
     )
     expect(res.status).toBe(200)
-    const row = await db.portalAudit.findFirstOrThrow({ where: { action: 'otp.sent' } })
+    // Scoped to this tenant's link: other test files (e-sign) write otp.sent rows
+    // concurrently.
+    const row = await db.portalAudit.findFirstOrThrow({
+      where: { action: 'otp.sent', link: { tenantId: tenantA } },
+    })
     expect(row.ip).toBe('198.51.100.20')
   })
 

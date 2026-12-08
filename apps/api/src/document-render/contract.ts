@@ -69,7 +69,7 @@ export type PlatformTemplateKind = (typeof PLATFORM_TEMPLATE_KINDS)[number]
 /**
  * Render a PLATFORM template by kind. Only the render Lambda's bundle carries
  * the platform templates, so the API names the kind instead of sending files
- * (plans/in-progress/document-generation-api.md K3). The renderer expands it
+ * (plans/completed/document-generation-api.md K3). The renderer expands it
  * into a RenderRequest with entry `main.typ`.
  */
 export const PlatformRenderRequest = z
@@ -98,6 +98,13 @@ export const EsignField = z
     required: z.boolean(),
     /** Who completes it; the customer portal shows only `shipper` fields. */
     signer: z.enum(['shipper', 'carrier']),
+    /**
+     * When it is completed. `pre-move` fields are signed remotely in the
+     * customer portal; `origin` / `destination` fields are signed in person
+     * (on paper until the driver-app phase). Absent on documents rendered
+     * before 2b: read it with `fieldStage()`, which defaults to `pre-move`.
+     */
+    stage: z.enum(['pre-move', 'origin', 'destination']).optional(),
     page: z.number().int().positive(),
     x: z.number().nonnegative(),
     y: z.number().nonnegative(),
@@ -131,6 +138,10 @@ export type RenderErrorCode =
   | 'TIMEOUT'
   | 'MEMORY_LIMIT'
   | 'RENDERER_CRASHED'
+  /** Stamp: the original's bytes don't hash to the pdfSha256 sent with them. */
+  | 'ORIGINAL_MISMATCH'
+  /** Stamp: a placement doesn't fit the original (page missing or a different size). */
+  | 'PLACEMENT_INVALID'
 
 /** What one compile produces (child process → parent). */
 export interface CompileSuccess {
@@ -167,6 +178,145 @@ export interface RenderSuccess extends CompileSuccess {
 }
 
 export type RenderResult = RenderSuccess | RenderFailure
+
+export type FieldStage = NonNullable<EsignField['stage']>
+
+/** A field's stage; documents rendered before 2b carry none and are all pre-move. */
+export function fieldStage(f: Pick<EsignField, 'stage'>): FieldStage {
+  return f.stage ?? 'pre-move'
+}
+
+// ── Stamping (customer portal Phase 2b, plans/completed/esign.md E8) ────────
+//
+// The API sends the ORIGINAL PDF, the fields to fill with their values, the
+// adopted signature and the completion-certificate data. The renderer compiles
+// a "stamp sheet" (one page per value, sized to its box, plus the certificate
+// pages) with Typst, then overlays each sheet page onto the original at its
+// box with pdf-lib and appends the certificate. Drawn signatures arrive as
+// vector strokes, never image bytes, so nothing here decodes a customer image.
+
+export const STAMP_LIMITS = {
+  maxStrokes: 60,
+  maxPoints: 2000,
+  maxNameLength: 100,
+  maxTextLength: 500,
+  maxAuditEvents: 200,
+} as const
+
+const Unit = z.number().min(0).max(1)
+
+export const Adoption = z.discriminatedUnion('method', [
+  z
+    .object({
+      method: z.literal('typed'),
+      /** Shown in the script font as the signature. */
+      name: z.string().trim().min(1).max(STAMP_LIMITS.maxNameLength),
+    })
+    .strict(),
+  z
+    .object({
+      method: z.literal('drawn'),
+      /** Width / height of the canvas the strokes were drawn on. */
+      aspect: z.number().min(0.5).max(12),
+      /** Polylines; each point is [x, y] in 0..1 of the canvas, y down. */
+      strokes: z
+        .array(z.array(z.tuple([Unit, Unit])).min(1))
+        .min(1)
+        .max(STAMP_LIMITS.maxStrokes)
+        .refine(
+          (s) => s.reduce((n, stroke) => n + stroke.length, 0) <= STAMP_LIMITS.maxPoints,
+          `at most ${STAMP_LIMITS.maxPoints} points in all`,
+        ),
+    })
+    .strict(),
+])
+export type Adoption = z.infer<typeof Adoption>
+
+/** The value stamped into one field box. */
+export const StampValue = z.discriminatedUnion('kind', [
+  /** The adopted signature. */
+  z.object({ kind: z.literal('signature') }).strict(),
+  z.object({ kind: z.literal('initials'), text: z.string().trim().min(1).max(8) }).strict(),
+  z.object({ kind: z.literal('text'), text: z.string().max(STAMP_LIMITS.maxTextLength) }).strict(),
+  /** A selected choice option: a tick. Unselected options are not stamped. */
+  z.object({ kind: z.literal('tick') }).strict(),
+])
+export type StampValue = z.infer<typeof StampValue>
+
+export const StampPlacement = z.object({ field: EsignField, value: StampValue }).strict()
+export type StampPlacement = z.infer<typeof StampPlacement>
+
+export const CertificateEvent = z
+  .object({
+    at: z.string().max(40),
+    action: z.string().max(80),
+    ip: z.string().max(64).nullable(),
+    userAgent: z.string().max(512).nullable(),
+  })
+  .strict()
+
+/** Everything the completion certificate prints. All strings are pre-formatted. */
+export const CertificateData = z
+  .object({
+    company: z.string().max(200),
+    documentTitle: z.string().max(200),
+    documentId: z.string().max(64),
+    signingRecordId: z.string().max(64),
+    originalSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    signer: z
+      .object({
+        name: z.string().max(200),
+        verifiedBy: z.string().max(80),
+        verifiedTo: z.string().max(254),
+      })
+      .strict(),
+    consent: z
+      .object({
+        version: z.string().max(80),
+        textSha256: z.string().regex(/^[0-9a-f]{64}$/),
+        acceptedAt: z.string().max(40),
+      })
+      .strict(),
+    adoptionMethod: z.enum(['typed', 'drawn']),
+    signedAt: z.string().max(40),
+    /** Which parties' fields this signing completed, e.g. ["shipper"]. */
+    signers: z.array(z.string().max(40)).min(1).max(4),
+    /** Fields NOT completed by this signing (e.g. carrier, origin), listed so no one reads it as fully executed. */
+    notCompleted: z.array(z.string().max(200)).max(100),
+    events: z.array(CertificateEvent).max(STAMP_LIMITS.maxAuditEvents),
+  })
+  .strict()
+export type CertificateData = z.infer<typeof CertificateData>
+
+export const StampRequest = z
+  .object({
+    stamp: z
+      .object({
+        pdfBase64: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/, 'invalid base64'),
+        /** Hex SHA-256 the API read the original as; re-checked here. */
+        pdfSha256: z.string().regex(/^[0-9a-f]{64}$/),
+        placements: z.array(StampPlacement).min(1).max(100),
+        adoption: Adoption,
+        certificate: CertificateData,
+        /** Unix seconds, written as the PDF modification date. */
+        creationTimestamp: z.number().int().nonnegative(),
+      })
+      .strict(),
+  })
+  .strict()
+export type StampRequest = z.infer<typeof StampRequest>
+
+export interface StampSuccess {
+  ok: true
+  pdfBase64: string
+  /** Hex SHA-256 of the signed PDF. */
+  sha256: string
+  pageCount: number
+  /** Pages appended for the completion certificate. */
+  certificatePages: number
+}
+
+export type StampResult = StampSuccess | RenderFailure
 
 export function failure(
   code: RenderErrorCode,

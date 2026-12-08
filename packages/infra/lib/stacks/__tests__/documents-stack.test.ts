@@ -12,8 +12,8 @@ function synth() {
 }
 
 describe('DocumentsStack — bucket', () => {
-  it('creates exactly one S3 bucket', () => {
-    synth().resourceCountIs('AWS::S3::Bucket', 1)
+  it('creates two S3 buckets: documents and signed records', () => {
+    synth().resourceCountIs('AWS::S3::Bucket', 2)
   })
 
   it('blocks all public access', () => {
@@ -234,5 +234,56 @@ describe('DocumentsStack — document render Lambda sandbox', () => {
       },
     ])
     expect(ofType('AWS::EC2::SecurityGroupEgress')).toEqual([])
+  })
+})
+
+describe('DocumentsStack — signed-records bucket (e-sign, plans/completed/esign.md E2)', () => {
+  const signedBucket = (t: Template) => {
+    const found = Object.entries(t.findResources('AWS::S3::Bucket')).filter(([id]) =>
+      id.startsWith('SignedRecordsBucket'),
+    )
+    expect(found).toHaveLength(1)
+    return found[0]!
+  }
+
+  it('is versioned with Object Lock in GOVERNANCE mode, 1095 days by default', () => {
+    const [, bucket] = signedBucket(synth())
+    expect(bucket.Properties).toMatchObject({
+      VersioningConfiguration: { Status: 'Enabled' },
+      ObjectLockEnabled: true,
+      ObjectLockConfiguration: {
+        ObjectLockEnabled: 'Enabled',
+        Rule: { DefaultRetention: { Mode: 'GOVERNANCE', Days: 1095 } },
+      },
+    })
+  })
+
+  it('is encrypted, private, retained on stack delete, and has no CORS or expiry', () => {
+    const [, bucket] = signedBucket(synth())
+    expect(bucket.DeletionPolicy).toBe('Retain')
+    expect(bucket.Properties.BucketEncryption).toBeDefined()
+    expect(bucket.Properties.PublicAccessBlockConfiguration).toMatchObject({
+      BlockPublicAcls: true,
+      BlockPublicPolicy: true,
+      IgnorePublicAcls: true,
+      RestrictPublicBuckets: true,
+    })
+    expect(bucket.Properties.CorsConfiguration).toBeUndefined()
+    const rules = (bucket.Properties.LifecycleConfiguration?.Rules ?? []) as Record<
+      string,
+      unknown
+    >[]
+    expect(rules.some((r) => 'ExpirationInDays' in r || 'NoncurrentVersionExpiration' in r)).toBe(
+      false,
+    )
+  })
+
+  it('enforces SSL', () => {
+    const t = synth()
+    const [id] = signedBucket(t)
+    const policies = Object.values(t.findResources('AWS::S3::BucketPolicy')).filter(
+      (p) => JSON.stringify(p.Properties.Bucket) === JSON.stringify({ Ref: id }),
+    )
+    expect(JSON.stringify(policies)).toContain('aws:SecureTransport')
   })
 })
