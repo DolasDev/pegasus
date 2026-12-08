@@ -52,6 +52,11 @@ let pdfjs: PdfJs
 let receipt: RenderSuccess
 
 beforeAll(async () => {
+  // pdf.js 6 draws with Path2D; it must find @napi-rs/canvas's before it loads
+  // (as in lib/document-transcode.ts), or the native fill() rejects its paths.
+  const canvasLib = await import('@napi-rs/canvas')
+  const g = globalThis as unknown as Record<string, unknown>
+  for (const name of ['Path2D', 'DOMMatrix', 'ImageData'] as const) g[name] ??= canvasLib[name]
   pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const r = await renderDocument(
     {
@@ -106,6 +111,40 @@ const inBox = (run: { x: number; y: number }, f: EsignField) => {
   return run.x >= f.x - 1 && run.x <= f.x + f.w && run.y >= bottom - 1 && run.y <= bottom + f.h
 }
 
+/** A page rendered to RGBA at `scale` px per point (pdf.js + @napi-rs/canvas). */
+async function rasterize(pdfBase64: string, pageNo: number, scale: number) {
+  const canvasLib = await import('@napi-rs/canvas')
+  const task = pdfjs.getDocument({ data: new Uint8Array(Buffer.from(pdfBase64, 'base64')) })
+  const doc = await task.promise
+  const page = await doc.getPage(pageNo)
+  const vp = page.getViewport({ scale })
+  const cv = canvasLib.createCanvas(Math.ceil(vp.width), Math.ceil(vp.height))
+  const ctx = cv.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, cv.width, cv.height)
+  await page.render({ canvas: null, canvasContext: ctx as never, viewport: vp }).promise
+  const img = ctx.getImageData(0, 0, cv.width, cv.height)
+  await task.destroy()
+  return { data: img.data, width: cv.width }
+}
+
+/** Pixels that differ between two renders inside a top-left-origin rect (points). */
+function changedPixels(
+  a: { data: Uint8ClampedArray; width: number },
+  b: { data: Uint8ClampedArray; width: number },
+  rect: { x: number; y: number; w: number; h: number },
+  scale: number,
+) {
+  let n = 0
+  for (let y = Math.floor(rect.y * scale); y < Math.ceil((rect.y + rect.h) * scale); y++) {
+    for (let x = Math.floor(rect.x * scale); x < Math.ceil((rect.x + rect.w) * scale); x++) {
+      const i = (y * a.width + x) * 4
+      if (Math.abs(a.data[i]! - b.data[i]!) + Math.abs(a.data[i + 2]! - b.data[i + 2]!) > 60) n++
+    }
+  }
+  return n
+}
+
 describe('stampDocument (child process)', () => {
   it('stamps typed signature, initials and date inside their boxes and appends the certificate', async () => {
     const sig = byId('shipper.signature')
@@ -140,6 +179,72 @@ describe('stampDocument (child process)', () => {
     expect(certText).toContain('Certificate of completion')
     expect(certText).toContain(receipt.sha256)
     expect(certText).toContain('otp.verified')
+  }, 60_000)
+
+  it('prints every field label in the top strip the stamp leaves clear, whatever the layout', async () => {
+    // The initials boxes sit in `grid(align: horizon)`; the label must not
+    // inherit that and drift down into the stamp's area (seen on staging).
+    const { runs } = await textRuns(receipt.pdfBase64, 1)
+    const labelled = receipt.fields.filter((f) => f.label.trim() !== '' && f.page === 1)
+    expect(labelled.map((f) => f.id)).toContain('agreement.initials')
+    for (const f of labelled) {
+      const top = f.pageHeight - f.y
+      const run = runs.find(
+        (r) =>
+          r.str.trim() === f.label.trim() &&
+          r.x >= f.x &&
+          r.x <= f.x + f.w &&
+          r.y < top &&
+          r.y > top - f.h,
+      )
+      expect(run, f.id).toBeDefined()
+      // The baseline of a 7pt label padded 3pt sits ~8.5pt below the box top.
+      expect(top - run!.y, f.id).toBeLessThan(11)
+    }
+  })
+
+  it("keeps script initials and a typed signature out of their boxes' printed labels", async () => {
+    const sig = byId('shipper.signature')
+    const ini = byId('agreement.initials')
+    // Great Vibes capitals have tall swashes; "SD" overlapped the label on staging.
+    const r = await stampDocument(
+      stampReq(
+        [
+          { field: sig, value: { kind: 'signature' } },
+          { field: ini, value: { kind: 'initials', text: 'SD' } },
+        ],
+        { method: 'typed', name: 'Shelby Kingsley-Dolo' },
+      ),
+      { child },
+    )
+    expect(r).toMatchObject({ ok: true })
+    const scale = 3
+    const before = await rasterize(receipt.pdfBase64, ini.page, scale)
+    const after = await rasterize((r as StampSuccess).pdfBase64, ini.page, scale)
+    for (const f of [ini, sig]) {
+      // The label strip: everything above the stamp's top inset, inside the stroke.
+      const strip = { x: f.x + 1, y: f.y + 1, w: f.w - 2, h: 11 }
+      expect(changedPixels(before, after, strip, scale), f.id).toBe(0)
+      // ...and the value did land in the box below it.
+      const body = { x: f.x + 1, y: f.y + 12, w: f.w - 2, h: f.h - 13 }
+      expect(changedPixels(before, after, body, scale), f.id).toBeGreaterThan(20)
+    }
+  }, 60_000)
+
+  it("prints the document's shipper name on the certificate only when it differs from the signer", async () => {
+    const sig = byId('shipper.signature')
+    const certText = async (extra: Partial<CertificateData>) => {
+      const req = stampReq([{ field: sig, value: { kind: 'signature' } }])
+      req.stamp.certificate = { ...req.stamp.certificate, ...extra }
+      const r = await stampDocument(req, { child })
+      expect(r).toMatchObject({ ok: true })
+      const cert = await textRuns((r as StampSuccess).pdfBase64, receipt.pageCount + 1)
+      return cert.runs.map((x) => x.str).join(' ')
+    }
+    const differs = await certText({ printedName: 'Jane Q. Customer' })
+    expect(differs).toContain('Name printed on the document')
+    expect(differs).toContain('differs from the verified signer')
+    expect(await certText({})).not.toContain('Name printed on the document')
   }, 60_000)
 
   it('stamps a drawn signature from strokes', async () => {

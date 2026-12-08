@@ -4451,3 +4451,16 @@ S3 refuses a PutObject to an Object Lock bucket without `Content-MD5` or
 `ChecksumAlgorithm: 'SHA256'` alongside your own `ChecksumSHA256`. Setting
 `ObjectLockMode`/`ObjectLockRetainUntilDate` on the put also needs
 `s3:PutObjectRetention` (apps/api/src/lib/esign/deps.ts).
+
+## A Typst `box` inherits the surrounding alignment; pin e-sign labels with `place`
+
+A field box placed in `grid(align: horizon)` centres its flowed content, so the stdlib's
+"Initials" label drifted to mid-box and the signed copy's stamp (which keeps only the top
+11pt clear, `LABEL_STRIP_PT` in document-render/stamp.ts) drew over it. Staging smoke,
+2026-12-07. The stdlib now uses `place(top + left, ...)` for the label, and stamp.test.ts
+checks every labelled field's baseline sits in the top strip. Anything the stamp's geometry
+assumes about a box must be `place`d, not flowed.
+
+Also: in a pdf.js + @napi-rs/canvas test, install the canvas's `Path2D`/`DOMMatrix`/
+`ImageData` globals _before_ importing pdf.js, or rendering throws "Value is none of these
+types `String`, `Path`".

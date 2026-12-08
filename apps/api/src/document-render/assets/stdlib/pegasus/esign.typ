@@ -69,6 +69,9 @@
           pageHeight: page.height.pt(),
         )) <esign>]
     })
-    pad(3pt, text(7pt, fill: luma(100), shown))
+    // Pinned top-left, not flowed: a box inherits the surrounding alignment
+    // (e.g. `grid(align: horizon)`), which would centre the label right where
+    // the signed copy stamps the value. The stamp keeps the top 11pt clear.
+    place(top + left, pad(3pt, text(7pt, fill: luma(100), shown)))
   })
 }

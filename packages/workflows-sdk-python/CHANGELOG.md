@@ -3,6 +3,22 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.77.1
+
+### Added
+
+- `create_esign_task` results now carry `warnings`: `SIGNER_NAME_MISMATCH` (with
+  `documentName`, `contactName`) when the shipper name printed on the document isn't the
+  portal link's contact, ignoring case, spacing and punctuation. The task is still created;
+  the signed copy's certificate then shows both names. Documented in the method, the README
+  and OpenAPI. Documents generated before this release carry no printed name and never warn.
+
+### Fixed
+
+- Box labels on generated documents (e.g. "Initials") are pinned to the box's top-left
+  corner. In a vertically centred layout they drifted down, and the signed copy's stamped
+  initials overlapped them. Regenerate affected documents to pick it up.
+
 ## 0.77.0
 
 ### Added — e-sign in the customer portal

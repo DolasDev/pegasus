@@ -26,6 +26,7 @@ import { emitDomainEvent } from '../domain-events'
 import { emailHint, phoneHint } from '../portal-access'
 import { logger } from '../logger'
 import { disclosureFor, DISCLOSURE_VERSION } from './disclosure'
+import { nameMismatch } from './names'
 import {
   type SubmittedValues,
   buildPlacements,
@@ -134,6 +135,8 @@ export async function createEsignTask(
     )
   }
   bolGuards(doc, now)
+  const mismatch = nameMismatch(doc.shipperName, input.link.contactName)
+  const warnings = mismatch ? [mismatch] : []
 
   return db.$transaction(async (tx) => {
     // Serialise ensures for one (link, document) so a retry race makes one task.
@@ -147,7 +150,7 @@ export async function createEsignTask(
         status: { in: ['open', 'completed'] },
       },
     })
-    if (existing) return { task: existing, document: doc, created: false }
+    if (existing) return { task: existing, document: doc, created: false, warnings }
     const task = await tx.portalTask.create({
       data: {
         tenantId: input.tenantId,
@@ -163,10 +166,16 @@ export async function createEsignTask(
         linkId: input.link.id,
         action: 'task.created',
         actor: 'caller',
-        detail: { by: input.by, taskId: task.id, documentId: doc.id, kind: doc.kind },
+        detail: {
+          by: input.by,
+          taskId: task.id,
+          documentId: doc.id,
+          kind: doc.kind,
+          ...(mismatch ? { warning: mismatch.code } : {}),
+        },
       },
     })
-    return { task, document: doc, created: true }
+    return { task, document: doc, created: true, warnings }
   })
 }
 
@@ -491,6 +500,9 @@ export async function signTask(
       documentId: doc.id,
       signingRecordId: recordId,
       originalSha256: doc.pdfSha256,
+      ...(nameMismatch(doc.shipperName, link.contactName)
+        ? { printedName: doc.shipperName!.slice(0, 200) }
+        : {}),
       signer: {
         name: link.contactName.slice(0, 200),
         verifiedBy: dest,

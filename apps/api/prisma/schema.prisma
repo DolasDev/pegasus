@@ -4771,6 +4771,10 @@ model GeneratedDocument {
   /// The agreed load date a bill of lading carries (its `bol.loadDate`): the
   /// 375.505(h) 3-day rule reads it from here, i.e. from what was rendered.
   loadDate               DateTime? @map("load_date") @db.Date
+  /// The shipper's name as printed (`shipper.name`). E-sign compares it with
+  /// the portal contact who signs: a mismatch warns, and the certificate shows
+  /// both. Null for documents generated before it was stored.
+  shipperName            String?   @map("shipper_name")
 
   s3Key       String @map("s3_key")
   s3VersionId String @map("s3_version_id")

@@ -274,6 +274,12 @@ export function loadDateOf(kind: PlatformTemplateKind, data: unknown): string | 
   return typeof d === 'string' ? d : null
 }
 
+/** The shipper's name as the document prints it (every kind has `shipper.name`). */
+export function shipperNameOf(data: unknown): string | null {
+  const n = (data as { shipper?: { name?: unknown } } | null)?.shipper?.name
+  return typeof n === 'string' && n.trim() !== '' ? n : null
+}
+
 /** Validate a caller's data against a kind's contract. */
 export function validateKindData(kind: PlatformTemplateKind, data: unknown): ValidateResult {
   const k = DOCUMENT_KINDS[kind]
