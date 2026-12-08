@@ -178,13 +178,15 @@ const pegiiTokenIssuer = envName === 'dev' ? undefined : PEGII_TOKEN_ISSUER[envN
 // default) tool-use call from 248812875460 succeeded. Prod stays off.
 const assistantEnabled = envName === 'staging'
 
-// ── Tenant custom events (staging only, for now) ─────────────────────────────
+// ── Tenant custom events (staging + prod) ────────────────────────────────────
 // Ungates CUSTOM_EVENTS_ENABLED on the api Lambda: the event-type registry and
 // emit_event. The billing readiness sweep (plans/todo/
 // billing-readiness-followups.md) emits one `billing.delivery_due` per order to
-// start a keyed durable Workflow. Staging first (Steve, 2026-11-22); prod — where
-// RVS lives — flips after the staging proof, with approval.
-const customEventsEnabled = envName === 'staging'
+// start a keyed durable Workflow. Staging since 2026-11-22; prod since 2026-12-08
+// (Steve), for RVS — which lives only in prod. Inert until a tenant registers a
+// type (ManageEventTypes: workflow_developer / tenant_admin). Asserted per env in
+// lib/stacks/__tests__/env-feature-flags.test.ts.
+const customEventsEnabled = envName === 'staging' || envName === 'prod'
 
 // Alarm (and support alert) notifications go to a human on staging + prod; dev
 // stays silent. Overridable per-synth via `-c alarmEmail=...`. NOTE: each SNS
