@@ -1,5 +1,8 @@
 # Local Dispatch — writes (Phases 2 and 3)
 
+**Status: PARKED (Steve, 2026-12-08)** — waiting on design feedback on the Phase 1 board. Don't
+start Phase 2 until that feedback is in; it may change the board before any writes are added.
+
 **Branch:** not started. **Goal:** let dispatchers edit a local job's needs (Phase 2) and then its
 crew and equipment (Phase 3) from Operations → Local Dispatch, writing back to legacy MoveManager.
 
