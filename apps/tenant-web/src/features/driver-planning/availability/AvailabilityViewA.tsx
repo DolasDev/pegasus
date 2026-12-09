@@ -37,11 +37,9 @@ import { formatDateShort } from '@/features/driver-planning/utils/format-date'
 import { smsDriver } from '@/features/driver-planning/utils/sms-driver'
 import { HoverToolTip } from '@/features/driver-planning/containers/ToolTips'
 import {
-  CONFIRMED_AVAILABILITY_TIER,
-  NO_CONFIDENCE,
   driverReportHintLabel,
-  driverReportedTier,
   getConfidenceTier,
+  getReadyTier,
   type ConfidenceTier,
 } from '@/features/driver-planning/utils/confidence-tier'
 import { Select } from '@/features/driver-planning/components/Select'
@@ -230,15 +228,6 @@ function DeliveryLine({
 // cells never mix sources. `kind` is the `data-ready-tier` marker.
 function getReadyDisplay(driver: DriverPlanningRow): ReadyDisplay<Delivery> {
   return resolveReadyDisplay(driver)
-}
-
-/** The Ready Date icon. Activity rungs speak the same glyph vocabulary as the
- *  delivery rows below and the planning screen's Gantt; the planner's entry
- *  and the driver's report each keep a glyph of their own. */
-function readyTierFor(display: ReadyDisplay<Delivery>): ConfidenceTier {
-  if (display.kind === 'confirmed') return CONFIRMED_AVAILABILITY_TIER
-  if (display.kind === 'driver') return driverReportedTier(display.driverReport?.reportedAt ?? null)
-  return display.source ? getConfidenceTier(display.source) : NO_CONFIDENCE
 }
 
 /** A small muted phone beside the planner's date when it is hiding a report
@@ -660,7 +649,7 @@ function DriverRow({ driver }: { driver: DriverPlanningRow }) {
             data-ready-tier={display.kind}
             onClick={() => startLinkedEdit('date')}
           >
-            <ReadyTierIcon tier={readyTierFor(display)} />
+            <ReadyTierIcon tier={getReadyTier(display)} />
             {display.date ? formatMonthDay(display.date) : '-'}
             <DriverReportHint display={display} />
           </span>

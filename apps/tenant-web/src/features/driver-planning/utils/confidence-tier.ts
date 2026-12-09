@@ -9,7 +9,7 @@
 // rendered the truck — the two strongest signals read backwards. Change a
 // glyph here, not in a view.
 // ---------------------------------------------------------------------------
-import type { DriverReadyReport } from '@pegasus/longhaul-contracts'
+import type { DriverReadyReport, ReadyDisplay } from '@pegasus/longhaul-contracts'
 import type { Delivery } from '@/api/queries/driver-planning'
 
 export interface ConfidenceTier {
@@ -74,6 +74,18 @@ export function driverReportHintLabel(report: DriverReadyReport): string {
     when ? ` (${when})` : '',
     " — dispatch's date is shown",
   ].join('')
+}
+
+/**
+ * The Ready Date icon for a resolved ready display (resolveReadyDisplay). The
+ * planner's entry and the driver's report each keep their own glyph; the
+ * activity rungs use the activity's confidence glyph. Both Availability views
+ * call this, so they can't drift apart.
+ */
+export function getReadyTier(display: ReadyDisplay<Delivery>): ConfidenceTier {
+  if (display.kind === 'confirmed') return CONFIRMED_AVAILABILITY_TIER
+  if (display.kind === 'driver') return driverReportedTier(display.driverReport?.reportedAt ?? null)
+  return display.source ? getConfidenceTier(display.source) : NO_CONFIDENCE
 }
 
 export function getConfidenceTier(d: Delivery): ConfidenceTier {

@@ -6,6 +6,7 @@ import {
   driverReportedTier,
   driverReportHintLabel,
   getConfidenceTier,
+  getReadyTier,
 } from './confidence-tier'
 
 function activity(overrides?: Partial<Delivery>): Delivery {
@@ -142,5 +143,36 @@ describe('driverReportHintLabel', () => {
     expect(
       driverReportHintLabel({ date: '2026-12-18', state: null, city: null, reportedAt: null }),
     ).toBe("Driver reported 12/18 — dispatch's date is shown")
+  })
+})
+
+// Both Availability views pick the Ready Date icon through this one function,
+// so they can't drift apart again.
+describe('getReadyTier', () => {
+  const base = { date: '2026-06-02', state: 'TX', city: 'Dallas', driverReport: null }
+
+  it('uses the planner glyph for a planner entry', () => {
+    expect(getReadyTier({ ...base, kind: 'confirmed', source: null })).toBe(
+      CONFIRMED_AVAILABILITY_TIER,
+    )
+  })
+
+  it("uses the driver's phone for a driver report", () => {
+    const tier = getReadyTier({
+      ...base,
+      kind: 'driver',
+      source: null,
+      driverReport: { date: '2026-06-02', state: 'TX', city: 'Dallas', reportedAt: null },
+    })
+    expect(tier.icon).toBe('fa-mobile-screen')
+  })
+
+  it("uses the source activity's glyph on the activity rungs", () => {
+    const source = activity({ actualDate: '2026-06-15' })
+    expect(getReadyTier({ ...base, kind: 'actual', source }).icon).toBe('fa-truck-moving')
+  })
+
+  it('has no icon when there is no source', () => {
+    expect(getReadyTier({ ...base, kind: 'none', date: null, source: null })).toBe(NO_CONFIDENCE)
   })
 })

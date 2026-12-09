@@ -30,11 +30,8 @@ import {
 } from '@/api/queries/driver-planning'
 import { HoverToolTip } from '@/features/driver-planning/containers/ToolTips'
 import {
-  CONFIRMED_AVAILABILITY_TIER,
-  NO_CONFIDENCE,
   driverReportHintLabel,
-  driverReportedTier,
-  getConfidenceTier,
+  getReadyTier,
   type ConfidenceTier,
 } from '@/features/driver-planning/utils/confidence-tier'
 import { Select } from '@/features/driver-planning/components/Select'
@@ -125,14 +122,6 @@ function wgsGlyph(v: boolean | null): string {
 // report, then the final activity on the latest committed trip.
 function getReadyDisplay(driver: DriverPlanningRow): ReadyDisplay<Delivery> {
   return resolveReadyDisplay(driver)
-}
-
-/** Activity rungs use the shared confidence glyphs; the planner's entry and
- *  the driver's report each keep their own. */
-function readyTierFor(display: ReadyDisplay<Delivery>): ConfidenceTier {
-  if (display.kind === 'confirmed') return CONFIRMED_AVAILABILITY_TIER
-  if (display.kind === 'driver') return driverReportedTier(display.driverReport?.reportedAt ?? null)
-  return display.source ? getConfidenceTier(display.source) : NO_CONFIDENCE
 }
 
 /** A small muted phone beside the planner's date when it is hiding a report
@@ -447,7 +436,7 @@ function DriverRow({ driver, stateList }: { driver: DriverPlanningRow; stateList
             data-ready-tier={display.kind}
             onClick={() => startEdit('emptyDate')}
           >
-            <ReadyTierIcon tier={readyTierFor(display)} />
+            <ReadyTierIcon tier={getReadyTier(display)} />
             {display.date ? formatMonthDay(display.date) : '-'}
             <DriverReportHint display={display} />
           </span>
