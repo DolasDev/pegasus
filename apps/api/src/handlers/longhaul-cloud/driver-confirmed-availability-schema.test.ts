@@ -16,11 +16,13 @@ describe('ENSURE_CONFIRMED_TABLE_SQL', () => {
     expect(create).toContain(`${col} ${type} NULL`)
   })
 
+  // A plain substring check on whitespace-collapsed SQL (the ALTER lines are
+  // column-aligned with padding). No RegExp is built from the column type, so
+  // nothing in it needs escaping.
   it.each(columns)('adds %s to an existing table only when missing', (col, type) => {
-    expect(ENSURE_CONFIRMED_TABLE_SQL).toMatch(
-      new RegExp(
-        `IF COL_LENGTH\\('DriverConfirmedAvailability','${col}'\\)\\s+IS NULL ALTER TABLE DriverConfirmedAvailability ADD ${col} ${type.replace(/[()]/g, '\\$&')} NULL;`,
-      ),
+    const flat = ENSURE_CONFIRMED_TABLE_SQL.replace(/\s+/g, ' ')
+    expect(flat).toContain(
+      `IF COL_LENGTH('DriverConfirmedAvailability','${col}') IS NULL ALTER TABLE DriverConfirmedAvailability ADD ${col} ${type} NULL;`,
     )
   })
 })
