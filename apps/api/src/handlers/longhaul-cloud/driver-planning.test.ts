@@ -618,6 +618,29 @@ describe('GET longhaul/driver-planning — driver scoping', () => {
     expect(opts).toEqual({ params: [{ name: 'scopeDriverId', value: 4766 }] })
   })
 
+  it("driver: the overrides read is narrowed to the driver's own row too", async () => {
+    tenantUserFind.mockResolvedValue({ longhaulDriverId: 4766 })
+    findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
+    executeSqlMock.mockResolvedValue({ recordset: [], rowsAffected: [] })
+    await buildApp(['driver']).request('/onprem/longhaul/driver-planning')
+    const confirmed = executeSqlMock.mock.calls.find(([, sql]) =>
+      String(sql).includes('FROM DriverConfirmedAvailability\n'),
+    )!
+    expect(confirmed[1]).toMatch(/WHERE driver_id = @scopeDriverId/)
+    expect(confirmed[2]).toEqual({ params: [{ name: 'scopeDriverId', value: 4766 }] })
+  })
+
+  it('dispatcher: the overrides read covers every driver', async () => {
+    findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
+    executeSqlMock.mockResolvedValue({ recordset: [], rowsAffected: [] })
+    await buildApp().request('/onprem/longhaul/driver-planning')
+    const confirmed = executeSqlMock.mock.calls.find(([, sql]) =>
+      String(sql).includes('FROM DriverConfirmedAvailability\n'),
+    )!
+    expect(confirmed[1]).not.toMatch(/WHERE/)
+    expect(confirmed.length).toBe(2)
+  })
+
   it('unmapped non-ops user: empty response and no query', async () => {
     tenantUserFind.mockResolvedValue({ longhaulDriverId: null })
     findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })

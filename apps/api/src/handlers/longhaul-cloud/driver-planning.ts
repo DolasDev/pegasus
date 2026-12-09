@@ -400,7 +400,13 @@ export async function loadDriverPlanningRows(
   const confirmedByDriver = new Map<number, ConfirmedRow>()
   try {
     await executeSql(connectionString, ENSURE_CONFIRMED_TABLE_SQL)
-    const { recordset: confirmedRows } = await executeSql(connectionString, CONFIRMED_SQL)
+    // A driver-scoped read (the driver app) needs only the caller's own row.
+    const { recordset: confirmedRows } =
+      scope.kind === 'driver'
+        ? await executeSql(connectionString, `${CONFIRMED_SQL}WHERE driver_id = @scopeDriverId`, {
+            params: [{ name: 'scopeDriverId', value: scope.driverId }],
+          })
+        : await executeSql(connectionString, CONFIRMED_SQL)
     for (const row of confirmedRows as ConfirmedRow[]) {
       confirmedByDriver.set(row.driver_id, row)
     }
