@@ -360,11 +360,14 @@ describe('submit-eta', () => {
   it('covers order-assigned acts like local ones', () => {
     const tasks = evaluateDriverTasks(
       facts(
-        [pending({ source: 'order-assigned', itemKey: 'o', actCode: 'LOAD', tripId: null })],
+        // A trip id here would send the driver to a trip screen with no editor for this act.
+        [pending({ source: 'order-assigned', itemKey: 'o', actCode: 'LOAD', tripId: 12 })],
         {},
         only,
       ),
     )
-    expect(tasks).toHaveLength(1)
+    expect(tasks.map((t) => t.target)).toEqual([
+      { kind: 'enter-eta', itemKey: 'o', day: TODAY, tripId: null },
+    ])
   })
 })

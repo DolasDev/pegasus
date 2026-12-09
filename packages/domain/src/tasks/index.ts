@@ -206,7 +206,14 @@ function submitEta(f: DriverTaskFacts): TaskSpec[] {
       shipperName: a.shipperName,
       title: `Enter your arrival time for ${a.actName}`,
       due: addDays(a.day, -f.etaLeadDays),
-      target: { kind: 'enter-eta', itemKey: a.itemKey, day: a.day, tripId: a.tripId },
+      target: {
+        kind: 'enter-eta',
+        itemKey: a.itemKey,
+        day: a.day,
+        // Only a trip activity's ETA lives on the trip screen; anything else is
+        // edited in the itinerary editor, whatever trip it may sit near.
+        tripId: a.source === 'longhaul-activity' ? a.tripId : null,
+      },
     })
   }
   return out
