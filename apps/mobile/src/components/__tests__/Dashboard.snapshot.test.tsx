@@ -2,8 +2,10 @@ import React from 'react'
 import { render, waitFor, fireEvent } from '@testing-library/react-native'
 import DashboardScreen from '../../../app/(drawer)/index'
 import { getDriverMetrics } from '../../services/driverMetrics'
+import { getDriverReady } from '../../services/driverReady'
 
 jest.mock('../../services/driverMetrics')
+jest.mock('../../services/driverReady')
 jest.mock('../../utils/logger')
 // The notifications banner reads the session for its Fix action.
 jest.mock('../../context/AuthContext', () => ({
@@ -29,11 +31,38 @@ const mockMetrics = {
 
 const ok = (metrics: unknown) => ({ status: 'ok', metrics })
 const mock = getDriverMetrics as jest.Mock
+const readyMock = getDriverReady as jest.Mock
 
 describe('Driver Dashboard', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mock.mockResolvedValue(ok(mockMetrics))
+    readyMock.mockResolvedValue(null)
+  })
+
+  it("shows the driver's ready date card above the tiles", async () => {
+    readyMock.mockResolvedValue({
+      kind: 'confirmed',
+      date: '2026-12-20',
+      state: 'GA',
+      city: 'Atlanta',
+      driverReport: null,
+      canSubmit: false,
+    })
+    const { getByText } = render(<DashboardScreen />)
+    await waitFor(() => expect(getByText('READY FOR NEXT LOAD')).toBeTruthy())
+    expect(getByText('Atlanta, GA')).toBeTruthy()
+    expect(getByText('Set by dispatch')).toBeTruthy()
+    expect(getByText('Account Balance')).toBeTruthy()
+  })
+
+  it('keeps the dashboard when the ready date fails to load', async () => {
+    readyMock.mockRejectedValue(new Error('boom'))
+    const { getByText } = render(<DashboardScreen />)
+    await waitFor(() =>
+      expect(getByText("Couldn't load your ready date. Pull down to refresh.")).toBeTruthy(),
+    )
+    expect(getByText('Account Balance')).toBeTruthy()
   })
 
   it('renders metric tiles after loading', async () => {

@@ -44,9 +44,15 @@ import {
   getAppSettings,
   isDriverEtaEnabled,
   isDriverPaperworkEnabled,
+  isDriverReadyEnabled,
   isDriverWeightEnabled,
 } from '../lib/app-settings'
 import { sitePaperworkReady } from '../lib/driver-paperwork'
+import {
+  deleteDriverReadyHandler,
+  getDriverReadyHandler,
+  putDriverReadyHandler,
+} from './longhaul-cloud/driver-ready-report'
 import { resolvePegiiCaller } from '../lib/pegii-request-context'
 import { resolveDriverGateway } from '../gateways/driver-gateway.factory'
 import {
@@ -158,6 +164,8 @@ meHandler.get('/permissions', async (c) => {
 // weight on the shipment screen). `driverPaperworkEnabled` is
 // `operations.driverPaperworkSubmit` AND the site's MoveManager advertising
 // pegii.tasks.paperwork.v1, so an un-updated site never shows the button.
+// `driverReadyEnabled` is `operations.driverReadySubmission`: the app shows the
+// driver's ready date either way and offers "Update" only when it is true.
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -171,6 +179,7 @@ meHandler.get('/driver', async (c) => {
         driverEtaEnabled: false,
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
+        driverReadyEnabled: false,
       },
     })
   }
@@ -206,9 +215,17 @@ meHandler.get('/driver', async (c) => {
       driverEtaEnabled: settings ? isDriverEtaEnabled(settings) : false,
       driverWeightEnabled: settings ? isDriverWeightEnabled(settings) : false,
       driverPaperworkEnabled,
+      driverReadyEnabled: settings ? isDriverReadyEnabled(settings) : false,
     },
   })
 })
+
+// The driver's own Ready Date / State / City — what Operations → Availability
+// shows, plus the driver's report of it. See
+// handlers/longhaul-cloud/driver-ready-report.ts.
+meHandler.get('/driver/ready', getDriverReadyHandler)
+meHandler.put('/driver/ready', putDriverReadyHandler)
+meHandler.delete('/driver/ready', deleteDriverReadyHandler)
 
 // ---------------------------------------------------------------------------
 // GET /driver/metrics — the driver dashboard's numbers.

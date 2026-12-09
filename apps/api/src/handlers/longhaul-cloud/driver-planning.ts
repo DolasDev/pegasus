@@ -154,7 +154,8 @@ FROM ranked WHERE rn = 1;
 // try/catch by the caller for genuinely-absent tables on M2M-only tenants.
 const CONFIRMED_SQL = `
 SELECT driver_id, confirmed_date, confirmed_location, notes,
-       canada, california, rating, equipment, home_city, home_state, wgs
+       canada, california, rating, equipment, home_city, home_state, wgs,
+       driver_reported_date, driver_reported_location, driver_reported_at
 FROM DriverConfirmedAvailability
 `
 
@@ -203,6 +204,10 @@ interface ConfirmedRow {
   home_city: string | null
   home_state: string | null
   wgs: boolean | number | null
+  driver_reported_date?: string | null
+  driver_reported_location?: string | null
+  /** UTC; the executor may surface a datetime as a Date or an ISO string. */
+  driver_reported_at?: Date | string | null
 }
 
 interface Delivery {
@@ -222,7 +227,7 @@ interface Shipment extends Delivery {
   orderNum: number
 }
 
-interface DriverPlanningRow {
+export interface DriverPlanningRow {
   driverId: number
   driverName: string
   agentCode: string | null
@@ -233,6 +238,12 @@ interface DriverPlanningRow {
   confirmedAvailableDate: string | null
   confirmedAvailableLocation: string | null
   confirmedNotes: string | null
+  /** The driver's own ready-date report from the mobile app (ranked below confirmed*). */
+  driverReportedDate: string | null
+  /** "ST, City", the same format as confirmedAvailableLocation. */
+  driverReportedLocation: string | null
+  /** When the driver submitted the report (ISO, UTC). */
+  driverReportedAt: string | null
   canada: boolean
   california: boolean
   rating: number | null
@@ -284,6 +295,188 @@ function toTriBool(v: boolean | number | null | undefined): boolean | null {
   return null
 }
 
+function toIso(v: Date | string | null | undefined): string | null {
+  if (v == null) return null
+  return v instanceof Date ? v.toISOString() : v
+}
+
+/** Who the planning read covers: every driver, or one driver's own row. */
+export type DriverPlanningScope = { kind: 'all' } | { kind: 'driver'; driverId: number }
+
+/**
+ * The Availability board's rows. Shared by GET /driver-planning and the driver
+ * app's GET /me/driver/ready, so the app reads exactly what the board reads.
+ * Throws on a failed planning or deliveries query; the confirmed-availability
+ * read soft-fails to "no overrides".
+ */
+export async function loadDriverPlanningRows(
+  connectionString: string,
+  scope: DriverPlanningScope,
+): Promise<DriverPlanningRow[]> {
+  const { recordset } =
+    scope.kind === 'driver'
+      ? await executeSql(connectionString, `${PLANNING_SQL}  AND d.DRIVER_ID = @scopeDriverId`, {
+          params: [{ name: 'scopeDriverId', value: scope.driverId }],
+        })
+      : await executeSql(connectionString, PLANNING_SQL)
+  const rows = recordset as PlanningRow[]
+
+  // Round trip 2 — RDEL deliveries AND final-activity-per-shipment for every
+  // trip in the planning set, fetched as a single 2-statement batch. Skipped
+  // entirely when no driver has a current trip.
+  const tripIds = rows.map((r) => r.trip_id).filter((id): id is number => typeof id === 'number')
+  const deliveriesByTrip = new Map<number, Delivery[]>()
+  const shipmentsByTrip = new Map<number, Shipment[]>()
+  if (tripIds.length > 0) {
+    const batch = await executeSql(connectionString, buildDeliveriesSql(tripIds))
+    // Defensive: a single-statement executor response (legacy / mocked) only
+    // sets `recordset`; treat it as the deliveries recordset with no
+    // shipments. The wrapper normally populates `recordsets` itself.
+    const sets: unknown[][] =
+      Array.isArray(batch.recordsets) && batch.recordsets.length > 0
+        ? batch.recordsets
+        : batch.recordset
+          ? [batch.recordset]
+          : []
+    const deliveryRows = (sets[0] ?? []) as DeliveryRow[]
+    const shipmentRows = (sets[1] ?? []) as ShipmentRow[]
+
+    for (const row of deliveryRows) {
+      const delivery: Delivery = {
+        activityId: row.activity_id,
+        plannedStart: row.planned_start ?? null,
+        plannedEnd: row.planned_end ?? null,
+        estimatedDate: row.estimated_date ?? null,
+        actualDate: row.actual_date ?? null,
+        isCommitted: toBool(row.is_committed),
+        isConfirmed: toBool(row.is_confirmed),
+        city: row.city ?? null,
+        state: row.state ?? null,
+      }
+      const bucket = deliveriesByTrip.get(row.trip_id)
+      if (bucket) {
+        bucket.push(delivery)
+      } else {
+        deliveriesByTrip.set(row.trip_id, [delivery])
+      }
+    }
+    // Sort each bucket in place once.
+    for (const [tripId, bucket] of deliveriesByTrip) {
+      deliveriesByTrip.set(tripId, sortDeliveries(bucket))
+    }
+
+    for (const row of shipmentRows) {
+      const shipment: Shipment = {
+        orderNum: row.order_num,
+        activityId: row.activity_id,
+        plannedStart: row.planned_start ?? null,
+        plannedEnd: row.planned_end ?? null,
+        estimatedDate: row.estimated_date ?? null,
+        actualDate: row.actual_date ?? null,
+        isCommitted: toBool(row.is_committed),
+        isConfirmed: toBool(row.is_confirmed),
+        city: row.city ?? null,
+        state: row.state ?? null,
+      }
+      const bucket = shipmentsByTrip.get(row.trip_id)
+      if (bucket) {
+        bucket.push(shipment)
+      } else {
+        shipmentsByTrip.set(row.trip_id, [shipment])
+      }
+    }
+    // Same effective-date sort as deliveries so the rendering order is stable.
+    for (const [tripId, bucket] of shipmentsByTrip) {
+      shipmentsByTrip.set(tripId, sortDeliveries(bucket) as Shipment[])
+    }
+  }
+
+  // Round trip 3 — Confirmed-availability overrides. The schema-ensure
+  // (CREATE-if-missing + ALTER-ADD-column guards) MUST run as its own batch
+  // so SQL Server parse-time column resolution doesn't reject the SELECT on
+  // tenants whose table predates the Variant-B roster columns. Both calls
+  // are wrapped in a single soft-fail try/catch — if either fails, the
+  // override set is treated as empty so the planning grid still renders.
+  const confirmedByDriver = new Map<number, ConfirmedRow>()
+  try {
+    await executeSql(connectionString, ENSURE_CONFIRMED_TABLE_SQL)
+    // A driver-scoped read (the driver app) needs only the caller's own row.
+    const { recordset: confirmedRows } =
+      scope.kind === 'driver'
+        ? await executeSql(connectionString, `${CONFIRMED_SQL}WHERE driver_id = @scopeDriverId`, {
+            params: [{ name: 'scopeDriverId', value: scope.driverId }],
+          })
+        : await executeSql(connectionString, CONFIRMED_SQL)
+    for (const row of confirmedRows as ConfirmedRow[]) {
+      confirmedByDriver.set(row.driver_id, row)
+    }
+  } catch (confErr) {
+    logger.warn('DriverConfirmedAvailability unavailable — treating as empty', {
+      error: String(confErr),
+    })
+  }
+
+  const data: DriverPlanningRow[] = rows.map((row) => {
+    const conf = confirmedByDriver.get(row.driver_id)
+    const deliveries = row.trip_id != null ? (deliveriesByTrip.get(row.trip_id) ?? []) : []
+    const shipments = row.trip_id != null ? (shipmentsByTrip.get(row.trip_id) ?? []) : []
+
+    // Calculated availability date / location: the chronologically FINAL
+    // activity on the driver's latest trip — i.e. the last shipment's
+    // final-activity row (any activity type, not just RDEL). Both arrays are
+    // sorted ascending by effective date, so the last element is the latest.
+    // Falls back to the last RDEL delivery, then to the trip's planned/actual
+    // last day + destination_geo_name when no activities are available.
+    const lastShipment = shipments[shipments.length - 1]
+    const lastDelivery = deliveries[deliveries.length - 1]
+    const lastActivity = lastShipment ?? lastDelivery
+    const estimatedDate =
+      lastActivity?.actualDate ??
+      lastActivity?.estimatedDate ??
+      lastActivity?.plannedEnd ??
+      row.planned_last_day ??
+      row.actual_last_day ??
+      null
+
+    const lastCity = lastActivity?.city ?? null
+    const lastState = lastActivity?.state ?? null
+    const estimatedLocation =
+      lastCity && lastState
+        ? `${lastCity}, ${lastState}`
+        : (lastCity ?? lastState ?? row.destination_geo_name ?? null)
+
+    return {
+      driverId: row.driver_id,
+      driverName: row.driver_name,
+      agentCode: row.agent_code ?? null,
+      currentTripId: row.trip_id ?? null,
+      currentTripTitle: row.trip_title ?? null,
+      estimatedAvailableDate: estimatedDate,
+      estimatedAvailableLocation: estimatedLocation,
+      confirmedAvailableDate: conf?.confirmed_date ?? null,
+      confirmedAvailableLocation: conf?.confirmed_location ?? null,
+      confirmedNotes: conf?.notes ?? null,
+      driverReportedDate: conf?.driver_reported_date ?? null,
+      driverReportedLocation: conf?.driver_reported_location ?? null,
+      driverReportedAt: toIso(conf?.driver_reported_at),
+      canada: toBool(conf?.canada),
+      california: toBool(conf?.california),
+      rating: conf?.rating ?? null,
+      equipment: conf?.equipment ?? null,
+      homeCity: conf?.home_city ?? null,
+      homeState: conf?.home_state ?? null,
+      wgs: toTriBool(conf?.wgs),
+      isLocal: toYnBool(row.is_local_drv),
+      isLongDistance: toYnBool(row.is_long_dist_drv),
+      isShorthaul: toYnBool(row.is_shorthaul_driver),
+      deliveries,
+      shipments,
+    }
+  })
+
+  return data
+}
+
 export const longhaulDriverPlanningHandler: Handler<AppEnv> = async (c) => {
   const tenantId = c.get('tenantId')
 
@@ -313,158 +506,7 @@ export const longhaulDriverPlanningHandler: Handler<AppEnv> = async (c) => {
   }
 
   try {
-    const { recordset } =
-      scope.kind === 'driver'
-        ? await executeSql(connectionString, `${PLANNING_SQL}  AND d.DRIVER_ID = @scopeDriverId`, {
-            params: [{ name: 'scopeDriverId', value: scope.driverId }],
-          })
-        : await executeSql(connectionString, PLANNING_SQL)
-    const rows = recordset as PlanningRow[]
-
-    // Round trip 2 — RDEL deliveries AND final-activity-per-shipment for every
-    // trip in the planning set, fetched as a single 2-statement batch. Skipped
-    // entirely when no driver has a current trip.
-    const tripIds = rows.map((r) => r.trip_id).filter((id): id is number => typeof id === 'number')
-    const deliveriesByTrip = new Map<number, Delivery[]>()
-    const shipmentsByTrip = new Map<number, Shipment[]>()
-    if (tripIds.length > 0) {
-      const batch = await executeSql(connectionString, buildDeliveriesSql(tripIds))
-      // Defensive: a single-statement executor response (legacy / mocked) only
-      // sets `recordset`; treat it as the deliveries recordset with no
-      // shipments. The wrapper normally populates `recordsets` itself.
-      const sets: unknown[][] =
-        Array.isArray(batch.recordsets) && batch.recordsets.length > 0
-          ? batch.recordsets
-          : batch.recordset
-            ? [batch.recordset]
-            : []
-      const deliveryRows = (sets[0] ?? []) as DeliveryRow[]
-      const shipmentRows = (sets[1] ?? []) as ShipmentRow[]
-
-      for (const row of deliveryRows) {
-        const delivery: Delivery = {
-          activityId: row.activity_id,
-          plannedStart: row.planned_start ?? null,
-          plannedEnd: row.planned_end ?? null,
-          estimatedDate: row.estimated_date ?? null,
-          actualDate: row.actual_date ?? null,
-          isCommitted: toBool(row.is_committed),
-          isConfirmed: toBool(row.is_confirmed),
-          city: row.city ?? null,
-          state: row.state ?? null,
-        }
-        const bucket = deliveriesByTrip.get(row.trip_id)
-        if (bucket) {
-          bucket.push(delivery)
-        } else {
-          deliveriesByTrip.set(row.trip_id, [delivery])
-        }
-      }
-      // Sort each bucket in place once.
-      for (const [tripId, bucket] of deliveriesByTrip) {
-        deliveriesByTrip.set(tripId, sortDeliveries(bucket))
-      }
-
-      for (const row of shipmentRows) {
-        const shipment: Shipment = {
-          orderNum: row.order_num,
-          activityId: row.activity_id,
-          plannedStart: row.planned_start ?? null,
-          plannedEnd: row.planned_end ?? null,
-          estimatedDate: row.estimated_date ?? null,
-          actualDate: row.actual_date ?? null,
-          isCommitted: toBool(row.is_committed),
-          isConfirmed: toBool(row.is_confirmed),
-          city: row.city ?? null,
-          state: row.state ?? null,
-        }
-        const bucket = shipmentsByTrip.get(row.trip_id)
-        if (bucket) {
-          bucket.push(shipment)
-        } else {
-          shipmentsByTrip.set(row.trip_id, [shipment])
-        }
-      }
-      // Same effective-date sort as deliveries so the rendering order is stable.
-      for (const [tripId, bucket] of shipmentsByTrip) {
-        shipmentsByTrip.set(tripId, sortDeliveries(bucket) as Shipment[])
-      }
-    }
-
-    // Round trip 3 — Confirmed-availability overrides. The schema-ensure
-    // (CREATE-if-missing + ALTER-ADD-column guards) MUST run as its own batch
-    // so SQL Server parse-time column resolution doesn't reject the SELECT on
-    // tenants whose table predates the Variant-B roster columns. Both calls
-    // are wrapped in a single soft-fail try/catch — if either fails, the
-    // override set is treated as empty so the planning grid still renders.
-    const confirmedByDriver = new Map<number, ConfirmedRow>()
-    try {
-      await executeSql(connectionString, ENSURE_CONFIRMED_TABLE_SQL)
-      const { recordset: confirmedRows } = await executeSql(connectionString, CONFIRMED_SQL)
-      for (const row of confirmedRows as ConfirmedRow[]) {
-        confirmedByDriver.set(row.driver_id, row)
-      }
-    } catch (confErr) {
-      logger.warn('DriverConfirmedAvailability unavailable — treating as empty', {
-        error: String(confErr),
-      })
-    }
-
-    const data: DriverPlanningRow[] = rows.map((row) => {
-      const conf = confirmedByDriver.get(row.driver_id)
-      const deliveries = row.trip_id != null ? (deliveriesByTrip.get(row.trip_id) ?? []) : []
-      const shipments = row.trip_id != null ? (shipmentsByTrip.get(row.trip_id) ?? []) : []
-
-      // Calculated availability date / location: the chronologically FINAL
-      // activity on the driver's latest trip — i.e. the last shipment's
-      // final-activity row (any activity type, not just RDEL). Both arrays are
-      // sorted ascending by effective date, so the last element is the latest.
-      // Falls back to the last RDEL delivery, then to the trip's planned/actual
-      // last day + destination_geo_name when no activities are available.
-      const lastShipment = shipments[shipments.length - 1]
-      const lastDelivery = deliveries[deliveries.length - 1]
-      const lastActivity = lastShipment ?? lastDelivery
-      const estimatedDate =
-        lastActivity?.actualDate ??
-        lastActivity?.estimatedDate ??
-        lastActivity?.plannedEnd ??
-        row.planned_last_day ??
-        row.actual_last_day ??
-        null
-
-      const lastCity = lastActivity?.city ?? null
-      const lastState = lastActivity?.state ?? null
-      const estimatedLocation =
-        lastCity && lastState
-          ? `${lastCity}, ${lastState}`
-          : (lastCity ?? lastState ?? row.destination_geo_name ?? null)
-
-      return {
-        driverId: row.driver_id,
-        driverName: row.driver_name,
-        agentCode: row.agent_code ?? null,
-        currentTripId: row.trip_id ?? null,
-        currentTripTitle: row.trip_title ?? null,
-        estimatedAvailableDate: estimatedDate,
-        estimatedAvailableLocation: estimatedLocation,
-        confirmedAvailableDate: conf?.confirmed_date ?? null,
-        confirmedAvailableLocation: conf?.confirmed_location ?? null,
-        confirmedNotes: conf?.notes ?? null,
-        canada: toBool(conf?.canada),
-        california: toBool(conf?.california),
-        rating: conf?.rating ?? null,
-        equipment: conf?.equipment ?? null,
-        homeCity: conf?.home_city ?? null,
-        homeState: conf?.home_state ?? null,
-        wgs: toTriBool(conf?.wgs),
-        isLocal: toYnBool(row.is_local_drv),
-        isLongDistance: toYnBool(row.is_long_dist_drv),
-        isShorthaul: toYnBool(row.is_shorthaul_driver),
-        deliveries,
-        shipments,
-      }
-    })
-
+    const data = await loadDriverPlanningRows(connectionString, scope)
     return c.json({ data, meta: { count: data.length } })
   } catch (err) {
     logger.error('longhaul cloud driver-planning failed', { error: String(err) })

@@ -11,6 +11,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
+import { resolveReadyDisplay, type ReadyDisplay } from '@pegasus/longhaul-contracts'
 import { EmptyState } from '@/components/EmptyState'
 import {
   Table,
@@ -29,9 +30,8 @@ import {
 } from '@/api/queries/driver-planning'
 import { HoverToolTip } from '@/features/driver-planning/containers/ToolTips'
 import {
-  CONFIRMED_AVAILABILITY_TIER,
-  NO_CONFIDENCE,
-  getConfidenceTier,
+  driverReportHintLabel,
+  getReadyTier,
   type ConfidenceTier,
 } from '@/features/driver-planning/utils/confidence-tier'
 import { Select } from '@/features/driver-planning/components/Select'
@@ -90,15 +90,6 @@ function toInputDate(dateStr: string | null): string {
   return d.toISOString().slice(0, 10)
 }
 
-function titleCaseCity(value: string | null): string {
-  if (!value) return ''
-  return value
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : ''))
-    .join(' ')
-}
-
 interface EditState {
   confirmedDate: string
   confirmedLocation: string
@@ -125,47 +116,28 @@ function wgsGlyph(v: boolean | null): string {
   return v === true ? '☑' : v === false ? '☐' : '?'
 }
 
-// Which date won. The ICON is not derived from this — it comes from
-// getConfidenceTier() on the activity the date came from, so the Ready Date
-// column speaks the same glyph vocabulary as View A's delivery rows and the
-// planning screen's Gantt.
-type ReadyTier = 'confirmed' | 'actual' | 'estimated' | 'spread' | 'none'
-
-interface ReadyGuess {
-  kind: ReadyTier
-  date: string | null
-  state: string | null
-  city: string | null
-  /** The activity the date came from — supplies the confidence icon. */
-  source: Delivery | null
+// The Empty Date / State triple comes from the shared ladder
+// (@pegasus/longhaul-contracts resolveReadyDisplay), the same one View A and
+// the driver's mobile app use: the planner's entry, then the driver's own
+// report, then the final activity on the latest committed trip.
+function getReadyDisplay(driver: DriverPlanningRow): ReadyDisplay<Delivery> {
+  return resolveReadyDisplay(driver)
 }
 
-function getReadyGuess(driver: DriverPlanningRow): ReadyGuess {
-  // Use the chronologically FINAL activity on the driver's latest COMMITTED
-  // trip — any activity type — by reading the last `shipments` entry. (The API
-  // only sends activities for a trip at Accepted or beyond and not cancelled;
-  // an Offered/Pending trip the driver hasn't taken on never moves the ready
-  // position — see the api handler's TRIP_STATUS_ACCEPTED.) Each shipment row
-  // already represents its own final activity; the array is sorted ascending
-  // by effective date so the trailing element wins. Falls back to the last
-  // delivery (legacy RDEL list) when no shipments are present.
-  const last =
-    driver.shipments[driver.shipments.length - 1] ?? driver.deliveries[driver.deliveries.length - 1]
-  const state = last?.state ?? null
-  const city = last?.city ? titleCaseCity(last.city) : null
-  const source = last ?? null
-
-  if (last?.actualDate) {
-    return { kind: 'actual', date: last.actualDate, state, city, source }
-  }
-  if (last?.estimatedDate) {
-    return { kind: 'estimated', date: last.estimatedDate, state, city, source }
-  }
-  const spread = last?.plannedEnd ?? last?.plannedStart ?? null
-  if (spread) {
-    return { kind: 'spread', date: spread, state, city, source }
-  }
-  return { kind: 'none', date: null, state, city, source }
+/** A small muted phone beside the planner's date when it is hiding a report
+ *  the driver sent, so dispatch can notice it and adopt it. */
+function DriverReportHint({ display }: { display: ReadyDisplay<Delivery> }) {
+  if (display.kind !== 'confirmed' || !display.driverReport) return null
+  const label = driverReportHintLabel(display.driverReport)
+  return (
+    <HoverToolTip content={label} direction="top">
+      <i
+        className="fas fa-mobile-screen text-xs text-muted-foreground"
+        data-testid="ready-driver-report-hint"
+        aria-label={label}
+      />
+    </HoverToolTip>
+  )
 }
 
 function ReadyTierIcon({ tier }: { tier: ConfidenceTier }) {
@@ -194,13 +166,15 @@ interface ZoneRefRow {
 }
 
 function getDriverReadyState(driver: DriverPlanningRow): string | null {
-  if (driver.confirmedAvailableLocation) {
+  // View B has always read the planner's location loosely — the 2-letter part
+  // in any position — so keep that for the planner rung only.
+  if (driver.confirmedAvailableDate && driver.confirmedAvailableLocation) {
     for (const part of driver.confirmedAvailableLocation.split(',')) {
       const t = part.trim()
       if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase()
     }
   }
-  return getReadyGuess(driver).state
+  return getReadyDisplay(driver).state
 }
 
 /** Normalize a legacy reference code for comparison in JS.
@@ -225,7 +199,7 @@ function getDriverZoneCode(driver: DriverPlanningRow, stateList: StateRefRow[]):
 }
 
 function getReadyDateKey(driver: DriverPlanningRow): string | null {
-  return driver.confirmedAvailableDate ?? getReadyGuess(driver).date
+  return getReadyDisplay(driver).date
 }
 
 type SortOrder = 'asc' | 'desc'
@@ -293,7 +267,7 @@ function DriverRow({ driver, stateList }: { driver: DriverPlanningRow; stateList
   const skipBlur = useRef(false)
 
   const mutation = useUpdateConfirmedAvailability()
-  const guess = getReadyGuess(driver)
+  const display = getReadyDisplay(driver)
   const state = getDriverReadyState(driver)
   const zone = getDriverZoneCode(driver, stateList)
   const agency = driver.agentCode ?? AGENCY_PLACEHOLDER
@@ -459,23 +433,12 @@ function DriverRow({ driver, stateList }: { driver: DriverPlanningRow; stateList
           <span
             className="cursor-pointer hover:underline inline-flex items-center gap-1 font-semibold"
             data-testid="empty-date-cell"
-            data-ready-tier={driver.confirmedAvailableDate ? 'confirmed' : guess.kind}
+            data-ready-tier={display.kind}
             onClick={() => startEdit('emptyDate')}
           >
-            <ReadyTierIcon
-              tier={
-                driver.confirmedAvailableDate
-                  ? CONFIRMED_AVAILABILITY_TIER
-                  : guess.source
-                    ? getConfidenceTier(guess.source)
-                    : NO_CONFIDENCE
-              }
-            />
-            {driver.confirmedAvailableDate
-              ? formatMonthDay(driver.confirmedAvailableDate)
-              : guess.date
-                ? formatMonthDay(guess.date)
-                : '-'}
+            <ReadyTierIcon tier={getReadyTier(display)} />
+            {display.date ? formatMonthDay(display.date) : '-'}
+            <DriverReportHint display={display} />
           </span>
         )}
       </TableCell>

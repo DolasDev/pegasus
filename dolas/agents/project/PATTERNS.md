@@ -597,6 +597,21 @@ insert-if-absent, and a status per item so an unknown id never fails the rest. C
 a real SQL Server (`mcr.microsoft.com/mssql/server`) through the executor's own `execute`: a mocked
 `executeSql` proves none of it.
 
+## A driver's Ready Date has ONE ladder — `resolveReadyDisplay`
+
+Operations → Availability (both views) and the driver app's dashboard show the same Ready Date /
+State / City, so they read one resolver: `resolveReadyDisplay` in `@pegasus/longhaul-contracts`.
+Strongest first: the planner's entry (`DriverConfirmedAvailability.confirmed_*`), then the
+driver's own report from the app (`driver_reported_*`), then the final activity on the latest
+accepted trip (actual > estimated > planned spread). The triple never mixes rungs. The API
+serves the app through the board's own loader (`loadDriverPlanningRows`, scoped to the caller)
+so the two can't diverge; don't add a third copy of the ladder in a view. Glyphs live in
+`confidence-tier.ts`: the planner's calendar-check, the driver's phone (`driverReportedTier`),
+then the shared activity glyphs. When a planner entry hides a driver report, the cell shows a
+muted phone hint (`driverReportHintLabel`). Both overrides go stale and are cleared when a trip
+is confirmed for the driver (`trips-write.ts` `STATUS_WRITE_SQL`). Driver writes are
+`PUT/DELETE /api/v1/me/driver/ready`, behind the opt-in `operations.driverReadySubmission`.
+
 ## Rendering a document — `renderDocument` in `apps/api/src/document-render/`
 
 Templates are Typst files rendered with JSON data (`json(bytes(sys.inputs.data))`).

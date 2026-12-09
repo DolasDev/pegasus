@@ -227,6 +227,7 @@ describe('GET /driver', () => {
         driverEtaEnabled: false,
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
+        driverReadyEnabled: false,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -246,6 +247,7 @@ describe('GET /driver', () => {
         driverEtaEnabled: false,
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
+        driverReadyEnabled: false,
       },
     })
   })
@@ -277,6 +279,16 @@ describe('GET /driver', () => {
     const res = await buildDriverApp('user-1').request('/driver')
     const body = (await res.json()) as { data: Record<string, unknown> }
     expect(body.data).toMatchObject({ driverEtaEnabled: false, driverWeightEnabled: true })
+  })
+
+  it("carries the tenant's driver ready-date opt-in, independent of the others", async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    mockTenantFind.mockResolvedValue({
+      appSettings: { operations: { driverReadySubmission: true } },
+    })
+    const res = await buildDriverApp('user-1').request('/driver')
+    const body = (await res.json()) as { data: Record<string, unknown> }
+    expect(body.data).toMatchObject({ driverEtaEnabled: false, driverReadyEnabled: true })
   })
 
   it('turns paperwork on only with the opt-in AND a site that has the paperwork build', async () => {
@@ -314,6 +326,7 @@ describe('GET /driver', () => {
         driverEtaEnabled: false,
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
+        driverReadyEnabled: false,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()

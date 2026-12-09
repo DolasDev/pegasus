@@ -18,6 +18,7 @@ import {
   isDriverEtaEnabled,
   isDriverWeightEnabled,
   isDriverPaperworkEnabled,
+  isDriverReadyEnabled,
   type AppSettings,
 } from './app-settings'
 
@@ -191,6 +192,31 @@ describe('operations.driverEtaSubmission', () => {
     const current = AppSettingsSchema.parse({ operations: { longhaulClient: 'nwi' } })
     const next = mergeAppSettings(current, { operations: { driverEtaSubmission: true } })
     expect(next.operations).toEqual({ longhaulClient: 'nwi', driverEtaSubmission: true })
+  })
+})
+
+describe('operations.driverReadySubmission', () => {
+  it.each([undefined, null, false])(
+    'is OFF when %s — a tenant opts in',
+    (driverReadySubmission) => {
+      expect(
+        isDriverReadyEnabled(AppSettingsSchema.parse({ operations: { driverReadySubmission } })),
+      ).toBe(false)
+    },
+  )
+
+  it('is ON only when explicitly true', () => {
+    expect(
+      isDriverReadyEnabled(
+        AppSettingsSchema.parse({ operations: { driverReadySubmission: true } }),
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects a non-boolean', () => {
+    expect(() =>
+      AppSettingsPatchSchema.parse({ operations: { driverReadySubmission: 'yes' } }),
+    ).toThrow()
   })
 })
 

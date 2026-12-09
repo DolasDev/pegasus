@@ -69,6 +69,13 @@ SELECT status FROM MasterTripStatus WHERE status_id = @statusId;
 // (driver-confirmed-availability-schema.ts), and under XACT_ABORT ON a missing
 // table would otherwise roll back the whole status change on tenants that have
 // never written a confirmed-availability override.
+//
+// The driver's own report (driver_reported_*, from the mobile app — see
+// driver-ready-report.ts) is stale for the same reason and is cleared too. Those
+// columns are added lazily, and SQL Server resolves column names when the batch
+// compiles, so a direct reference would fail on an older table and roll the
+// status change back. They are cleared through sp_executesql behind a
+// COL_LENGTH guard instead: compiled only when the columns exist.
 const STATUS_WRITE_SQL = `
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
@@ -80,9 +87,15 @@ BEGIN TRY
     WHERE TripMaster_id = @id;
   IF @clearReady = 1 AND @driverId IS NOT NULL
      AND OBJECT_ID('DriverConfirmedAvailability','U') IS NOT NULL
+  BEGIN
     UPDATE DriverConfirmedAvailability
       SET confirmed_date = NULL, confirmed_location = NULL, updated_by = @code, updated_at = GETDATE()
       WHERE driver_id = @driverId;
+    IF COL_LENGTH('DriverConfirmedAvailability','driver_reported_date') IS NOT NULL
+      EXEC sp_executesql
+        N'UPDATE DriverConfirmedAvailability SET driver_reported_date = NULL, driver_reported_location = NULL, driver_reported_at = NULL WHERE driver_id = @d',
+        N'@d int', @d = @driverId;
+  END
   COMMIT TRAN;
   SELECT * FROM TripMaster WHERE id = @id;
 END TRY

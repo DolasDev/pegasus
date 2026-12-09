@@ -115,6 +115,29 @@ describe('PATCH /trips/:id/status (cloud-direct)', () => {
     expect(opts.params).toContainEqual({ name: 'driverId', value: 9 })
   })
 
+  // The driver's own report (mobile app) goes stale the same way. Its columns
+  // may not exist yet on a tenant's table, so they are cleared through dynamic
+  // SQL behind a COL_LENGTH guard: naming them directly would fail to compile
+  // there and, under XACT_ABORT, roll back the whole status change.
+  it("also clears the driver's own reported ready date, guarded for older tables", async () => {
+    executeSqlMock
+      .mockResolvedValueOnce(readResult([{ driver_id: 9, TripStatus_id: 2 }]))
+      .mockResolvedValueOnce({ recordset: [{ id: 55 }], recordsets: [], rowsAffected: [1] })
+
+    await req('/onprem/longhaul/trips/55/status', 'PATCH', { statusId: 3 })
+
+    const writeSql = String(executeSqlMock.mock.calls[1]![1])
+    expect(writeSql).toMatch(
+      /IF COL_LENGTH\('DriverConfirmedAvailability','driver_reported_date'\) IS NOT NULL\s+EXEC sp_executesql/,
+    )
+    // Only ever inside the dynamic string, never as a compiled column reference.
+    const outsideDynamic = writeSql.replace(/N'[^']*'/g, "N''")
+    expect(outsideDynamic).not.toMatch(/driver_reported_(location|at)/)
+    expect(writeSql).toContain(
+      'SET driver_reported_date = NULL, driver_reported_location = NULL, driver_reported_at = NULL',
+    )
+  })
+
   it('clears ready availability on a direct Pending -> Accepted jump', async () => {
     executeSqlMock
       .mockResolvedValueOnce(readResult([{ driver_id: 9, TripStatus_id: 1 }]))

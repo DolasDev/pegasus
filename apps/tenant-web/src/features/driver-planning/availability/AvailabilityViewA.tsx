@@ -10,6 +10,13 @@ import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useSelector } from 'react-redux'
+import {
+  formatReadyLocation as joinLocation,
+  parseReadyLocation as parseLocation,
+  resolveReadyDisplay,
+  titleCaseCity,
+  type ReadyDisplay,
+} from '@pegasus/longhaul-contracts'
 import { EmptyState } from '@/components/EmptyState'
 import {
   Table,
@@ -30,9 +37,9 @@ import { formatDateShort } from '@/features/driver-planning/utils/format-date'
 import { smsDriver } from '@/features/driver-planning/utils/sms-driver'
 import { HoverToolTip } from '@/features/driver-planning/containers/ToolTips'
 import {
-  CONFIRMED_AVAILABILITY_TIER,
-  NO_CONFIDENCE,
+  driverReportHintLabel,
   getConfidenceTier,
+  getReadyTier,
   type ConfidenceTier,
 } from '@/features/driver-planning/utils/confidence-tier'
 import { Select } from '@/features/driver-planning/components/Select'
@@ -135,25 +142,6 @@ function formatDriverName(name: string): string {
   return `${last.trim()}, ${initial}.`
 }
 
-/** Pull `STATE` and `City` out of the canonical "STATE, City" storage format.
- *  Strings without a 2-letter leading code put everything into `city`. */
-function parseLocation(value: string | null): { state: string; city: string } {
-  if (!value) return { state: '', city: '' }
-  const parts = value.split(',').map((p) => p.trim())
-  const head = parts[0] ?? ''
-  if (/^[A-Za-z]{2}$/.test(head)) {
-    return { state: head.toUpperCase(), city: parts.slice(1).join(', ') }
-  }
-  return { state: '', city: value }
-}
-
-function joinLocation(state: string, city: string): string {
-  const s = state.trim().toUpperCase()
-  const c = city.trim()
-  if (s && c) return `${s}, ${c}`
-  return s || c
-}
-
 function toInputDate(dateStr: string | null): string {
   if (!dateStr) return ''
   const d = new Date(dateStr)
@@ -174,15 +162,6 @@ interface EditState {
   homeState: string
   // Tri-state: true = Yes, false = No, null = Maybe (the unset default).
   wgs: boolean | null
-}
-
-function titleCaseCity(value: string | null): string {
-  if (!value) return ''
-  return value
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : ''))
-    .join(' ')
 }
 
 function getDeliveryEffectiveDate(d: Delivery): string | null {
@@ -242,71 +221,29 @@ function DeliveryLine({
   )
 }
 
-// Which date won, for the `data-ready-tier` marker. The ICON is not derived
-// from this — it comes from getConfidenceTier() on the activity the date came
-// from, so the Ready Date column speaks the same glyph vocabulary as the
-// delivery rows below it and the planning screen's Gantt.
-type ReadyTier = 'confirmed' | 'actual' | 'estimated' | 'spread' | 'none'
-
-interface ReadyGuess {
-  kind: ReadyTier
-  date: string | null
-  state: string | null
-  city: string | null
-  /** The activity the date came from — supplies the confidence icon. */
-  source: Delivery | null
+// The Ready Date / Ready State / Ready City triple comes from the shared
+// ladder (@pegasus/longhaul-contracts resolveReadyDisplay), the same one View B
+// and the driver's mobile app use: the planner's entry, then the driver's own
+// report, then the final activity on the latest committed trip. The three
+// cells never mix sources. `kind` is the `data-ready-tier` marker.
+function getReadyDisplay(driver: DriverPlanningRow): ReadyDisplay<Delivery> {
+  return resolveReadyDisplay(driver)
 }
 
-function getReadyGuess(driver: DriverPlanningRow): ReadyGuess {
-  // Use the chronologically FINAL activity on the driver's latest COMMITTED
-  // trip — any activity type — by reading the last `shipments` entry. (The API
-  // only sends activities for a trip at Accepted or beyond and not cancelled;
-  // an Offered/Pending trip the driver hasn't taken on never moves the ready
-  // position — see the api handler's TRIP_STATUS_ACCEPTED.) Each shipment row
-  // already represents its own final activity; the array is sorted ascending
-  // by effective date so the trailing element wins. Falls back to the last
-  // delivery (legacy RDEL list) when no shipments are present.
-  const last =
-    driver.shipments[driver.shipments.length - 1] ?? driver.deliveries[driver.deliveries.length - 1]
-  const state = last?.state ?? null
-  const city = last?.city ? titleCaseCity(last.city) : null
-  const source = last ?? null
-
-  if (last?.actualDate) {
-    return { kind: 'actual', date: last.actualDate, state, city, source }
-  }
-  if (last?.estimatedDate) {
-    return { kind: 'estimated', date: last.estimatedDate, state, city, source }
-  }
-  const spread = last?.plannedEnd ?? last?.plannedStart ?? null
-  if (spread) {
-    return { kind: 'spread', date: spread, state, city, source }
-  }
-  return { kind: 'none', date: null, state, city, source }
-}
-
-/**
- * Single source of truth for the Ready Date / Ready State / Ready City triple.
- * The three cells must never mix sources — they either ALL reflect the planner's
- * manually-entered confirmed availability (whenever a confirmed Ready Date is
- * present) or ALL reflect the one activity the best-guess Ready Date came from.
- * Keying the whole triple off `confirmedAvailableDate` keeps state and city
- * aligned with whatever produced the displayed date: a manual date with no
- * manual location shows no location rather than borrowing the last activity's,
- * and an activity-derived date always shows that same activity's state/city.
- */
-function getReadyDisplay(driver: DriverPlanningRow): ReadyGuess {
-  if (driver.confirmedAvailableDate) {
-    const { state, city } = parseLocation(driver.confirmedAvailableLocation)
-    return {
-      kind: 'confirmed',
-      date: driver.confirmedAvailableDate,
-      state: state || null,
-      city: city || null,
-      source: null,
-    }
-  }
-  return getReadyGuess(driver)
+/** A small muted phone beside the planner's date when it is hiding a report
+ *  the driver sent, so dispatch can notice it and adopt it. */
+function DriverReportHint({ display }: { display: ReadyDisplay<Delivery> }) {
+  if (display.kind !== 'confirmed' || !display.driverReport) return null
+  const label = driverReportHintLabel(display.driverReport)
+  return (
+    <HoverToolTip content={label} direction="top">
+      <i
+        className="fas fa-mobile-screen text-xs text-muted-foreground"
+        data-testid="ready-driver-report-hint"
+        aria-label={label}
+      />
+    </HoverToolTip>
+  )
 }
 
 function ReadyTierIcon({ tier }: { tier: ConfidenceTier }) {
@@ -712,16 +649,9 @@ function DriverRow({ driver }: { driver: DriverPlanningRow }) {
             data-ready-tier={display.kind}
             onClick={() => startLinkedEdit('date')}
           >
-            <ReadyTierIcon
-              tier={
-                display.kind === 'confirmed'
-                  ? CONFIRMED_AVAILABILITY_TIER
-                  : display.source
-                    ? getConfidenceTier(display.source)
-                    : NO_CONFIDENCE
-              }
-            />
+            <ReadyTierIcon tier={getReadyTier(display)} />
             {display.date ? formatMonthDay(display.date) : '-'}
+            <DriverReportHint display={display} />
           </span>
         )}
       </TableCell>

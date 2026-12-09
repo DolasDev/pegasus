@@ -1061,6 +1061,153 @@ describe('DriverPlanningPage', () => {
     })
   })
 
+  // The driver's own report from the mobile app ranks one step below the
+  // planner's entry and above every activity-derived date, with its own glyph.
+  describe('driver-reported ready date (mobile app)', () => {
+    const report = {
+      driverReportedDate: '2026-06-20',
+      driverReportedLocation: 'FL, Miami',
+      driverReportedAt: '2026-06-18T15:00:00.000Z',
+    }
+
+    it('shows the report — date, state, city — with the phone glyph, over an actual activity date', () => {
+      driverPlanningReturn = {
+        data: [
+          makeDriver({
+            confirmedAvailableDate: null,
+            ...report,
+            deliveries: [delivery({ actualDate: '2026-06-15' })],
+          }),
+        ],
+        isLoading: false,
+        isError: false,
+      }
+      renderPage()
+      const cell = screen.getByTestId('ready-date-cell')
+      expect(cell.getAttribute('data-ready-tier')).toBe('driver')
+      expect(cell).toHaveTextContent('06/20')
+      const icon = screen.getByTestId('ready-tier-icon')
+      expect(icon.getAttribute('data-icon')).toBe('fa-mobile-screen')
+      expect(icon.className).toMatch(/text-sky-600/)
+      expect(screen.getByTestId('ready-state-cell')).toHaveTextContent('FL')
+      expect(screen.getByTestId('ready-city-cell')).toHaveTextContent('Miami')
+      expect(screen.queryByTestId('ready-driver-report-hint')).not.toBeInTheDocument()
+    })
+
+    it('explains itself in a tooltip on hover', async () => {
+      driverPlanningReturn = {
+        data: [makeDriver({ confirmedAvailableDate: null, ...report })],
+        isLoading: false,
+        isError: false,
+      }
+      renderPage()
+      fireEvent.mouseEnter(screen.getByTestId('ready-tier-icon').parentElement!)
+      expect(await screen.findByText(/^Reported by driver · Jun 18/)).toBeInTheDocument()
+    })
+
+    it('sorts by the reported date', () => {
+      driverPlanningReturn = {
+        data: [
+          makeDriver({
+            driverId: 1,
+            driverName: 'Activity',
+            confirmedAvailableDate: null,
+            deliveries: [delivery({ estimatedDate: '2026-06-10' })],
+          }),
+          makeDriver({
+            driverId: 2,
+            driverName: 'Reported',
+            confirmedAvailableDate: null,
+            driverReportedDate: '2026-06-05',
+            driverReportedLocation: 'FL, Miami',
+            driverReportedAt: null,
+            // A later activity date that the report outranks.
+            deliveries: [delivery({ activityId: 9, estimatedDate: '2026-06-25' })],
+          }),
+        ],
+        isLoading: false,
+        isError: false,
+      }
+      renderPage()
+      const rows = screen.getAllByTestId('driver-row')
+      expect(rows.map((r) => r.getAttribute('data-driver-id'))).toEqual(['2', '1'])
+    })
+
+    it("keeps dispatch's entry on top, and hints at the hidden driver report", async () => {
+      driverPlanningReturn = {
+        data: [
+          makeDriver({
+            confirmedAvailableDate: '2026-07-01',
+            confirmedAvailableLocation: 'GA, Atlanta',
+            ...report,
+          }),
+        ],
+        isLoading: false,
+        isError: false,
+      }
+      renderPage()
+      const cell = screen.getByTestId('ready-date-cell')
+      expect(cell.getAttribute('data-ready-tier')).toBe('confirmed')
+      expect(cell).toHaveTextContent('07/01')
+      expect(screen.getByTestId('ready-tier-icon').getAttribute('data-icon')).toBe(
+        'fa-calendar-check',
+      )
+      expect(screen.getByTestId('ready-state-cell')).toHaveTextContent('GA')
+
+      const hint = screen.getByTestId('ready-driver-report-hint')
+      expect(hint.className).toMatch(/fa-mobile-screen/)
+      fireEvent.mouseEnter(hint.parentElement!)
+      expect(
+        await screen.findByText(/^Driver reported 06\/20 · FL, Miami \(Jun 18/),
+      ).toBeInTheDocument()
+    })
+
+    it('shows no hint when there is no driver report', () => {
+      driverPlanningReturn = {
+        data: [makeDriver({ confirmedAvailableDate: '2026-07-01' })],
+        isLoading: false,
+        isError: false,
+      }
+      renderPage()
+      expect(screen.queryByTestId('ready-driver-report-hint')).not.toBeInTheDocument()
+    })
+
+    it('View B: the Empty Date column and State follow the report', () => {
+      driverPlanningReturn = {
+        data: [
+          makeDriver({
+            confirmedAvailableDate: null,
+            ...report,
+            deliveries: [delivery({ actualDate: '2026-06-15' })],
+          }),
+        ],
+        isLoading: false,
+        isError: false,
+      }
+      renderVariantB()
+      const cell = screen.getByTestId('empty-date-cell')
+      expect(cell.getAttribute('data-ready-tier')).toBe('driver')
+      expect(cell).toHaveTextContent('06/20')
+      expect(screen.getByTestId('ready-tier-icon').getAttribute('data-icon')).toBe(
+        'fa-mobile-screen',
+      )
+      expect(screen.getByTestId('driver-state')).toHaveTextContent('FL')
+    })
+
+    it("View B: dispatch's entry wins, with the same hint", () => {
+      driverPlanningReturn = {
+        data: [makeDriver({ confirmedAvailableDate: '2026-07-01', ...report })],
+        isLoading: false,
+        isError: false,
+      }
+      renderVariantB()
+      expect(screen.getByTestId('empty-date-cell').getAttribute('data-ready-tier')).toBe(
+        'confirmed',
+      )
+      expect(screen.getByTestId('ready-driver-report-hint')).toBeInTheDocument()
+    })
+  })
+
   describe('deliveries column', () => {
     it('renders a "-" placeholder when the driver has no deliveries', () => {
       driverPlanningReturn = {
