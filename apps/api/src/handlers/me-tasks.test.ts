@@ -64,6 +64,8 @@ function item(over: Record<string, unknown> = {}) {
     day: '2026-11-15',
     actual: null,
     assertion: null,
+    tripId: null,
+    arrivalWindow: null,
     ...over,
   }
 }
@@ -266,6 +268,144 @@ describe('GET /me/tasks', () => {
     expect(body.data.map((t) => t.key)).toEqual(['task:submit-arrival-times:500:c'])
     expect(body.meta['hidden']).toBe(2)
     expect(stateFind.mock.calls[0]?.[0]?.where?.userId).toBe('user-1')
+  })
+})
+
+describe('GET /me/tasks — submit-eta', () => {
+  const ETA_QS = `today=${TODAY}&supports=enter-eta`
+  const rdel = (over: Record<string, unknown> = {}) =>
+    item({
+      key: 'longhaul-activity:9',
+      source: { kind: 'longhaul-activity', activityId: 9 },
+      actCode: 'RDEL',
+      actName: 'Delivery',
+      day: '2026-11-18',
+      tripId: 77,
+      ...over,
+    })
+  const localPack = (over: Record<string, unknown> = {}) =>
+    item({
+      key: 'local-job-token:5:PACK',
+      source: { kind: 'local-job-token', jobId: 5, token: 'PACK' },
+      day: '2026-11-17',
+      ...over,
+    })
+  const etaFact = (window: boolean) => ({
+    itemKey: 'local-job-token:5:PACK',
+    basis: 'ETA',
+    day: new Date('2026-11-17T00:00:00Z'),
+    windowStart: window ? '08:00' : null,
+    windowEnd: window ? '10:00' : null,
+    assertedById: 'user-1',
+    assertedAt: new Date('2026-11-15T20:00:00Z'),
+  })
+
+  function settings(operations: Record<string, unknown>) {
+    tenantFind.mockResolvedValue({
+      appSettings: {
+        operations: { driverTaskRules: ['submit-eta'], driverEtaSubmission: true, ...operations },
+      },
+    })
+  }
+  function items(...list: unknown[]) {
+    fetchMock.mockResolvedValue({ items: list, failed: [], overCap: [] })
+  }
+
+  beforeEach(() => settings({}))
+
+  it('reads ahead by the lead days and asks for a longhaul delivery with no window', async () => {
+    items(rdel())
+    const { status, body } = await get(ETA_QS)
+    expect(status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledWith('Server=a,1433', {
+      from: '2026-11-02',
+      to: '2026-11-18',
+      longhaulDriverId: 1203,
+      localDriverEmployeeId: null,
+    })
+    expect(body.meta).toMatchObject({ to: '2026-11-18', enabledRules: ['submit-eta'] })
+    expect(body.data).toEqual([
+      {
+        key: 'task:submit-eta:500:longhaul-activity:9',
+        rule: 'submit-eta',
+        orderNum: 500,
+        shipperName: 'SMITH',
+        title: 'Enter your arrival time for Delivery',
+        due: TODAY,
+        bucket: 'today',
+        target: {
+          kind: 'enter-eta',
+          itemKey: 'longhaul-activity:9',
+          day: '2026-11-18',
+          tripId: 77,
+        },
+        blocked: null,
+      },
+    ])
+  })
+
+  it('uses the tenant’s lead days', async () => {
+    settings({ driverEtaReminderDays: 5 })
+    items(rdel({ day: '2026-11-21' }))
+    const { body } = await get(ETA_QS)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ to: '2026-11-21' })
+    expect(body.data.map((t) => t['due'])).toEqual([TODAY])
+  })
+
+  it('a longhaul estimated date alone does not clear it; an arrival window does', async () => {
+    items(rdel({ estimated: '2026-11-18' }))
+    expect((await get(ETA_QS)).body.data).toHaveLength(1)
+    items(rdel({ arrivalWindow: { start: '08:00', end: '10:00', tz: 'America/Chicago' } }))
+    expect((await get(ETA_QS)).body.data).toEqual([])
+  })
+
+  it('asks only for Delivery / SIT-in on a trip', async () => {
+    items(
+      rdel({ key: 'longhaul-activity:1', actCode: 'LOAD' }),
+      rdel({ key: 'longhaul-activity:2', tripId: null }),
+      rdel({ key: 'longhaul-activity:3', actCode: 'SITIN', kind: 'storage' }),
+    )
+    const { body } = await get(ETA_QS)
+    expect(body.data.map((t) => t.key)).toEqual(['task:submit-eta:500:longhaul-activity:3'])
+  })
+
+  it('a local act clears only with the driver’s ETA fact that has a window', async () => {
+    items(localPack({ arrivalWindow: { start: '08:00', end: '10:00', tz: null } }))
+    expect((await get(ETA_QS)).body.data).toHaveLength(1) // dispatcher's window doesn't count
+    factFind.mockResolvedValue([etaFact(false)])
+    expect((await get(ETA_QS)).body.data).toHaveLength(1) // a date alone doesn't
+    factFind.mockResolvedValue([etaFact(true)])
+    expect((await get(ETA_QS)).body.data).toEqual([])
+  })
+
+  it('asks nothing for a local act when act facts could not be read', async () => {
+    factFind.mockRejectedValue(new Error('pg down'))
+    items(localPack())
+    const { body } = await get(ETA_QS)
+    expect(body.data).toEqual([])
+    expect(body.meta['unavailable']).toEqual(['actFacts'])
+  })
+
+  it('is off for a client that does not say it can open the ETA editor', async () => {
+    items(rdel())
+    const { body } = await get()
+    expect(body.data).toEqual([])
+    expect(body.meta).toMatchObject({ to: TODAY, enabledRules: [] })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('is off while driver ETA submission is off', async () => {
+    settings({ driverEtaSubmission: false })
+    items(rdel())
+    const { body } = await get(ETA_QS)
+    expect(body.data).toEqual([])
+    expect(body.meta['enabledRules']).toEqual([])
+  })
+
+  it('leaves the other rules reading only to today', async () => {
+    settings({ driverTaskRules: ['submit-arrival-times', 'submit-eta'] })
+    await get()
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ to: TODAY })
   })
 })
 

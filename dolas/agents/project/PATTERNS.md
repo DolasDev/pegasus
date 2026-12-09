@@ -650,3 +650,17 @@ The crew-link and customer-portal surfaces (`handlers/crew-link-public.ts`,
 
 Put AWS side effects behind a small deps object with a test setter
 (`setPortalDepsForTests`), rather than mocking SDK modules in integration tests.
+
+## A new driver To Do target — the client opts in with `?supports=`
+
+The driver To Do (`GET /api/v1/me/tasks`) is computed per read from built-in rules
+(`packages/domain/src/tasks`). Each task carries a `target` the mobile app opens. Shipped app
+builds can't be updated with the API, so a rule whose target an old build doesn't know must
+not reach it. The client lists the extra targets it can open in `supports` (comma-separated:
+`enter-eta` today, `SUPPORTED_TARGETS` in `apps/mobile/src/services/taskService.ts`), and
+`me-tasks.ts` drops the rule from the effective set without it. The block route re-evaluates
+with every target, since a client can only block a key it was shown. The app's `doTask` is
+exhaustive and an unknown target is a logged no-op. A new target: add it to `CLIENT_TARGETS`
+in `me-tasks.ts`, `TaskTarget` in the domain, and `SUPPORTED_TARGETS` + `doTask` in the app.
+A rule that looks ahead (`submit-eta`) widens the itinerary read to `today + leadDays` only
+while it is effective; every other rule reads past days only.

@@ -29,6 +29,7 @@
 
 import type { Handler } from 'hono'
 import { z } from 'zod'
+import { DRIVER_ETA_ACTIVITY_CODES } from '@pegasus/domain'
 import type { AppEnv } from '../../types'
 import { executeSql, MssqlExecError } from '../../lib/mssql-executor-client'
 import { recomputeTripSummaryCloud } from '../../lib/longhaul-cloud-trip-summary'
@@ -47,8 +48,10 @@ import { isDriverEtaEnabled, parseAppSettings } from '../../lib/app-settings'
 import { driverEtaDisabled } from '../../lib/driver-eta-setting'
 import { activityOwnerDriverId, realDriverId } from '../../lib/longhaul-driver-activity'
 
-/** Activity types a driver may set an ETA on: Delivery and Delivery to Storage (SIT-IN). */
-export const DRIVER_ETA_ACTIVITY_CODES = ['RDEL', 'SITIN'] as const
+/** Activity types a driver may set an ETA on: Delivery and Delivery to Storage (SIT-IN).
+ * Shared with the `submit-eta` To Do rule, so the reminder never asks for an ETA
+ * this route would refuse. */
+export { DRIVER_ETA_ACTIVITY_CODES }
 
 const DriverEtaBody = z
   .object({
@@ -202,7 +205,7 @@ export const driverActivityEtaHandler: Handler<AppEnv> = async (c) => {
     }
 
     const typeCode = activity.ActivityType_code?.trim() ?? ''
-    if (!(DRIVER_ETA_ACTIVITY_CODES as readonly string[]).includes(typeCode)) {
+    if (!DRIVER_ETA_ACTIVITY_CODES.has(typeCode)) {
       return c.json(
         {
           error: 'ETAs can only be set on Delivery and Delivery to Storage (SIT-IN) activities',

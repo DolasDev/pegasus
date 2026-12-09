@@ -9,12 +9,19 @@ import type { DriverTask, DriverTasksMeta, DriverTasksResponse } from '../types/
 
 const TASKS = '/api/v1/me/tasks'
 
+/**
+ * Task targets this build can open beyond mark-done / upload-document. The API
+ * sends `submit-eta` tasks only to a client that lists `enter-eta`: an older
+ * build would have treated one as mark-done.
+ */
+export const SUPPORTED_TARGETS = ['enter-eta'] as const
+
 export class TaskService {
   /** `today` is the device's local day — the API buckets against it. */
   static async getMyTasks(today: string): Promise<DriverTasksResponse> {
     // fetchPaginated keeps `meta` (plain fetch drops it).
     const res = await getApiClient().fetchPaginated<DriverTask>(
-      `${TASKS}?today=${encodeURIComponent(today)}`,
+      `${TASKS}?today=${encodeURIComponent(today)}&supports=${SUPPORTED_TARGETS.join(',')}`,
     )
     const meta = res.meta as unknown as Partial<DriverTasksMeta> | undefined
     return {

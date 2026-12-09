@@ -11,7 +11,12 @@
 // ---------------------------------------------------------------------------
 
 import type { PrismaClient } from '@prisma/client'
-import type { DriverTaskRuleId, TaskAct, DriverTaskFacts } from '@pegasus/domain'
+import {
+  DEFAULT_ETA_LEAD_DAYS,
+  type DriverTaskRuleId,
+  type TaskAct,
+  type DriverTaskFacts,
+} from '@pegasus/domain'
 import { attachAssertions } from '../itinerary/act-facts'
 import type { ItineraryItem } from '../itinerary/types'
 import { logger } from '../logger'
@@ -21,6 +26,19 @@ const SHIPMENT_ENTITY = 'shipment'
 
 /** A Postgres read the rules depend on that failed. */
 export type TaskFactSource = 'actFacts' | 'documents'
+
+/**
+ * `submit-eta`'s "done": an arrival time WINDOW, not just a date (Steve,
+ * 2026-12-09). A longhaul activity's window is legacy (the driver's trip-screen
+ * editor and dispatch's Gantt write the same columns), so it is always known.
+ * Anywhere else only the driver's own ETA fact counts; a dispatcher's local-job
+ * window is the promise to the customer, not the driver's arrival.
+ */
+function arrivalTimeSet(item: ItineraryItem, factsRead: boolean): boolean | 'unknown' {
+  if (item.source.kind === 'longhaul-activity') return item.arrivalWindow != null
+  if (!factsRead) return 'unknown'
+  return item.assertion?.eta?.window != null
+}
 
 export function taskActFrom(item: ItineraryItem, factsRead: boolean): TaskAct {
   return {
@@ -35,6 +53,8 @@ export function taskActFrom(item: ItineraryItem, factsRead: boolean): TaskAct {
     day: item.day,
     legacyDone: item.actual != null,
     assertedDone: factsRead ? (item.assertion?.done ?? null) : 'unknown',
+    tripId: item.tripId,
+    arrivalTimeSet: arrivalTimeSet(item, factsRead),
   }
 }
 
@@ -70,6 +90,7 @@ export async function driverTaskFacts(
   items: ItineraryItem[],
   today: string,
   enabledRules: ReadonlySet<DriverTaskRuleId>,
+  etaLeadDays: number = DEFAULT_ETA_LEAD_DAYS,
 ): Promise<{ facts: DriverTaskFacts; unavailable: TaskFactSource[] }> {
   const unavailable: TaskFactSource[] = []
 
@@ -102,6 +123,7 @@ export async function driverTaskFacts(
       acts: withFacts.map((i) => taskActFrom(i, factsRead)),
       documentTypesByOrder: docs,
       enabledRules,
+      etaLeadDays,
     },
     unavailable,
   }

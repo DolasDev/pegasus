@@ -283,6 +283,49 @@ describe.skipIf(!hasDb)('Blocked tasks (integration)', () => {
     expect(await db.notification.count({ where: { tenantId: tenantA } })).toBe(0)
   })
 
+  it('blocks an ETA task (submit-eta), which the block route evaluates whatever the client', async () => {
+    const etaSettings = {
+      operations: { driverTaskRules: ['submit-eta'], driverEtaSubmission: true },
+    }
+    await db.tenant.update({ where: { id: tenantA }, data: { appSettings: etaSettings } })
+    try {
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+      fetchMock.mockResolvedValue({
+        items: [
+          {
+            key: 'longhaul-activity:9',
+            source: { kind: 'longhaul-activity', activityId: 9 },
+            orderNum: 500,
+            shipperName: 'SMITH',
+            actCode: 'RDEL',
+            actName: 'Delivery',
+            known: true,
+            kind: 'act',
+            day: tomorrow,
+            actual: null,
+            assertion: null,
+            tripId: 77,
+            arrivalWindow: null,
+          },
+        ],
+        failed: [],
+        overCap: [],
+      })
+      const r = await put('driver', {
+        key: 'task:submit-eta:500:longhaul-activity:9',
+        blocked: { reason: 'Shipper not answering' },
+        today: today(),
+      })
+      expect(r.status).toBe(200)
+      expect(r.body['data']).toMatchObject({ blocked: { reason: 'Shipper not answering' } })
+    } finally {
+      await db.tenant.update({
+        where: { id: tenantA },
+        data: { appSettings: { operations: { driverTaskRules: ['submit-arrival-times'] } } },
+      })
+    }
+  })
+
   it('requires the driver’s day to block', async () => {
     const r = await put('driver', { key: KEY, blocked: { reason: 'x' } })
     expect(r.status).toBe(400)

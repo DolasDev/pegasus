@@ -15,6 +15,7 @@ import {
   AppSettingsSchema,
   AppSettingsPatchSchema,
   mergeAppSettings,
+  etaLeadDays,
   isDriverEtaEnabled,
   isDriverWeightEnabled,
   isDriverPaperworkEnabled,
@@ -193,6 +194,32 @@ describe('operations.driverEtaSubmission', () => {
     const current = AppSettingsSchema.parse({ operations: { longhaulClient: 'nwi' } })
     const next = mergeAppSettings(current, { operations: { driverEtaSubmission: true } })
     expect(next.operations).toEqual({ longhaulClient: 'nwi', driverEtaSubmission: true })
+  })
+})
+
+describe('operations.driverEtaReminderDays', () => {
+  it('defaults to 2 days when unset or null', () => {
+    expect(etaLeadDays(AppSettingsSchema.parse({}))).toBe(2)
+    expect(
+      etaLeadDays(AppSettingsSchema.parse({ operations: { driverEtaReminderDays: null } })),
+    ).toBe(2)
+  })
+
+  it('takes a whole number of days from 1 to 14', () => {
+    expect(etaLeadDays(AppSettingsSchema.parse({ operations: { driverEtaReminderDays: 5 } }))).toBe(
+      5,
+    )
+    for (const bad of [0, 15, 2.5, '3']) {
+      expect(() =>
+        AppSettingsPatchSchema.parse({ operations: { driverEtaReminderDays: bad } }),
+      ).toThrow()
+    }
+  })
+
+  it('accepts the submit-eta rule', () => {
+    expect(
+      AppSettingsPatchSchema.parse({ operations: { driverTaskRules: ['submit-eta'] } }).operations,
+    ).toEqual({ driverTaskRules: ['submit-eta'] })
   })
 })
 

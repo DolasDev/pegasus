@@ -19,6 +19,7 @@ export const DRIVER_TASK_RULES = [
   'submit-arrival-times',
   'submit-bol',
   'submit-weight-ticket',
+  'submit-eta',
 ] as const
 export type DriverTaskRuleId = (typeof DRIVER_TASK_RULES)[number]
 
@@ -31,7 +32,20 @@ export const DRIVER_TASK_RULE_LABELS: Record<DriverTaskRuleId, string> = {
   'submit-arrival-times': 'Mark past and today’s acts done',
   'submit-bol': 'Upload the Bill of Lading after delivery',
   'submit-weight-ticket': 'Upload the weight ticket after a longhaul load',
+  'submit-eta': 'Enter arrival times before upcoming acts',
 }
+
+/**
+ * The longhaul activity codes a driver may set an ETA on: Delivery and Delivery
+ * to Storage (SIT-IN). The driver ETA route (`PATCH .../driver/activities/:id/eta`)
+ * refuses every other code, so `submit-eta` asks only for these on a trip.
+ */
+export const DRIVER_ETA_ACTIVITY_CODES: ReadonlySet<string> = new Set(['RDEL', 'SITIN'])
+
+/** `submit-eta`: how many days before an act the driver is asked, unless the tenant says. */
+export const DEFAULT_ETA_LEAD_DAYS = 2
+export const ETA_LEAD_DAYS_MIN = 1
+export const ETA_LEAD_DAYS_MAX = 14
 
 /**
  * The act codes each document rule applies to (F2: a rule that fires on every
@@ -71,6 +85,14 @@ export interface TaskAct {
    * `'unknown'` when the facts could not be read.
    */
   assertedDone: string | null | 'unknown'
+  /** The longhaul trip the act is on; null off a trip (a local job, an order-assigned act). */
+  tripId: number | null
+  /**
+   * An arrival time WINDOW is known for the act (a date alone is not enough):
+   * on a longhaul activity the legacy arrival window; elsewhere the driver's own
+   * ETA fact with a window. `'unknown'` when the act facts could not be read.
+   */
+  arrivalTimeSet: boolean | 'unknown'
 }
 
 export interface DriverTaskFacts {
@@ -83,12 +105,16 @@ export interface DriverTaskFacts {
    */
   documentTypesByOrder: ReadonlyMap<number, ReadonlySet<string>> | null
   enabledRules: ReadonlySet<DriverTaskRuleId>
+  /** `submit-eta`: ask this many days before the act (the tenant's setting, or the default). */
+  etaLeadDays: number
 }
 
 /** What tapping the task opens. */
 export type TaskTarget =
   | { kind: 'mark-done'; itemKey: string; day: string }
   | { kind: 'upload-document'; orderNum: number; documentType: string }
+  /** A longhaul act's ETA is edited on its trip screen (`tripId`); any other in the itinerary editor. */
+  | { kind: 'enter-eta'; itemKey: string; day: string; tripId: number | null }
 
 export interface TaskSpec {
   /** `task:<rule>:<orderNum>:<itemKey | 'order'>` — stable across reads; snooze keys on it. */
@@ -140,6 +166,54 @@ function submitArrivalTimes(f: DriverTaskFacts): TaskSpec[] {
       title: `Mark ${a.actName} done`,
       due: a.day,
       target: { kind: 'mark-done', itemKey: a.itemKey, day: a.day },
+    })
+  }
+  return out
+}
+
+const DAY_MS = 86_400_000
+
+function addDays(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10)
+}
+
+/** Acts whose arrival time the driver can enter — the two ETA editors' own limits. */
+function etaApplies(a: TaskAct): boolean {
+  if (!a.known || a.actCode === null) return false
+  if (a.source === 'longhaul-activity') {
+    // SIT-IN is a storage act, but its arrival is still the driver's to give.
+    return a.tripId !== null && DRIVER_ETA_ACTIVITY_CODES.has(a.actCode)
+  }
+  return a.kind === 'act'
+}
+
+/**
+ * Upcoming acts (today .. today + lead days) with no arrival time yet. Due
+ * lead days before the act, so the ask lands under Today and turns Overdue
+ * until the time is entered.
+ */
+function submitEta(f: DriverTaskFacts): TaskSpec[] {
+  const last = addDays(f.today, f.etaLeadDays)
+  const out: TaskSpec[] = []
+  for (const a of f.acts) {
+    if (a.day < f.today || a.day > last || !etaApplies(a)) continue
+    // Unknown ⇒ no task, as everywhere: an unread fact is not a missing one.
+    if (a.arrivalTimeSet !== false || doneState(a) !== false) continue
+    out.push({
+      key: taskKey('submit-eta', a.orderNum, a.itemKey),
+      rule: 'submit-eta',
+      orderNum: a.orderNum,
+      shipperName: a.shipperName,
+      title: `Enter your arrival time for ${a.actName}`,
+      due: addDays(a.day, -f.etaLeadDays),
+      target: {
+        kind: 'enter-eta',
+        itemKey: a.itemKey,
+        day: a.day,
+        // Only a trip activity's ETA lives on the trip screen; anything else is
+        // edited in the itinerary editor, whatever trip it may sit near.
+        tripId: a.source === 'longhaul-activity' ? a.tripId : null,
+      },
     })
   }
   return out
@@ -221,6 +295,7 @@ export function evaluateDriverTasks(f: DriverTaskFacts): TaskSpec[] {
       ),
     )
   }
+  if (f.enabledRules.has('submit-eta')) out.push(...submitEta(f))
   // ISO days and keys compare correctly as strings.
   return out.sort(
     (a, b) => a.due.localeCompare(b.due) || a.orderNum - b.orderNum || a.key.localeCompare(b.key),

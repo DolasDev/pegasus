@@ -4512,6 +4512,18 @@ there, in the same transaction. Checked against SQL Server 2022 (both shapes of 
 other way, an ensure-schema call in its OWN `executeSql` before the statement, is what
 `driver-ready-report.ts` and `driver-planning.ts` use, but it costs a round trip.
 
+## Mobile builds older than the `submit-eta` rule treat any unknown To Do target as "Mark done"
+
+`app/(drawer)/todo.tsx` used to send every task whose target wasn't `upload-document` to
+`ItineraryService.setDone`. A new task kind reaching such a build would MARK THE ACT DONE on
+tap, a silent wrong write to the driver's record. That is why `submit-eta` is gated on the
+client sending `?supports=enter-eta` (see PATTERNS → "A new driver To Do target"). Those
+builds stay on drivers' phones until they update, so never send a new target unconditionally.
+
+Also: `SITIN` is in the itinerary's `STORAGE_CODES`, so a SIT-in act has `kind: 'storage'` and
+`isDriverAct` rejects it, even though a driver may set its ETA. `submit-eta` matches longhaul
+acts by code (`DRIVER_ETA_ACTIVITY_CODES`) instead.
+
 ## A memo written from the driver app is signed PEGASUS in MoveManager
 
 The site's `POST /api/v1/pegii/orders/{n}/memos` sets `who_called` from the cloud token's
