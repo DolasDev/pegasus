@@ -188,9 +188,20 @@ function disabled(c: Context<AppEnv>) {
   )
 }
 
-/** Date-only columns come back from the executor as midnight-UTC ISO strings. */
+/**
+ * YYYY-MM-DD for the app. Activity dates come back from the executor as
+ * midnight-UTC ISO strings; confirmed_date is varchar(50), so it may hold
+ * another format ("7/4/2026") that the board reads with new Date(). Parse
+ * those the same way and keep the calendar day they name. Unparseable → null.
+ */
 function dayOf(value: string | null): string | null {
-  return value ? value.slice(0, 10) : null
+  if (!value) return null
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return null
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
 }
 
 async function readView(

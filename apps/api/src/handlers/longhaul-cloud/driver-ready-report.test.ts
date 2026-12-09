@@ -180,6 +180,27 @@ describe('GET /me/driver/ready', () => {
     })
   })
 
+  // confirmed_date is varchar(50). The board parses whatever is stored with
+  // new Date(); the app needs YYYY-MM-DD, so a non-ISO value must normalize
+  // rather than reach the app as an unreadable string.
+  it('normalizes a non-ISO stored date to YYYY-MM-DD, and nulls an unparseable one', async () => {
+    routeSql({
+      planning: [planningRow()],
+      shipments: [],
+      confirmed: [{ driver_id: DRIVER_ID, confirmed_date: '7/4/2026', confirmed_location: null }],
+    })
+    let body = (await (await get()).json()) as { data: Record<string, unknown> }
+    expect(body.data).toMatchObject({ kind: 'confirmed', date: '2026-07-04' })
+
+    routeSql({
+      planning: [planningRow()],
+      shipments: [],
+      confirmed: [{ driver_id: DRIVER_ID, confirmed_date: 'soon', confirmed_location: null }],
+    })
+    body = (await (await get()).json()) as { data: Record<string, unknown> }
+    expect(body.data).toMatchObject({ kind: 'confirmed', date: null })
+  })
+
   it('reports canSubmit false when the tenant has not opted in (the read still works)', async () => {
     tenantFindMock.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433', appSettings: {} })
     const res = await get()
