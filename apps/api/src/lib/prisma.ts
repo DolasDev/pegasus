@@ -199,6 +199,9 @@ export const TENANT_SCOPED_MODELS = new Set([
   // A driver's "paperwork submitted" (driver-shipment-paperwork.ts). The
   // integration-event mapper updates it on the root client, naming tenantId.
   'PaperworkSubmission',
+  // A driver's order memo (driver-shipment-memos.ts). Served only through the
+  // scoped client; creates set tenantId.
+  'DriverMemo',
   // Activity feed rows and per-type channel preferences. Served through the
   // scoped client on /me/activity and /me/notification-preferences; lib/notify
   // sets tenantId explicitly on every write (including upserts, which the

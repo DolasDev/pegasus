@@ -39,6 +39,8 @@ export class TripService {
     driverWeightEnabled: boolean
     /** May this driver report submitted paperwork? An older API has no such route ⇒ false. */
     driverPaperworkEnabled: boolean
+    /** May this driver write order memos? An older API has no such route ⇒ false. */
+    driverMemosEnabled: boolean
   }> {
     const client = getApiClient()
     const res = await client.fetch<DriverMapping>('/api/v1/me/driver')
@@ -48,6 +50,7 @@ export class TripService {
       driverEtaEnabled: res?.driverEtaEnabled ?? true,
       driverWeightEnabled: res?.driverWeightEnabled ?? false,
       driverPaperworkEnabled: res?.driverPaperworkEnabled ?? false,
+      driverMemosEnabled: res?.driverMemosEnabled ?? false,
     }
   }
 

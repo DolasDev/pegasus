@@ -159,6 +159,11 @@ export interface DriverMapping {
    * MoveManager having the update. Older APIs omit it, so absent = false.
    */
   driverPaperworkEnabled?: boolean
+  /**
+   * The tenant's opt-in for drivers writing order memos, AND its MoveManager
+   * taking memos (pegii.memos.v1). Older APIs omit it, so absent = false.
+   */
+  driverMemosEnabled?: boolean
 }
 
 /** The saved actual weight, in pounds. */
