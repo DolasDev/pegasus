@@ -1,13 +1,19 @@
 import React from 'react'
 import type * as ReactModule from 'react'
 import { Alert } from 'react-native'
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import TodoScreen from '../../../app/(drawer)/todo'
 import type { DriverTask, DriverTasksMeta } from '../../../src/types/tasks'
 
 const mockSetDone = jest.fn()
+const mockSetEta = jest.fn()
+const mockGetMyItinerary = jest.fn()
 jest.mock('../../../src/services/itineraryService', () => ({
-  ItineraryService: { setDone: (...args: unknown[]) => mockSetDone(...args) },
+  ItineraryService: {
+    setDone: (...args: unknown[]) => mockSetDone(...args),
+    setEta: (...args: unknown[]) => mockSetEta(...args),
+    getMyItinerary: (...args: unknown[]) => mockGetMyItinerary(...args),
+  },
 }))
 const mockSnooze = jest.fn()
 const mockBlock = jest.fn()
@@ -36,6 +42,14 @@ const mockModal = jest.fn()
 jest.mock('../../../src/components/AddDocumentModal', () => ({
   AddDocumentModal: (props: Record<string, unknown>) => {
     mockModal(props)
+    return null
+  },
+}))
+
+const mockEtaModal = jest.fn()
+jest.mock('../../../src/components/ItineraryEtaModal', () => ({
+  ItineraryEtaModal: (props: Record<string, unknown>) => {
+    mockEtaModal(props)
     return null
   },
 }))
@@ -197,5 +211,76 @@ describe('TodoScreen', () => {
     expect(getByText('Blocked: Printer broken')).toBeTruthy()
     fireEvent.press(getByLabelText('Unblock: Upload the Bill of Lading, order 200'))
     await waitFor(() => expect(mockUnblock).toHaveBeenCalledWith('task:submit-bol:200:order'))
+  })
+
+  describe('enter-eta', () => {
+    const etaTask = (tripId: number | null): DriverTask => ({
+      key: `task:submit-eta:300:${tripId ? 'longhaul-activity:9' : 'local-job-token:5:PACK'}`,
+      rule: 'submit-eta',
+      orderNum: 300,
+      shipperName: 'BROWN',
+      title: 'Enter your arrival time for Pack',
+      due: '2026-11-16',
+      bucket: 'today',
+      target: {
+        kind: 'enter-eta',
+        itemKey: tripId ? 'longhaul-activity:9' : 'local-job-token:5:PACK',
+        day: '2026-11-18',
+        tripId,
+      },
+    })
+    const lastEtaProps = () =>
+      mockEtaModal.mock.calls[mockEtaModal.mock.calls.length - 1]?.[0] as Record<string, unknown>
+
+    it('opens a trip activity’s trip screen', () => {
+      mockState.tasks = [etaTask(77)]
+      const { getByText, getByLabelText } = render(<TodoScreen />)
+      expect(getByText('Enter time')).toBeTruthy()
+      fireEvent.press(getByLabelText('Enter your arrival time for Pack, order 300'))
+      expect(mockPush).toHaveBeenCalledWith('/trip/77')
+      expect(mockSetDone).not.toHaveBeenCalled()
+    })
+
+    it('opens the itinerary ETA editor, window on, and saves then refreshes', async () => {
+      const item = { key: 'local-job-token:5:PACK', day: '2026-11-18', actName: 'Pack' }
+      mockGetMyItinerary.mockResolvedValue({ items: [{ key: 'other' }, item] })
+      mockSetEta.mockResolvedValue(item)
+      mockState.tasks = [etaTask(null)]
+      const { getByLabelText } = render(<TodoScreen />)
+      fireEvent.press(getByLabelText('Enter your arrival time for Pack, order 300'))
+      await waitFor(() => expect(lastEtaProps()).toMatchObject({ item, windowByDefault: true }))
+      expect(mockGetMyItinerary).toHaveBeenCalledWith('2026-11-18', '2026-11-18')
+
+      const eta = { day: '2026-11-18', window: { start: '08:00', end: '10:00' } }
+      const onSave = lastEtaProps()['onSave'] as (e: unknown) => void
+      await act(async () => onSave(eta))
+      await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(2))
+      expect(mockSetEta).toHaveBeenCalledWith(item, eta)
+      expect(mockSetDone).not.toHaveBeenCalled()
+    })
+
+    it('says so when the act is no longer on that day', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+      mockGetMyItinerary.mockResolvedValue({ items: [] })
+      mockState.tasks = [etaTask(null)]
+      const { getByLabelText } = render(<TodoScreen />)
+      fireEvent.press(getByLabelText('Enter your arrival time for Pack, order 300'))
+      await waitFor(() =>
+        expect(alert).toHaveBeenCalledWith('Couldn’t find that act', expect.any(String)),
+      )
+    })
+  })
+
+  it('never marks an act done for a target it does not know', () => {
+    mockState.tasks = [
+      {
+        ...DONE_TASK,
+        target: { kind: 'something-new', itemKey: 'x', day: '2026-11-15' },
+      } as unknown as DriverTask,
+    ]
+    const { getByText, getByLabelText } = render(<TodoScreen />)
+    expect(getByText('Open')).toBeTruthy()
+    fireEvent.press(getByLabelText('Mark Pack done, order 100'))
+    expect(mockSetDone).not.toHaveBeenCalled()
   })
 })

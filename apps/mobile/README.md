@@ -16,7 +16,11 @@ A production-ready React Native app built with Expo for truck drivers to manage 
   Overdue / Today / Upcoming by order. The API computes them from the driver's itinerary (the last 14
   days) and the order's documents, so a task clears itself: **Mark done** posts the same DONE fact as
   the itinerary's button, and **Upload** opens the document modal with the type preset (BOL or weight
-  ticket). **Later** snoozes until 6 am tomorrow. One load (`src/context/TasksContext.tsx`) feeds the
+  ticket). **Enter time** (`submit-eta`, N days before an act) opens the trip screen for a trip
+  activity, or the itinerary ETA editor with the arrival window on for any other act; only a
+  window clears it. The app asks for `submit-eta` tasks with `?supports=enter-eta` (older builds
+  would treat them as mark-done), and an unknown target is a no-op, never mark-done.
+  **Later** snoozes until 6 am tomorrow. One load (`src/context/TasksContext.tsx`) feeds the
   screen, the drawer badge (overdue + today) and the Dashboard card, so each refresh is a single
   legacy read; it reloads when the screen gains focus and on pull-to-refresh, never on a timer.
   Hidden until the tenant enables a rule (tenant-web: Settings → App → Operations → Driver To Do), and

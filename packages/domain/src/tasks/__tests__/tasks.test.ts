@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_ETA_LEAD_DAYS,
+  DRIVER_ETA_ACTIVITY_CODES,
   DRIVER_TASK_RULES,
   evaluateDriverTasks,
   isDriverTaskRuleId,
@@ -25,6 +27,8 @@ function act(over: Partial<TaskAct> = {}): TaskAct {
     day: TODAY,
     legacyDone: false,
     assertedDone: null,
+    tripId: 1,
+    arrivalTimeSet: true,
     ...over,
   }
 }
@@ -39,6 +43,7 @@ function facts(
     acts,
     documentTypesByOrder: new Map(),
     enabledRules: new Set(rules),
+    etaLeadDays: DEFAULT_ETA_LEAD_DAYS,
     ...over,
   }
 }
@@ -256,5 +261,110 @@ describe('evaluateDriverTasks', () => {
       [200, 'submit-bol'],
       [300, 'submit-arrival-times'],
     ])
+  })
+})
+
+describe('submit-eta', () => {
+  const only: DriverTaskRuleId[] = ['submit-eta']
+  // TODAY = 2026-11-16; lead 2 days ⇒ acts on 11-16 .. 11-18 ask.
+  const pending = (over: Partial<TaskAct> = {}) => act({ arrivalTimeSet: false, ...over })
+  const local = (over: Partial<TaskAct> = {}) =>
+    pending({ source: 'local-job-token', itemKey: 'local-job-token:7:PACK', tripId: null, ...over })
+
+  it('knows the longhaul codes a driver can set an ETA on', () => {
+    expect([...DRIVER_ETA_ACTIVITY_CODES].sort()).toEqual(['RDEL', 'SITIN'])
+  })
+
+  it('asks for acts from today to today + lead days that have no arrival time', () => {
+    const tasks = evaluateDriverTasks(
+      facts(
+        [
+          local({ itemKey: 'past', day: '2026-11-15' }),
+          local({ itemKey: 'today', day: TODAY }),
+          local({ itemKey: 'edge', day: '2026-11-18' }),
+          local({ itemKey: 'beyond', day: '2026-11-19' }),
+        ],
+        {},
+        only,
+      ),
+    )
+    expect(tasks.map((t) => t.target)).toEqual([
+      { kind: 'enter-eta', itemKey: 'today', day: TODAY, tripId: null },
+      { kind: 'enter-eta', itemKey: 'edge', day: '2026-11-18', tripId: null },
+    ])
+  })
+
+  it('is due lead days before the act, and titled for the act', () => {
+    const [t] = evaluateDriverTasks(
+      facts([local({ day: '2026-11-18', actName: 'Pack' })], {}, only),
+    )
+    expect(t).toMatchObject({
+      key: taskKey('submit-eta', 100, 'local-job-token:7:PACK'),
+      rule: 'submit-eta',
+      due: TODAY,
+      title: 'Enter your arrival time for Pack',
+    })
+    // An act assigned late is already overdue on its first appearance.
+    const [late] = evaluateDriverTasks(facts([local({ day: '2026-11-17' })], {}, only))
+    expect(late?.due).toBe('2026-11-15')
+  })
+
+  it('honors the tenant’s lead days', () => {
+    const acts = [local({ itemKey: 'a', day: '2026-11-20' })]
+    expect(evaluateDriverTasks(facts(acts, { etaLeadDays: 3 }, only))).toEqual([])
+    const [t] = evaluateDriverTasks(facts(acts, { etaLeadDays: 4 }, only))
+    expect(t?.due).toBe(TODAY)
+  })
+
+  it('drops off once the arrival time is set, and stays quiet when unknown', () => {
+    expect(evaluateDriverTasks(facts([local({ arrivalTimeSet: true })], {}, only))).toEqual([])
+    expect(evaluateDriverTasks(facts([local({ arrivalTimeSet: 'unknown' })], {}, only))).toEqual([])
+  })
+
+  it('skips acts already done', () => {
+    expect(evaluateDriverTasks(facts([local({ legacyDone: true })], {}, only))).toEqual([])
+    expect(evaluateDriverTasks(facts([local({ assertedDone: TODAY })], {}, only))).toEqual([])
+    expect(evaluateDriverTasks(facts([local({ assertedDone: 'unknown' })], {}, only))).toEqual([])
+  })
+
+  it('on a longhaul trip asks only for Delivery and SIT-in, the ETAs a driver can set', () => {
+    const tasks = evaluateDriverTasks(
+      facts(
+        [
+          pending({ itemKey: 'pack', actCode: 'PACK' }),
+          pending({ itemKey: 'rdel', actCode: 'RDEL', tripId: 9 }),
+          // SIT-in is a storage act everywhere else; here it still counts.
+          pending({ itemKey: 'sitin', actCode: 'SITIN', kind: 'storage', tripId: 9 }),
+          pending({ itemKey: 'off-trip', actCode: 'RDEL', tripId: null }),
+          pending({ itemKey: 'unknown-type', actCode: 'RDEL', known: false }),
+        ],
+        {},
+        only,
+      ),
+    )
+    expect(tasks.map((t) => t.target)).toEqual([
+      { kind: 'enter-eta', itemKey: 'rdel', day: TODAY, tripId: 9 },
+      { kind: 'enter-eta', itemKey: 'sitin', day: TODAY, tripId: 9 },
+    ])
+  })
+
+  it('never asks for storage or unknown acts off a trip', () => {
+    const acts = [
+      local({ itemKey: 's', kind: 'storage', actCode: 'WHSE' }),
+      local({ itemKey: 'u', known: false }),
+      local({ itemKey: 'n', actCode: null }),
+    ]
+    expect(evaluateDriverTasks(facts(acts, {}, only))).toEqual([])
+  })
+
+  it('covers order-assigned acts like local ones', () => {
+    const tasks = evaluateDriverTasks(
+      facts(
+        [pending({ source: 'order-assigned', itemKey: 'o', actCode: 'LOAD', tripId: null })],
+        {},
+        only,
+      ),
+    )
+    expect(tasks).toHaveLength(1)
   })
 })

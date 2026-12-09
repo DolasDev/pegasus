@@ -32,7 +32,7 @@ import {
   type TaskSpec,
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
-import { getAppSettings } from '../lib/app-settings'
+import { etaLeadDays, getAppSettings, isDriverEtaEnabled } from '../lib/app-settings'
 import { legacyConnectionString } from '../lib/chat-access'
 import { fetchItinerary } from '../lib/itinerary/fetch'
 import { driverTaskFacts } from '../lib/tasks/driver-task-facts'
@@ -69,7 +69,24 @@ export const driverDay = isoDay.refine(
   'must be within a day of today',
 )
 
-const TasksQuery = z.object({ today: driverDay })
+/**
+ * Task targets a client can open beyond the original two. An app build that
+ * predates `enter-eta` treats every unknown target as mark-done, so tapping an
+ * ETA task there would MARK THE ACT DONE: `submit-eta` is evaluated only for a
+ * client that lists `enter-eta` here (comma-separated).
+ */
+const CLIENT_TARGETS = ['enter-eta'] as const
+
+const ALL_CLIENT_TARGETS: ReadonlySet<string> = new Set(CLIENT_TARGETS)
+
+const TasksQuery = z.object({
+  today: driverDay,
+  supports: z
+    .string()
+    .max(200)
+    .optional()
+    .transform((v) => new Set((v ?? '').split(',').map((t) => t.trim()))),
+})
 
 const TaskKey = z
   .string()
@@ -131,6 +148,7 @@ interface TasksMeta {
 async function computeMyTasks(
   c: Context<AppEnv>,
   today: string,
+  clientTargets: ReadonlySet<string>,
 ): Promise<{ tasks: TaskSpec[]; meta: TasksMeta } | { response: Response }> {
   const correlationId = c.get('correlationId')
   const db = c.get('db')
@@ -140,11 +158,19 @@ async function computeMyTasks(
 
   const settings = await getAppSettings(db, c.get('tenantId'))
   const enabled = new Set<DriverTaskRuleId>(settings.operations.driverTaskRules ?? [])
+  // submit-eta asks for an ETA the driver must be allowed to post, on a client
+  // that can open the editor; otherwise it is off for this read.
+  if (!isDriverEtaEnabled(settings) || !clientTargets.has('enter-eta')) {
+    enabled.delete('submit-eta')
+  }
+  const leadDays = etaLeadDays(settings)
   const from = addDays(today, -TASK_LOOKBACK_DAYS)
+  // Only submit-eta looks ahead; every other rule reads past and today's acts.
+  const to = enabled.has('submit-eta') ? addDays(today, leadDays) : today
   const meta: TasksMeta = {
     today,
     from,
-    to: today,
+    to,
     enabledRules: [...enabled],
     failedSources: [],
     unavailable: [],
@@ -166,7 +192,7 @@ async function computeMyTasks(
     }
   }
 
-  const itinerary = await fetchItinerary(cs, { from, to: today, ...ids })
+  const itinerary = await fetchItinerary(cs, { from, to, ...ids })
   const asked =
     (ids.longhaulDriverId !== null ? 2 : 0) + (ids.localDriverEmployeeId !== null ? 1 : 0)
   if (itinerary.failed.length === asked) {
@@ -185,7 +211,13 @@ async function computeMyTasks(
   // An over-cap source is partial, never silently complete.
   meta.failedSources = [...new Set([...itinerary.failed, ...itinerary.overCap])]
 
-  const { facts, unavailable } = await driverTaskFacts(db, itinerary.items, today, enabled)
+  const { facts, unavailable } = await driverTaskFacts(
+    db,
+    itinerary.items,
+    today,
+    enabled,
+    leadDays,
+  )
   meta.unavailable = unavailable
   return { tasks: evaluateDriverTasks(facts), meta }
 }
@@ -195,8 +227,8 @@ export const meTasksHandler = new Hono<AppEnv>()
 meTasksHandler.get('/', async (c) => {
   const parsed = TasksQuery.safeParse(c.req.query())
   if (!parsed.success) return validationError(c, parsed.error)
-  const { today } = parsed.data
-  const computed = await computeMyTasks(c, today)
+  const { today, supports } = parsed.data
+  const computed = await computeMyTasks(c, today, supports)
   if ('response' in computed) return computed.response
   const { tasks, meta } = computed
   if (tasks.length === 0) return c.json({ data: [], meta })
@@ -309,7 +341,9 @@ meTasksHandler.put('/state', async (c) => {
   // Blocking reaches other people, so the key must be one of the caller's tasks now.
   let task: TaskSpec | undefined
   if (blocked) {
-    const computed = await computeMyTasks(c, today as string)
+    // Every target: a client can only block a key it was shown, so an old
+    // build never reaches here with an ETA task.
+    const computed = await computeMyTasks(c, today as string, ALL_CLIENT_TARGETS)
     if ('response' in computed) return computed.response
     task = computed.tasks.find((t) => t.key === key)
     if (!task) {

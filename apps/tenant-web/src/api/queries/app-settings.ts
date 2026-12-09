@@ -31,6 +31,8 @@ export interface OperationsSettings {
   driverTaskRules?: DriverTaskRuleId[] | null
   /** Drivers may submit ETAs from the mobile app; opt-in — only `true` enables it. */
   driverEtaSubmission?: boolean | null
+  /** `submit-eta` lead time, 1-14 days; unset ⇒ 2. */
+  driverEtaReminderDays?: number | null
   /** Drivers may enter actual weights from the mobile app; opt-in — only `true` enables it. */
   driverWeightEntry?: boolean | null
   /** Drivers may report submitted paperwork from the mobile app; opt-in — only `true` enables it. */

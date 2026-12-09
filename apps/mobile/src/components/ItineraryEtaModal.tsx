@@ -22,7 +22,14 @@ interface Props {
   busy: boolean
   onClose: () => void
   onSave: (eta: EtaDraft | null) => void
+  /**
+   * Start with the arrival window on (the To Do's "enter your arrival time":
+   * only a window clears that task, a date alone doesn't).
+   */
+  windowByDefault?: boolean
 }
+
+const DEFAULT_WINDOW = { start: '08:00', end: '10:00' }
 
 const STEP_MINUTES = 30
 
@@ -33,15 +40,21 @@ export function shiftTime(hhmm: string, minutes: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
-function initialDraft(item: ItineraryItem): EtaDraft {
+export function initialDraft(item: ItineraryItem, windowByDefault: boolean): EtaDraft {
   const eta = item.assertion?.eta
-  if (eta) return { day: eta.day, window: eta.window }
-  return { day: item.day, window: null }
+  const fallback = windowByDefault ? DEFAULT_WINDOW : null
+  if (eta) return { day: eta.day, window: eta.window ?? fallback }
+  return { day: item.day, window: fallback }
 }
 
-export function ItineraryEtaModal({ item, busy, onClose, onSave }: Props) {
-  const [draft, setDraft] = useState<EtaDraft | null>(item ? initialDraft(item) : null)
-  useEffect(() => setDraft(item ? initialDraft(item) : null), [item])
+export function ItineraryEtaModal({ item, busy, onClose, onSave, windowByDefault = false }: Props) {
+  const [draft, setDraft] = useState<EtaDraft | null>(
+    item ? initialDraft(item, windowByDefault) : null,
+  )
+  useEffect(
+    () => setDraft(item ? initialDraft(item, windowByDefault) : null),
+    [item, windowByDefault],
+  )
 
   const close = () => {
     if (!busy) onClose()
@@ -103,9 +116,7 @@ export function ItineraryEtaModal({ item, busy, onClose, onSave }: Props) {
                 <Text style={styles.sectionTitle}>Arrival window</Text>
                 <Switch
                   value={draft.window !== null}
-                  onValueChange={(on) =>
-                    setDraft({ ...draft, window: on ? { start: '08:00', end: '10:00' } : null })
-                  }
+                  onValueChange={(on) => setDraft({ ...draft, window: on ? DEFAULT_WINDOW : null })}
                   disabled={busy}
                   accessibilityLabel="Include arrival window"
                 />

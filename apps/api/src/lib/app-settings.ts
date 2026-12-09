@@ -15,7 +15,12 @@
 
 import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
-import { DRIVER_TASK_RULES } from '@pegasus/domain'
+import {
+  DEFAULT_ETA_LEAD_DAYS,
+  DRIVER_TASK_RULES,
+  ETA_LEAD_DAYS_MAX,
+  ETA_LEAD_DAYS_MIN,
+} from '@pegasus/domain'
 import { isTaskRole, TASK_ROLES } from './task-routing'
 
 // Mirrors the LonghaulClient union in lib/longhaul-client-config.ts. Inlined
@@ -130,6 +135,16 @@ const OperationsSchema = z
     /// unset, null or false ⇒ off, and both ETA write routes answer 403
     /// DRIVER_ETA_DISABLED. Read it through isDriverEtaEnabled, never directly.
     driverEtaSubmission: z.boolean().nullable().optional(),
+    /// `submit-eta` driver To Do rule: ask for the arrival time this many days
+    /// before the act (1-14). Unset or null ⇒ DEFAULT_ETA_LEAD_DAYS (2). Read it
+    /// through etaLeadDays.
+    driverEtaReminderDays: z
+      .number()
+      .int()
+      .min(ETA_LEAD_DAYS_MIN)
+      .max(ETA_LEAD_DAYS_MAX)
+      .nullable()
+      .optional(),
     /// Whether drivers may enter a shipment's actual weight from the mobile app.
     /// Opt-in: unset, null or false ⇒ off, and the write answers 403
     /// DRIVER_WEIGHT_DISABLED. Read it through isDriverWeightEnabled.
@@ -172,6 +187,11 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>
 /** Driver ETA submission is opt-in: only an explicit `true` turns it on. */
 export function isDriverEtaEnabled(settings: AppSettings): boolean {
   return settings.operations.driverEtaSubmission === true
+}
+
+/** `submit-eta`'s lead time: the tenant's days, or the default. */
+export function etaLeadDays(settings: AppSettings): number {
+  return settings.operations.driverEtaReminderDays ?? DEFAULT_ETA_LEAD_DAYS
 }
 
 /** Driver ready-date reporting is opt-in: only an explicit `true` turns it on. */

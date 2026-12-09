@@ -18,7 +18,9 @@ describe('TaskService', () => {
       meta: { today: '2026-11-16', enabledRules: ['submit-bol'], hidden: 1 },
     })
     const res = await TaskService.getMyTasks('2026-11-16')
-    expect(mockFetchPaginated).toHaveBeenCalledWith('/api/v1/me/tasks?today=2026-11-16')
+    expect(mockFetchPaginated).toHaveBeenCalledWith(
+      '/api/v1/me/tasks?today=2026-11-16&supports=enter-eta',
+    )
     expect(res.tasks).toHaveLength(1)
     expect(res.meta).toMatchObject({
       enabledRules: ['submit-bol'],

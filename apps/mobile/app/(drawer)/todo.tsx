@@ -13,10 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { AddDocumentModal } from '../../src/components/AddDocumentModal'
 import { BlockTaskModal } from '../../src/components/BlockTaskModal'
+import { ItineraryEtaModal, type EtaDraft } from '../../src/components/ItineraryEtaModal'
 import { useTasks } from '../../src/context/TasksContext'
 import { ItineraryService } from '../../src/services/itineraryService'
 import { TaskService, snoozeUntilTomorrow } from '../../src/services/taskService'
 import type { DriverTask } from '../../src/types/tasks'
+import type { ItineraryItem } from '../../src/types/itinerary'
 import { formatDay, localDay } from '../../src/utils/itinerary'
 import { groupTasks, type TaskOrderGroup } from '../../src/utils/tasks'
 import { logger } from '../../src/utils/logger'
@@ -26,7 +28,9 @@ import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
 // To Do — the driver's open tasks, computed by the API from their itinerary
 // and the order documents (task queue plan, Phase 1). A task clears itself
 // when its data arrives: "Mark done" posts the same DONE fact the itinerary's
-// button does, and "Upload" opens the document modal with the type preset.
+// button does, "Upload" opens the document modal with the type preset, and
+// "Enter time" opens the ETA editor (a trip activity's on its trip screen,
+// which writes legacy; any other act's here, window on).
 // "Later" snoozes until 6 am tomorrow. "Can't do it" blocks the task with a
 // reason and tells operations (andon); a blocked task stays on the list, marked,
 // until it's done or unblocked.
@@ -39,6 +43,8 @@ export default function TodoScreen() {
   const router = useRouter()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
+  const [etaItem, setEtaItem] = useState<ItineraryItem | null>(null)
+  const [etaBusy, setEtaBusy] = useState(false)
   const [blocking, setBlocking] = useState<DriverTask | null>(null)
   const [blockBusy, setBlockBusy] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -69,17 +75,61 @@ export default function TodoScreen() {
     }
   }
 
+  /** Load the act the task is about (the editor needs the itinerary item) and open its ETA editor. */
+  const openEta = async (task: DriverTask, itemKey: string, day: string) => {
+    setBusyKey(task.key)
+    try {
+      const { items } = await ItineraryService.getMyItinerary(day, day)
+      const item = items.find((i) => i.key === itemKey)
+      if (item) setEtaItem(item)
+      else {
+        Alert.alert('Couldn’t find that act', 'It may have moved. Pull to refresh your To Do.')
+      }
+    } catch (err) {
+      logger.warn('Failed to load the act for its ETA', err)
+      Alert.alert('Couldn’t open it', err instanceof Error ? err.message : 'Please try again.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const saveEta = async (eta: EtaDraft | null) => {
+    if (!etaItem) return
+    setEtaBusy(true)
+    try {
+      await ItineraryService.setEta(etaItem, eta)
+      setEtaItem(null)
+      await refresh()
+    } catch (err) {
+      logger.warn('Failed to save an ETA from To Do', err)
+      Alert.alert('Couldn’t save it', err instanceof Error ? err.message : 'Please try again.')
+    } finally {
+      setEtaBusy(false)
+    }
+  }
+
   const doTask = (task: DriverTask) => {
     const target = task.target
-    if (target.kind === 'upload-document') {
-      setUpload({ orderNum: target.orderNum, documentType: target.documentType })
-      return
+    switch (target.kind) {
+      case 'upload-document':
+        setUpload({ orderNum: target.orderNum, documentType: target.documentType })
+        return
+      case 'mark-done':
+        void act(
+          task,
+          () => ItineraryService.setDone({ key: target.itemKey, day: target.day }, localDay()),
+          'Couldn’t mark it done',
+        )
+        return
+      case 'enter-eta':
+        if (target.tripId !== null) router.push(`/trip/${target.tripId}`)
+        else void openEta(task, target.itemKey, target.day)
+        return
+      default:
+        // A target a newer API knows and this build doesn't: never guess (an
+        // older build guessed mark-done, which is why the API now asks).
+        logger.warn('Unknown task target', target)
     }
-    void act(
-      task,
-      () => ItineraryService.setDone({ key: target.itemKey, day: target.day }, localDay()),
-      'Couldn’t mark it done',
-    )
   }
 
   const snooze = (task: DriverTask) =>
@@ -202,6 +252,13 @@ export default function TodoScreen() {
         onClose={() => setBlocking(null)}
         onSubmit={(reason) => void submitBlock(reason)}
       />
+      <ItineraryEtaModal
+        item={etaItem}
+        busy={etaBusy}
+        windowByDefault
+        onClose={() => setEtaItem(null)}
+        onSave={(eta) => void saveEta(eta)}
+      />
       <AddDocumentModal
         visible={upload !== null}
         orderNum={upload?.orderNum ?? ''}
@@ -214,6 +271,12 @@ export default function TodoScreen() {
       />
     </SafeAreaView>
   )
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  'mark-done': 'Mark done',
+  'upload-document': 'Upload',
+  'enter-eta': 'Enter time',
 }
 
 function OrderCard({
@@ -278,9 +341,7 @@ function OrderCard({
               accessibilityRole="button"
               accessibilityLabel={`${t.title}, order ${t.orderNum}`}
             >
-              <Text style={styles.primaryText}>
-                {t.target.kind === 'mark-done' ? 'Mark done' : 'Upload'}
-              </Text>
+              <Text style={styles.primaryText}>{ACTION_LABELS[t.target.kind] ?? 'Open'}</Text>
             </TouchableOpacity>
           </View>
         )
