@@ -44,6 +44,15 @@ export interface DriverPlanningRow {
   confirmedAvailableDate: string | null
   confirmedAvailableLocation: string | null
   confirmedNotes: string | null
+  /**
+   * The driver's own ready-date report from the mobile app: date, "ST, City",
+   * and when it was submitted (ISO, UTC). It ranks one step below the planner's
+   * confirmed* entry (see resolveReadyDisplay in @pegasus/longhaul-contracts).
+   * Optional so a response from an API that predates the report still renders.
+   */
+  driverReportedDate?: string | null
+  driverReportedLocation?: string | null
+  driverReportedAt?: string | null
   /** Planner-maintained Variant-B roster overrides. */
   canada: boolean
   california: boolean
