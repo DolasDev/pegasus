@@ -488,6 +488,51 @@ describe('GET longhaul/driver-planning (cloud-direct)', () => {
     expect(body.data[0]!.wgs).toBe(true)
   })
 
+  it('maps the driver-reported ready date/location/time, and selects them', async () => {
+    findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
+    executeSqlMock
+      .mockResolvedValueOnce({ recordset: [planningRow()], rowsAffected: [] })
+      .mockResolvedValueOnce({ recordset: [], rowsAffected: [] }) // no deliveries
+      .mockResolvedValueOnce({ recordset: [], rowsAffected: [] }) // ensure
+      .mockResolvedValueOnce({
+        recordset: [
+          {
+            driver_id: 1,
+            driver_reported_date: '2026-12-18',
+            driver_reported_location: 'FL, Miami',
+            driver_reported_at: new Date('2026-12-09T15:00:00Z'),
+          },
+        ],
+        rowsAffected: [],
+      })
+
+    const res = await buildApp().request('/onprem/longhaul/driver-planning')
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> }
+
+    expect(body.data[0]!.driverReportedDate).toBe('2026-12-18')
+    expect(body.data[0]!.driverReportedLocation).toBe('FL, Miami')
+    expect(body.data[0]!.driverReportedAt).toBe('2026-12-09T15:00:00.000Z')
+    const confirmedSelect = executeSqlMock.mock.calls[3]![1] as string
+    expect(confirmedSelect).toMatch(/driver_reported_date/)
+    expect(confirmedSelect).toMatch(/driver_reported_location/)
+    expect(confirmedSelect).toMatch(/driver_reported_at/)
+  })
+
+  it('reports null driver-report fields when the row has none', async () => {
+    findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
+    executeSqlMock
+      .mockResolvedValueOnce({ recordset: [planningRow()], rowsAffected: [] })
+      .mockResolvedValueOnce({ recordset: [], rowsAffected: [] })
+      .mockResolvedValueOnce({ recordset: [], rowsAffected: [] })
+      .mockResolvedValueOnce({ recordset: [], rowsAffected: [] })
+
+    const res = await buildApp().request('/onprem/longhaul/driver-planning')
+    const body = (await res.json()) as { data: Array<Record<string, unknown>> }
+    expect(body.data[0]!.driverReportedDate).toBeNull()
+    expect(body.data[0]!.driverReportedLocation).toBeNull()
+    expect(body.data[0]!.driverReportedAt).toBeNull()
+  })
+
   it('maps a NULL wgs override to the Maybe state (null)', async () => {
     findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
     executeSqlMock

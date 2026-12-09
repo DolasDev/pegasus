@@ -134,6 +134,12 @@ const OperationsSchema = z
     /// Opt-in: unset, null or false ⇒ off, and the write answers 403
     /// DRIVER_WEIGHT_DISABLED. Read it through isDriverWeightEnabled.
     driverWeightEntry: z.boolean().nullable().optional(),
+    /// Whether drivers may report their own ready date and location (Ready
+    /// Date / State / City on Operations → Availability) from the mobile app.
+    /// Opt-in: unset, null or false ⇒ off. The app still SHOWS the ready info;
+    /// the write answers 403 DRIVER_READY_DISABLED. Read it through
+    /// isDriverReadyEnabled.
+    driverReadySubmission: z.boolean().nullable().optional(),
     /// Whether drivers may say a shipment's paperwork was submitted from the
     /// mobile app (a MoveManager task for the move's financial coordinator).
     /// Opt-in: unset, null or false ⇒ off, and the write answers 403
@@ -166,6 +172,11 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>
 /** Driver ETA submission is opt-in: only an explicit `true` turns it on. */
 export function isDriverEtaEnabled(settings: AppSettings): boolean {
   return settings.operations.driverEtaSubmission === true
+}
+
+/** Driver ready-date reporting is opt-in: only an explicit `true` turns it on. */
+export function isDriverReadyEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverReadySubmission === true
 }
 
 /** Driver actual-weight entry is opt-in: only an explicit `true` turns it on. */

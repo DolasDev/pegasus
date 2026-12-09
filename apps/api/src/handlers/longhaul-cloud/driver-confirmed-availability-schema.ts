@@ -11,6 +11,10 @@
 // idempotent `IF COL_LENGTH … IS NULL ALTER TABLE … ADD` guards. Prefixing this
 // to the read SELECT keeps that query safe (otherwise selecting a not-yet-added
 // column would hit the soft-fail path and blank out ALL overrides, incl. notes).
+//
+// The driver_reported_* columns are the driver's own report from the mobile
+// app. Planners never write them: the whole-row PATCH lists its columns
+// explicitly and leaves these alone.
 // ---------------------------------------------------------------------------
 
 export const ENSURE_CONFIRMED_TABLE_SQL = `
@@ -28,6 +32,9 @@ IF OBJECT_ID('DriverConfirmedAvailability', 'U') IS NULL
     home_city varchar(100) NULL,
     home_state varchar(50) NULL,
     wgs bit NULL,
+    driver_reported_date varchar(50) NULL,
+    driver_reported_location varchar(255) NULL,
+    driver_reported_at datetime NULL,
     updated_by int NULL,
     updated_at datetime NULL DEFAULT GETDATE()
   );
@@ -41,5 +48,11 @@ BEGIN
   IF COL_LENGTH('DriverConfirmedAvailability','home_state') IS NULL ALTER TABLE DriverConfirmedAvailability ADD home_state varchar(50) NULL;
   -- WGS is tri-state: 1 = Yes, 0 = No, NULL = Maybe (the unset default).
   IF COL_LENGTH('DriverConfirmedAvailability','wgs')        IS NULL ALTER TABLE DriverConfirmedAvailability ADD wgs bit NULL;
+  -- The driver's own ready-date report, written from the mobile app
+  -- (handlers/longhaul-cloud/driver-ready-report.ts). Ranked one step below the
+  -- planner's confirmed_date / confirmed_location. driver_reported_at is UTC.
+  IF COL_LENGTH('DriverConfirmedAvailability','driver_reported_date')     IS NULL ALTER TABLE DriverConfirmedAvailability ADD driver_reported_date varchar(50) NULL;
+  IF COL_LENGTH('DriverConfirmedAvailability','driver_reported_location') IS NULL ALTER TABLE DriverConfirmedAvailability ADD driver_reported_location varchar(255) NULL;
+  IF COL_LENGTH('DriverConfirmedAvailability','driver_reported_at')       IS NULL ALTER TABLE DriverConfirmedAvailability ADD driver_reported_at datetime NULL;
 END
 `
