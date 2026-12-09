@@ -399,6 +399,28 @@ export {
   paperworkSubmitBlocker,
 } from './paperwork/index'
 
+// Driver order memos (plans/*-driver-order-memos.md)
+export type {
+  DriverMemoRecipientRole,
+  DriverMemoStatus,
+  DriverMemoOrderPeople,
+  DriverMemoRecipient,
+  DriverMemoTextBlocker,
+} from './driver-memos/index'
+export {
+  DRIVER_MEMO_RECIPIENTS,
+  DRIVER_MEMO_RECIPIENT_LABELS,
+  DRIVER_MEMO_STATUSES,
+  DRIVER_MEMO_SUBJECT_MAX,
+  DRIVER_MEMO_TEXT_MAX,
+  isDriverMemoRecipient,
+  memoRecipientsFromOrder,
+  resolveMemoRecipient,
+  driverMemoSubject,
+  driverMemoTextBlocker,
+  isMemoAcknowledged,
+} from './driver-memos/index'
+
 // Task predicates + the fact catalog (task queue Phase 3c-2)
 export type {
   TaskPredicate,

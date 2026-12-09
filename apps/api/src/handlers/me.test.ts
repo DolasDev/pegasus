@@ -11,8 +11,12 @@ import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../types'
 
-const { mockSiteReady } = vi.hoisted(() => ({ mockSiteReady: vi.fn() }))
+const { mockSiteReady, mockMemosReady } = vi.hoisted(() => ({
+  mockSiteReady: vi.fn(),
+  mockMemosReady: vi.fn(),
+}))
 vi.mock('../lib/driver-paperwork', () => ({ sitePaperworkReady: mockSiteReady }))
+vi.mock('../lib/driver-memos', () => ({ siteMemosReady: mockMemosReady }))
 
 import { meHandler } from './me'
 import { ALL_ACTIONS, Actions } from '../authz/actions'
@@ -228,6 +232,7 @@ describe('GET /driver', () => {
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
+        driverMemosEnabled: false,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -248,6 +253,7 @@ describe('GET /driver', () => {
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
+        driverMemosEnabled: false,
       },
     })
   })
@@ -315,6 +321,26 @@ describe('GET /driver', () => {
     expect(await paperwork()).toBe(false)
   })
 
+  it('turns memos on only with the opt-in AND a site that has pegii.memos.v1', async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const memos = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data['driverMemosEnabled']
+    }
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    mockMemosReady.mockResolvedValue(true)
+    expect(await memos()).toBe(false)
+    expect(mockMemosReady).not.toHaveBeenCalled()
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverMemos: true } } })
+    expect(await memos()).toBe(true)
+    expect(mockMemosReady).toHaveBeenCalledWith(expect.anything(), 'tenant-1', undefined)
+
+    mockMemosReady.mockResolvedValue(false)
+    expect(await memos()).toBe(false)
+  })
+
   it('returns null without a DB lookup for an unresolved user (M2M / service account)', async () => {
     const res = await buildDriverApp(undefined).request('/driver')
     expect(res.status).toBe(200)
@@ -327,6 +353,7 @@ describe('GET /driver', () => {
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
+        driverMemosEnabled: false,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()

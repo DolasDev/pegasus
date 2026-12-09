@@ -4523,3 +4523,13 @@ builds stay on drivers' phones until they update, so never send a new target unc
 Also: `SITIN` is in the itinerary's `STORAGE_CODES`, so a SIT-in act has `kind: 'storage'` and
 `isDriverAct` rejects it, even though a driver may set its ETA. `submit-eta` matches longhaul
 acts by code (`DRIVER_ETA_ACTIVITY_CODES`) instead.
+
+## A memo written from the driver app is signed PEGASUS in MoveManager
+
+The site's `POST /api/v1/pegii/orders/{n}/memos` sets `who_called` from the cloud token's
+employee code and falls back to `PEGASUS` (`created_by` 0). A driver's TenantUser has no
+MoveManager employee code, so every driver memo shows as from PEGASUS. The driver's name is
+carried in the subject instead (`DRIVER MEMO - <name>`, from `v_longhaul_drivers`, else the
+local driver's `salesman` row, else the login email). Also: the site refuses any memo text
+containing "rejected" in any case (400 `MEMO_TEXT_TRIGGERS_REJECTION`; a `memos` trigger
+would otherwise raise an "ESTIMATE REJECTED" memo). The app and API check it first.

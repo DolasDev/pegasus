@@ -13,6 +13,7 @@ import { TripStatusBadge } from '../../src/components/TripStatusBadge'
 import { DocumentsTab } from '../../src/components/DocumentsTab'
 import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
 import { ActivityLaborTab } from '../../src/components/labor/ActivityLaborTab'
+import { MemosTab } from '../../src/components/memos/MemosTab'
 import { WeightEntryModal } from '../../src/components/WeightEntryModal'
 import { TripService } from '../../src/services/tripService'
 import { formatLonghaulDate, formatLonghaulSpread } from '../../src/utils/longhaul-format'
@@ -29,11 +30,13 @@ import { colors, fontSize, spacing, borderRadius, touchTarget } from '../../src/
 
 type Row = { label: string; value: string }
 
-type ShipmentTab = 'details' | 'documents' | 'labor' | 'chat'
+type ShipmentTab = 'details' | 'documents' | 'labor' | 'memos' | 'chat'
 
 /** The `?tab=` a link may carry (a chat push opens `?tab=chat`). */
 function initialTab(raw: string | undefined): ShipmentTab {
-  return raw === 'documents' || raw === 'labor' || raw === 'chat' ? raw : 'details'
+  return raw === 'documents' || raw === 'labor' || raw === 'memos' || raw === 'chat'
+    ? raw
+    : 'details'
 }
 
 function str(value: unknown): string {
@@ -59,6 +62,8 @@ export default function ShipmentDetailScreen() {
   const [enteringWeight, setEnteringWeight] = useState(false)
   // Same for "paperwork submitted" (also needs the site's MoveManager update).
   const [paperworkEnabled, setPaperworkEnabled] = useState(false)
+  // Same for order memos (also needs the site's MoveManager to take memos).
+  const [memosEnabled, setMemosEnabled] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -67,6 +72,7 @@ export default function ShipmentDetailScreen() {
         if (!active) return
         setWeightEnabled(m.driverWeightEnabled)
         setPaperworkEnabled(m.driverPaperworkEnabled)
+        setMemosEnabled(m.driverMemosEnabled)
       })
       .catch(() => {})
     return () => {
@@ -162,19 +168,30 @@ export default function ShipmentDetailScreen() {
     { label: 'Long distance instructions', value: str(s.pegasus_shadow?.lng_dis_comments) },
   ]
 
+  // A `?tab=memos` link for a tenant without memos lands on Details.
+  const shown: ShipmentTab = tab === 'memos' && !memosEnabled ? 'details' : tab
+
   const tabs = (
     <View style={styles.tabBar}>
-      <Tab label="Details" active={tab === 'details'} onPress={() => setTab('details')} />
-      <Tab label="Documents" active={tab === 'documents'} onPress={() => setTab('documents')} />
-      <Tab label="Labor" active={tab === 'labor'} onPress={() => setTab('labor')} />
-      <Tab label="Chat" active={tab === 'chat'} onPress={() => setTab('chat')} />
+      <Tab label="Details" active={shown === 'details'} onPress={() => setTab('details')} />
+      {/* Five tabs don't fit "Documents" on a phone; four still do. */}
+      <Tab
+        label={memosEnabled ? 'Docs' : 'Documents'}
+        active={shown === 'documents'}
+        onPress={() => setTab('documents')}
+      />
+      <Tab label="Labor" active={shown === 'labor'} onPress={() => setTab('labor')} />
+      {memosEnabled ? (
+        <Tab label="Memos" active={shown === 'memos'} onPress={() => setTab('memos')} />
+      ) : null}
+      <Tab label="Chat" active={shown === 'chat'} onPress={() => setTab('chat')} />
     </View>
   )
 
   // The chat thread is an inverted FlatList that owns its own scrolling, so
   // it replaces the ScrollView instead of nesting inside it. The header card
   // is dropped there to leave the thread room above the keyboard.
-  if (tab === 'chat') {
+  if (shown === 'chat') {
     const chatOrder = Number(s.order_num)
     return (
       <SafeAreaView style={styles.container} edges={['bottom']}>
@@ -205,7 +222,7 @@ export default function ShipmentDetailScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {header}
 
-        {tab === 'details' ? (
+        {shown === 'details' ? (
           <>
             <Section title="Move" rows={move} />
             <Section title="Key dates" rows={dates} />
@@ -225,8 +242,10 @@ export default function ShipmentDetailScreen() {
             ) : null}
             <Section title="Notes" rows={notes} stacked />
           </>
-        ) : tab === 'labor' ? (
+        ) : shown === 'labor' ? (
           <ActivityLaborTab orderNum={s.order_num} />
+        ) : shown === 'memos' ? (
+          <MemosTab orderNum={s.order_num} />
         ) : (
           <DocumentsTab orderNum={s.order_num} paperworkEnabled={paperworkEnabled} />
         )}

@@ -160,6 +160,12 @@ const OperationsSchema = z
     /// Opt-in: unset, null or false ⇒ off, and the write answers 403
     /// DRIVER_PAPERWORK_DISABLED. Read it through isDriverPaperworkEnabled.
     driverPaperworkSubmit: z.boolean().nullable().optional(),
+    /// Whether drivers may write MoveManager order memos to the order's ops,
+    /// customer service or finance coordinator from the mobile app (and see the
+    /// memos drivers sent on that order). Opt-in: unset, null or false ⇒ off,
+    /// and the routes answer 403 DRIVER_MEMOS_DISABLED. Read it through
+    /// isDriverMemosEnabled.
+    driverMemos: z.boolean().nullable().optional(),
   })
   .partial()
   .default({})
@@ -207,6 +213,11 @@ export function isDriverWeightEnabled(settings: AppSettings): boolean {
 /** Driver "paperwork submitted" is opt-in: only an explicit `true` turns it on. */
 export function isDriverPaperworkEnabled(settings: AppSettings): boolean {
   return settings.operations.driverPaperworkSubmit === true
+}
+
+/** Driver order memos are opt-in: only an explicit `true` turns them on. */
+export function isDriverMemosEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverMemos === true
 }
 
 /** Partial-update payload accepted by PATCH /settings/app. Same shape as the

@@ -61,6 +61,7 @@ describe('TripService', () => {
         driverEtaEnabled: false,
         driverWeightEnabled: true,
         driverPaperworkEnabled: true,
+        driverMemosEnabled: true,
       })
       await expect(TripService.getDriverMapping()).resolves.toEqual({
         longhaulDriverId: 4231,
@@ -68,6 +69,7 @@ describe('TripService', () => {
         driverEtaEnabled: false,
         driverWeightEnabled: true,
         driverPaperworkEnabled: true,
+        driverMemosEnabled: true,
       })
       expect(mockFetch).toHaveBeenCalledWith('/api/v1/me/driver')
     })
@@ -83,6 +85,8 @@ describe('TripService', () => {
         driverWeightEnabled: false,
         // ...and no paperwork route.
         driverPaperworkEnabled: false,
+        // ...and no memo route.
+        driverMemosEnabled: false,
       })
     })
   })
