@@ -420,3 +420,20 @@ The customer portal signs a generated document without a third-party signing ser
   demonstrates"). It is versioned and hashed, and a contact change asks again.
 - **Signing is claimed before anything is written to the locked bucket,** so a double
   submit can't leave a second 3-year object.
+
+## Driver order memos (Steve, 2026-12-09)
+
+- **Drivers see only drivers' memos.** The mobile shipment screen's Memos tab lists memos sent
+  from the app on that order (any driver's), never the order's other pegII memos (billing,
+  claims, internal notes). Nothing on legacy `dbo.memos` marks a row as app-sent, so Pegasus
+  keeps `DriverMemo` rows and lists those. Each row's acknowledged state is read back from
+  `memos.memo_status` ('Y' = acknowledged) by `memo_id`.
+- **The app names a recipient ROLE, never a person.** `ops` → `sales.operations_id` (the ops
+  coordinator; driver-paperwork's "dispatcher" is the same person), `cs` →
+  `sales.coordinator_id`, `finance` → `sales.fc_id`. The server resolves the code at send
+  time; a body carrying `personCode` is refused (strict Zod).
+- **The driver picks the memo type** from the site's own list (`GET /api/v1/pegii/memo-types`,
+  labels differ per company). The subject is automatic: `DRIVER MEMO - <driver name>`.
+- **Gated** on tenant opt-in `operations.driverMemos` (default off) AND the site advertising
+  `pegii.memos.v1`, surfaced as `driverMemosEnabled` on `/me/driver`. No domain event and no
+  SDK surface in v1. Plan: `plans/completed/*-driver-order-memos.md`.

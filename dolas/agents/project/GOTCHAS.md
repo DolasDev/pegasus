@@ -4511,3 +4511,13 @@ predates them, and roll back the trip's status change with it. They are cleared 
 there, in the same transaction. Checked against SQL Server 2022 (both shapes of the table). The
 other way, an ensure-schema call in its OWN `executeSql` before the statement, is what
 `driver-ready-report.ts` and `driver-planning.ts` use, but it costs a round trip.
+
+## A memo written from the driver app is signed PEGASUS in MoveManager
+
+The site's `POST /api/v1/pegii/orders/{n}/memos` sets `who_called` from the cloud token's
+employee code and falls back to `PEGASUS` (`created_by` 0). A driver's TenantUser has no
+MoveManager employee code, so every driver memo shows as from PEGASUS. The driver's name is
+carried in the subject instead (`DRIVER MEMO - <name>`, from `v_longhaul_drivers`, else the
+local driver's `salesman` row, else the login email). Also: the site refuses any memo text
+containing "rejected" in any case (400 `MEMO_TEXT_TRIGGERS_REJECTION`; a `memos` trigger
+would otherwise raise an "ESTIMATE REJECTED" memo). The app and API check it first.

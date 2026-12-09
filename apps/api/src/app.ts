@@ -88,6 +88,10 @@ import {
   postDriverShipmentPaperworkHandler,
 } from './handlers/longhaul-cloud/driver-shipment-paperwork'
 import {
+  getDriverShipmentMemosHandler,
+  postDriverShipmentMemoHandler,
+} from './handlers/longhaul-cloud/driver-shipment-memos'
+import {
   myItineraryHandler,
   myItineraryEtaHandler,
   myItineraryDoneHandler,
@@ -775,6 +779,11 @@ v1.patch('/onprem/longhaul/driver/shipments/:orderNum/weight', driverShipmentWei
 // ownership-checked). See handlers/longhaul-cloud/driver-shipment-paperwork.ts.
 v1.get('/onprem/longhaul/driver/shipments/:orderNum/paperwork', getDriverShipmentPaperworkHandler)
 v1.post('/onprem/longhaul/driver/shipments/:orderNum/paperwork', postDriverShipmentPaperworkHandler)
+// Driver order memos to the order's ops / CS / finance coordinator (tenant
+// opt-in + site pegii.memos.v1; ownership-checked). See
+// handlers/longhaul-cloud/driver-shipment-memos.ts.
+v1.get('/onprem/longhaul/driver/shipments/:orderNum/memos', getDriverShipmentMemosHandler)
+v1.post('/onprem/longhaul/driver/shipments/:orderNum/memos', postDriverShipmentMemoHandler)
 // Phase 4 (Unit 3): trip status / cancel / summary served cloud-direct. status
 // + cancel author the multi-table mutation as one in-SQL transaction (Unit 0
 // pattern); summary is a faithful direct field-touch (NOT a recompute — see

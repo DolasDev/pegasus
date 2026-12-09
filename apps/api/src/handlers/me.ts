@@ -44,10 +44,12 @@ import {
   getAppSettings,
   isDriverEtaEnabled,
   isDriverPaperworkEnabled,
+  isDriverMemosEnabled,
   isDriverReadyEnabled,
   isDriverWeightEnabled,
 } from '../lib/app-settings'
 import { sitePaperworkReady } from '../lib/driver-paperwork'
+import { siteMemosReady } from '../lib/driver-memos'
 import {
   deleteDriverReadyHandler,
   getDriverReadyHandler,
@@ -166,6 +168,8 @@ meHandler.get('/permissions', async (c) => {
 // pegii.tasks.paperwork.v1, so an un-updated site never shows the button.
 // `driverReadyEnabled` is `operations.driverReadySubmission`: the app shows the
 // driver's ready date either way and offers "Update" only when it is true.
+// `driverMemosEnabled` is `operations.driverMemos` AND the site advertising
+// pegii.memos.v1: the shipment screen shows its Memos tab only when true.
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -180,6 +184,7 @@ meHandler.get('/driver', async (c) => {
         driverWeightEnabled: false,
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
+        driverMemosEnabled: false,
       },
     })
   }
@@ -206,6 +211,10 @@ meHandler.get('/driver', async (c) => {
     settings !== null &&
     isDriverPaperworkEnabled(settings) &&
     (await sitePaperworkReady(db, c.get('tenantId'), c.get('correlationId')))
+  const driverMemosEnabled =
+    settings !== null &&
+    isDriverMemosEnabled(settings) &&
+    (await siteMemosReady(db, c.get('tenantId'), c.get('correlationId')))
 
   return c.json({
     data: {
@@ -216,6 +225,7 @@ meHandler.get('/driver', async (c) => {
       driverWeightEnabled: settings ? isDriverWeightEnabled(settings) : false,
       driverPaperworkEnabled,
       driverReadyEnabled: settings ? isDriverReadyEnabled(settings) : false,
+      driverMemosEnabled,
     },
   })
 })

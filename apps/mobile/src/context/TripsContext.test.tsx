@@ -19,6 +19,7 @@ const ids = (longhaulDriverId: number | null) => ({
   driverEtaEnabled: true,
   driverWeightEnabled: false,
   driverPaperworkEnabled: false,
+  driverMemosEnabled: false,
 })
 const mockGetMyTrips = TripService.getMyTrips as jest.MockedFunction<typeof TripService.getMyTrips>
 
@@ -71,6 +72,7 @@ describe('TripsProvider', () => {
       driverEtaEnabled: true,
       driverWeightEnabled: false,
       driverPaperworkEnabled: false,
+      driverMemosEnabled: false,
     })
 
     const ctxRef = renderProvider()

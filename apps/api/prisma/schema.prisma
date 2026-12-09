@@ -323,6 +323,7 @@ model Tenant {
   workItems              WorkItem[]
   taskAwaits             TaskAwait[]
   paperworkSubmissions   PaperworkSubmission[]
+  driverMemos            DriverMemo[]
   taskDefinitions        TaskDefinition[]
   notifications          Notification[]
   notificationPrefs      NotificationPreference[]
@@ -5162,5 +5163,56 @@ model PaperworkSubmission {
   /// pegii.task.completed's lookup.
   @@index([tenantId, legacyTaskId])
   @@map("paperwork_submissions")
+  @@schema("public")
+}
+
+/// A memo a driver wrote from the app to one of the order's coordinators
+/// (driver-shipment-memos.ts). The pegII `memos` row is the record of truth;
+/// this row is how the app knows which memos are drivers' (nothing on `memos`
+/// says so) and makes a retried send idempotent.
+enum DriverMemoStatus {
+  /// Row written; the pegII memo isn't confirmed created yet.
+  pending
+  /// The pegII memo exists (legacyMemoId).
+  sent
+  /// The site refused or couldn't be reached; errorCode says why.
+  failed
+
+  @@schema("public")
+}
+
+model DriverMemo {
+  id               String           @id @default(uuid())
+  tenantId         String           @map("tenant_id")
+  orderNum         Int              @map("order_num")
+  /// The writing driver's TenantUser (plain id: the row outlives the login).
+  tenantUserId     String           @map("tenant_user_id")
+  longhaulDriverId Int?             @map("longhaul_driver_id")
+  driverName       String?          @map("driver_name") @db.VarChar(100)
+  /// The app's per-compose key: a retried POST returns the same row.
+  clientKey        String           @map("client_key") @db.VarChar(64)
+  /// ops | cs | finance
+  recipientRole    String           @map("recipient_role") @db.VarChar(16)
+  /// The MoveManager salesman code the memo went to (resolved from `sales`).
+  personCode       Int              @map("person_code")
+  personName       String?          @map("person_name") @db.VarChar(100)
+  memoType         Int              @map("memo_type")
+  memoTypeLabel    String?          @map("memo_type_label") @db.VarChar(100)
+  subject          String           @db.VarChar(150)
+  text             String           @db.VarChar(1000)
+  status           DriverMemoStatus @default(pending)
+  /// pegII `memos.memo_id`; null until the memo is created.
+  legacyMemoId     Int?             @map("legacy_memo_id")
+  errorCode        String?          @map("error_code") @db.VarChar(64)
+  sentAt           DateTime?        @map("sent_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([tenantId, clientKey])
+  /// The shipment screen's memo list.
+  @@index([tenantId, orderNum, createdAt])
+  @@map("driver_memos")
   @@schema("public")
 }

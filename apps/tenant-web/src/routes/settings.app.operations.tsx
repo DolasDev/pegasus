@@ -30,6 +30,7 @@ import { DriverTaskRulesCard } from '@/features/settings/app/DriverTaskRules'
 import { DriverEtaCard } from '@/features/settings/app/DriverEta'
 import { DriverWeightCard } from '@/features/settings/app/DriverWeight'
 import { DriverPaperworkCard } from '@/features/settings/app/DriverPaperwork'
+import { DriverMemosCard } from '@/features/settings/app/DriverMemos'
 import { DriverReadyCard } from '@/features/settings/app/DriverReady'
 import { TaskRoutingCard } from '@/features/settings/app/TaskRouting'
 
@@ -137,6 +138,7 @@ export function AppSettingsOperationsPage() {
       <DriverEtaCard />
       <DriverWeightCard />
       <DriverPaperworkCard />
+      <DriverMemosCard />
       <DriverReadyCard />
       <TaskRoutingCard />
       <DriverImportCard />
