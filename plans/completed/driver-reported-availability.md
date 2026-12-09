@@ -55,7 +55,7 @@ the columns.
       report; the triple never mixes sources; legacy row with no driver fields.
 - [x] Implement `packages/longhaul-contracts/src/ready-display.ts`: `resolveReadyDisplay(row)` returns
       `{ kind: 'confirmed'|'driver'|'actual'|'estimated'|'spread'|'none', date, city, state,
-    sourceActivity, hiddenDriverReport }`, plus `parseLocation`. Export it from `index.ts`.
+sourceActivity, hiddenDriverReport }`, plus `parseLocation`. Export it from `index.ts`.
 
 ### 2. API: read side
 
@@ -87,31 +87,32 @@ the columns.
 
 ### 5. tenant-web board
 
-- [ ] Tests first: - `confidence-tier.test.ts`: new `DRIVER_REPORTED_TIER`. It uses a distinct glyph (proposed
+- [x] Tests first: - `confidence-tier.test.ts`: new `DRIVER_REPORTED_TIER`. It uses a distinct glyph (proposed
       `fa-mobile-screen`, `text-sky-600`, label "Reported by driver · <submitted at>"). It is not
       a truck, flag or check, which already mean activity confidence. - `AvailabilityViewA` tests: `data-ready-tier="driver"`, icon + tooltip, sort and state filter
       follow the driver report, and the hidden-report hint marker shows when ops shadows it. - The same for View B.
-- [ ] Implement: - `confidence-tier.ts`. - `api/queries/driver-planning.ts` (row type). - Replace both views' local `getReadyGuess`/`getReadyDisplay`/`parseLocation` with
+- [x] Implement: - `confidence-tier.ts`. - `api/queries/driver-planning.ts` (row type). - Replace both views' local `getReadyGuess`/`getReadyDisplay`/`parseLocation` with
       `resolveReadyDisplay` from `@pegasus/longhaul-contracts`. This removes the View A/B drift. - Add the hint marker (a small muted `fa-mobile-screen` next to the ops icon, with a tooltip).
-- [ ] Settings card `features/settings/app/DriverReady/` (copy of DriverEta), test first.
+- [x] Settings card `features/settings/app/DriverReady/` (copy of DriverEta), test first.
 
 ### 6. Mobile
 
-- [ ] Tests first: - `services/driverReady.test.ts` (GET/PUT wire mapping). - A dashboard test: the "Ready" card shows date + City, ST + source label; the Update button only
+- [x] Tests first: - `services/driverReady.test.ts` (GET/PUT wire mapping). - A dashboard test: the "Ready" card shows date + City, ST + source label; the Update button only
       when `driverReadyEnabled`; the submit form validates the date and 2-letter state, then
       refreshes. - Update `Dashboard.snapshot.test.tsx`.
-- [ ] Implement: - `src/services/driverReady.ts`, `src/types`. - A `ReadyCard` component on `app/(drawer)/index.tsx`, with a date picker plus city/state inputs
+- [x] Implement: - `src/services/driverReady.ts`, `src/types`. - A `ReadyCard` component on `app/(drawer)/index.tsx`, with a date picker plus city/state inputs
       in a modal sheet. - The `/me/driver` flag in the auth/driver context. - Pull-to-refresh reloads it.
-- [ ] The source label shown to the driver: "Set by dispatch" / "Your update · <date>" / "From your
+- [x] The source label shown to the driver: "Set by dispatch" / "Your update · <date>" / "From your
       last stop". When dispatch overrides the driver, the driver also sees "Your update (<date>) is
       pending dispatch review".
 
 ### 7. Docs + landing
 
-- [ ] PATTERNS.md: note the shared ready resolver (one ladder for board + mobile).
-- [ ] GOTCHAS.md: the trip-confirm clear and new-column compile trap.
-- [ ] OpenAPI for the new routes.
-- [ ] Archive the plan to `plans/completed/` before the PR. Then `/workstream-finish`.
+- [x] PATTERNS.md: note the shared ready resolver (one ladder for board + mobile).
+- [x] GOTCHAS.md: the trip-confirm clear and new-column compile trap.
+- [x] OpenAPI: NOT added. The spec covers the m2m (API-key) plane; `/me/driver/*` is
+      user-plane like the other driver-app routes (ETA, weight, paperwork), none of which are in it.
+- [x] Archive the plan to `plans/completed/` before the PR. Then `/workstream-finish`.
 
 ## Verified
 
@@ -135,3 +136,16 @@ the columns.
   for workflows is a possible follow-up and is out of scope.
 - **Owed after merge:** a mobile build + store release, enabling the setting per tenant (NW first),
   and a staging check with a driver-mapped login.
+
+## Outcome (2026-12-09)
+
+All checklist items done on `feat/driver-reported-availability`. Tests: longhaul-contracts 25,
+api (touched suites) green + full suite, tenant-web driver-planning 1167 + settings 53, mobile 697. Real SQL Server 2022 check 14/14. Departures from the plan, all recorded above:
+trip-confirm clear uses guarded `sp_executesql` instead of a separate ensure call; no OpenAPI;
+the mobile card reads `canSubmit` from its own GET; View B now keys its loose ops-state parse
+on the ops DATE being present (as View A always did), so a date-less stale ops location can no
+longer hide a driver report.
+
+Owed after merge: mobile build + store release; turn on `operations.driverReadySubmission`
+per tenant (NW first); staging check with a driver-mapped login (send an update, see the phone
+glyph on Availability, confirm a trip and see both cleared).

@@ -4499,3 +4499,15 @@ assumes about a box must be `place`d, not flowed.
 Also: in a pdf.js + @napi-rs/canvas test, install the canvas's `Path2D`/`DOMMatrix`/
 `ImageData` globals _before_ importing pdf.js, or rendering throws "Value is none of these
 types `String`, `Path`".
+
+## A lazily-added MSSQL column can't be named in a batch that may run before it exists
+
+SQL Server resolves column names when the batch compiles: deferred name resolution covers a
+missing TABLE, not a missing COLUMN on an existing one. `trips-write.ts` `STATUS_WRITE_SQL` runs
+under `XACT_ABORT` and clears `DriverConfirmedAvailability` on trip confirm. Naming the
+`driver_reported_*` columns there directly would fail to compile on a tenant whose table
+predates them, and roll back the trip's status change with it. They are cleared through
+`sp_executesql` behind `IF COL_LENGTH(...) IS NOT NULL`, which compiles only when the column is
+there, in the same transaction. Checked against SQL Server 2022 (both shapes of the table). The
+other way, an ensure-schema call in its OWN `executeSql` before the statement, is what
+`driver-ready-report.ts` and `driver-planning.ts` use, but it costs a round trip.
