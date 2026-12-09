@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { MetricCard } from '../../src/components/MetricCard'
 import { PermissionBanner } from '../../src/components/PermissionBanner'
+import { ReadyCard } from '../../src/components/ReadyCard'
 import { getDriverMetrics } from '../../src/services/driverMetrics'
 import { useTrips } from '../../src/context/TripsContext'
 import { useTasks } from '../../src/context/TasksContext'
@@ -38,6 +39,8 @@ export default function DashboardScreen() {
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<LoadError | null>(null)
+  // Bumped on pull-to-refresh so the ready-date card reloads with everything else.
+  const [refreshKey, setRefreshKey] = useState(0)
   const router = useRouter()
   const { offeredCount, refresh: refreshTrips } = useTrips()
   const { enabled: todoEnabled, tasks, dueCount, refresh: refreshTasks } = useTasks()
@@ -68,6 +71,7 @@ export default function DashboardScreen() {
 
   const onRefresh = () => {
     setIsRefreshing(true)
+    setRefreshKey((k) => k + 1)
     void refreshTrips()
     void refreshTasks()
     load()
@@ -161,6 +165,8 @@ export default function DashboardScreen() {
             )}
           </TouchableOpacity>
         ) : null}
+
+        <ReadyCard refreshKey={refreshKey} />
 
         <Text style={styles.sectionTitle}>TODAY AT A GLANCE</Text>
 
