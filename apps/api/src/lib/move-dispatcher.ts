@@ -3,8 +3,10 @@
 // notification go to (task queue plan Phase 3a D1/D4; Steve 2026-11-19/20).
 //
 // The dispatcher is `sales.operations_id`: the salesman code the trip save
-// cascades onto every order of a trip, and that the shipments/activities lists
-// filter on. Cloud identity (I3) links a salesman code to a TenantUser through a
+// stamps onto a trip's orders (planDispatcherCascade in lib/longhaul-trip-save.ts
+// — on create, on a dispatcher change, and for added orders; a dispatcher may
+// later hand an order to someone else in MoveManager), and that the
+// shipments/activities lists filter on. Cloud identity (I3) links a salesman code to a TenantUser through a
 // LINKED CompanyMembership in the order's company.
 //
 // One legacy read per call (a single-row SELECT through the mssql executor).

@@ -4,7 +4,7 @@
 // state (header + activities) read from the DB, it produces:
 //   - the TripMaster upsert row,
 //   - the activity add / update / remove sets (the sameSlot diff),
-//   - the dispatcher-change cascade target order_nums,
+//   - the dispatcher cascade target order_nums (planDispatcherCascade),
 //   - or a guard error (driver-change-on-in-progress / remove-with-actual-date).
 //
 // Kept pure (no I/O) so it is unit-testable; the handler (trip-save.ts) feeds it
@@ -93,7 +93,10 @@ export interface TripSavePlan {
   tripId: number | null
   /** TripMaster upsert values keyed by column (subset of TRIP_COLUMNS). */
   tripRow: Record<string, unknown>
-  /** Dispatcher changed on an existing trip → cascade to these shipments' shadow. */
+  /**
+   * Orders whose `sales.operations_id` / `operations_name` the save stamps with
+   * the trip's dispatcher (see planDispatcherCascade). Null when there are none.
+   */
   dispatcherCascade: {
     orderNums: number[]
     operations_id: unknown
@@ -134,6 +137,69 @@ function pickActivity(obj: Activity): Activity {
   return mapDateOnlyColumns(pickReal(obj, ACTIVITY_COLUMNS))
 }
 
+/** A salesman code as the DB holds it (int): numeric strings → number; empty → null. */
+function normalizeDispatcherCode(raw: unknown): unknown {
+  if (raw == null) return null
+  if (typeof raw === 'string') {
+    const s = raw.trim()
+    if (s === '') return null
+    return /^-?\d+$/.test(s) ? Number(s) : s
+  }
+  return raw
+}
+
+function orderNumSet(values: unknown[]): number[] {
+  return [...new Set(values.filter((n): n is number => typeof n === 'number' && n > 0))]
+}
+
+/**
+ * Which orders' legacy `sales` row gets the trip's dispatcher written onto it.
+ *
+ * The trip dispatcher must reach `sales.operations_id` / `operations_name` (the
+ * order's "Operations" dispatcher in MoveManager). The legacy DB trigger that
+ * used to do this (`TriggerTripMasterUpdate`) is disabled on NW, so this save is
+ * the only path. It stamps:
+ *   - create: every order on the new trip;
+ *   - dispatcher changed: every order on the trip after this save;
+ *   - dispatcher unchanged: only orders newly added to the trip in this save.
+ *
+ * It must NOT re-stamp an order already on the trip when the dispatcher is
+ * unchanged: dispatchers hand a loaded order to someone else (another
+ * dispatcher, or CPD 9000) by editing `operations_id` in MoveManager, and an
+ * ordinary re-save of the trip would silently undo that hand-off.
+ *
+ * Before this, only a dispatcher change on an existing trip stamped, and only
+ * orders already on it, so a trip whose dispatcher was set at creation never
+ * reached `sales` (NW orders 491172 / 491535, 2026-11-30).
+ */
+export function planDispatcherCascade(args: {
+  isCreate: boolean
+  existingDispatcherCode: unknown
+  dispatcherCode: unknown
+  dispatcherName: string
+  existingOrderNums: unknown[]
+  finalOrderNums: unknown[]
+}): TripSavePlan['dispatcherCascade'] {
+  const code = normalizeDispatcherCode(args.dispatcherCode)
+  const changed = !args.isCreate && normalizeDispatcherCode(args.existingDispatcherCode) !== code
+  const finalOrders = orderNumSet(args.finalOrderNums)
+
+  let orderNums: number[]
+  if (changed) {
+    // Includes clearing the dispatcher (code null), as the legacy cascade did.
+    orderNums = finalOrders
+  } else if (code == null) {
+    return null
+  } else if (args.isCreate) {
+    orderNums = finalOrders
+  } else {
+    const existing = new Set(orderNumSet(args.existingOrderNums))
+    orderNums = finalOrders.filter((n) => !existing.has(n))
+  }
+  if (orderNums.length === 0) return null
+  return { orderNums, operations_id: code, operations_name: args.dispatcherName }
+}
+
 /** Compute the save plan, or a guard error. Pure — mirrors saveTripLogic's diff. */
 export function computeTripSavePlan(
   tripDto: Record<string, unknown>,
@@ -144,8 +210,7 @@ export function computeTripSavePlan(
 
   // Guard: no driver change on an in-progress (>=4) trip.
   const dtoStatusId = (tripDto['status'] as Record<string, unknown> | null)?.['status_id'] as
-    | number
-    | undefined
+    number | undefined
   // A driver reaches us as the scalar `driver_id`, or nested on `driver` — which
   // carries `driver_id` when it came from the drivers list and additionally `id`
   // once reshapeTrip has hydrated it. Accept all three; driver 0 is the "None"
@@ -300,19 +365,14 @@ export function computeTripSavePlan(
   const tripRow: Record<string, unknown> = {}
   for (const col of TRIP_COLUMNS) tripRow[col] = tripRowFull[col] ?? null
 
-  let dispatcherCascade: TripSavePlan['dispatcherCascade'] = null
-  if (existingTrip && existingTrip['dispatcher_id'] !== dispatcherCode) {
-    const orderNums = [
-      ...new Set(existingActivities.map((a) => a.order_num as number).filter(Boolean)),
-    ]
-    if (orderNums.length > 0) {
-      dispatcherCascade = {
-        orderNums,
-        operations_id: dispatcherCode,
-        operations_name: dispatcherName,
-      }
-    }
-  }
+  const dispatcherCascade = planDispatcherCascade({
+    isCreate: existingTrip == null,
+    existingDispatcherCode: existingTrip?.['dispatcher_id'],
+    dispatcherCode,
+    dispatcherName,
+    existingOrderNums: existingActivities.map((a) => a.order_num),
+    finalOrderNums: dtoActivities.map((a) => a['order_num']),
+  })
 
   return {
     kind: 'plan',
