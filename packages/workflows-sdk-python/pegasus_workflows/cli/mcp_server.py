@@ -682,7 +682,8 @@ The dispatcher injects the full event envelope:
 Read fields from ``arg["payload"]``. Most payloads are pointers, not snapshots:
 re-fetch authoritative state from the Pegasus API. A few carry data you can't
 re-read later (``sms.received`` carries the text; ``shipment.actual_weight_entered``
-carries a weight ``get_order`` doesn't have yet).
+carries a weight ``get_order`` doesn't have yet; ``itinerary.act_arrived`` carries the
+driver's arrival time, which no SDK read returns).
 
 Which events exist, when each fires, what its payload holds and any tenant
 setting it needs: read the live ``pegasus://reference/events`` resource (also

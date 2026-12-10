@@ -116,6 +116,25 @@ describe('driverAssertionLabel', () => {
       ),
     ).toBe('Driver: done Mon Nov 2')
   })
+
+  it('shows an arrival over the ETA, under done, with its day when not the act day', () => {
+    const at = new Date(2026, 10, 3, 14, 14).toISOString()
+    const arrived = { day: '2026-11-03', at }
+    const eta = { day: '2026-11-03', window: null }
+    expect(
+      driverAssertionLabel(
+        item({ day: '2026-11-03', assertion: { ...by, eta, done: null, arrived } }),
+      ),
+    ).toMatch(/^Driver arrived 2:14/)
+    expect(
+      driverAssertionLabel(
+        item({ day: '2026-11-02', assertion: { ...by, eta: null, done: null, arrived } }),
+      ),
+    ).toMatch(/^Driver arrived Tue Nov 3 2:14/)
+    expect(
+      driverAssertionLabel(item({ assertion: { ...by, eta: null, done: '2026-11-03', arrived } })),
+    ).toBe('Driver: done Tue Nov 3')
+  })
 })
 
 describe('sourceLabel', () => {

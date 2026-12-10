@@ -21,6 +21,11 @@ import { activityOwnerDriverId } from '../longhaul-driver-activity'
 import type { ItineraryItem, ItinerarySide } from './types'
 import { STORAGE_CODES, UNKNOWN_SEQUENCE, day, flag, realId, text } from './values'
 
+/** A longhaul activity's itinerary item key — the key its act facts are stored under. */
+export function longhaulActivityKey(activityId: number | string): string {
+  return `longhaul-activity:${activityId}`
+}
+
 export interface LonghaulActivityRow {
   id: number
   order_num: number
@@ -81,7 +86,7 @@ export function longhaulActivityItem(row: LonghaulActivityRow): ItineraryItem | 
   const sequence = Number(row.it_type_sequence)
 
   return {
-    key: `longhaul-activity:${row.id}`,
+    key: longhaulActivityKey(row.id),
     source: { kind: 'longhaul-activity', activityId: row.id },
     orderNum: row.order_num,
     shipperName: text(row.it_shipper_name),

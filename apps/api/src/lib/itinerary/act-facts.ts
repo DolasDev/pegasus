@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// Driver itinerary — act facts: a driver's own ETA and "done" for one act.
+// Driver itinerary — act facts: a driver's own ETA, "arrived" and "done" for
+// one act.
 //
 // Kept in Pegasus Postgres and NEVER written to legacy (Steve, 2026-11-02 /
 // 2026-11-03): a local job's `is_final` completes every act on the job, an
@@ -14,12 +15,15 @@
 //
 // Rows are append-only. The current value per (itemKey, basis) is the newest
 // row; a row with a null `day` clears.
+//
+// ARRIVED (plan: driver-arrived): `day` is the driver's local day, and the
+// arrival time is the row's own `assertedAt` (the server's receipt time).
 // ---------------------------------------------------------------------------
 
-import type { PrismaClient } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import type { ItineraryAssertion, ItineraryItem } from './types'
 
-export type FactBasis = 'ETA' | 'DONE'
+export type FactBasis = 'ETA' | 'DONE' | 'ARRIVED'
 
 export interface RecordFactInput {
   tenantId: string
@@ -31,6 +35,8 @@ export interface RecordFactInput {
   window: { start: string; end: string } | null
   userId: string | null
   capturedBy: string
+  /** Defaults to the database's now(); set it to match an event's timestamp. */
+  assertedAt?: Date
 }
 
 type FactRow = {
@@ -49,7 +55,10 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 export function assertionFrom(rows: readonly FactRow[]): ItineraryAssertion | null {
   const eta = rows.find((r) => r.basis === 'ETA')
   const done = rows.find((r) => r.basis === 'DONE')
-  const current = [eta, done].filter((r): r is FactRow => r !== undefined && r.day !== null)
+  const arrived = rows.find((r) => r.basis === 'ARRIVED')
+  const current = [eta, done, arrived].filter(
+    (r): r is FactRow => r !== undefined && r.day !== null,
+  )
   if (current.length === 0) return null
   const newest = current.reduce((a, b) => (b.assertedAt > a.assertedAt ? b : a))
   return {
@@ -64,6 +73,10 @@ export function assertionFrom(rows: readonly FactRow[]): ItineraryAssertion | nu
           }
         : null,
     done: done && done.day ? isoDay(done.day) : null,
+    arrived:
+      arrived && arrived.day
+        ? { day: isoDay(arrived.day), at: arrived.assertedAt.toISOString() }
+        : null,
     assertedAt: newest.assertedAt.toISOString(),
     byUserId: newest.assertedById,
   }
@@ -100,8 +113,40 @@ export async function attachAssertions(
   return items.map((i) => ({ ...i, assertion: assertionFrom(byKey.get(i.key) ?? []) }))
 }
 
-/** Append one fact for an item the caller has already been shown to own. */
-export async function recordFact(db: PrismaClient, input: RecordFactInput): Promise<void> {
+/**
+ * The current arrival per item key (newest ARRIVED row, unless it cleared), for
+ * the boards that show a driver's arrival without the rest of the assertion.
+ * `db` is the tenant-scoped client.
+ */
+export async function arrivalsByKey(
+  db: PrismaClient,
+  keys: readonly string[],
+): Promise<Map<string, { day: string; at: string }>> {
+  const out = new Map<string, { day: string; at: string }>()
+  if (keys.length === 0) return out
+  const rows: Array<{ itemKey: string; day: Date | null; assertedAt: Date }> =
+    await db.itineraryActFact.findMany({
+      where: { itemKey: { in: [...new Set(keys)] }, basis: 'ARRIVED' },
+      orderBy: { assertedAt: 'desc' },
+      select: { itemKey: true, day: true, assertedAt: true },
+    })
+  const seen = new Set<string>()
+  for (const r of rows) {
+    if (seen.has(r.itemKey)) continue
+    seen.add(r.itemKey)
+    if (r.day) out.set(r.itemKey, { day: isoDay(r.day), at: r.assertedAt.toISOString() })
+  }
+  return out
+}
+
+/**
+ * Append one fact for an item the caller has already been shown to own. Pass a
+ * transaction client to commit it together with a domain event.
+ */
+export async function recordFact(
+  db: PrismaClient | Prisma.TransactionClient,
+  input: RecordFactInput,
+): Promise<void> {
   const { item } = input
   await db.itineraryActFact.create({
     data: {
@@ -116,6 +161,7 @@ export async function recordFact(db: PrismaClient, input: RecordFactInput): Prom
       windowEnd: input.window?.end ?? null,
       assertedById: input.userId,
       capturedBy: input.capturedBy,
+      ...(input.assertedAt ? { assertedAt: input.assertedAt } : {}),
     },
   })
 }

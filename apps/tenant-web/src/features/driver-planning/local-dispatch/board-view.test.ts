@@ -7,6 +7,7 @@ import type {
   UnsavedLocalJob,
 } from '@/api/queries/local-dispatch'
 import {
+  arrivalBadge,
   buildLanes,
   daySummary,
   formatEta,
@@ -36,6 +37,7 @@ function job(id: number, over: Partial<LocalJob> = {}): LocalJob {
     helpers: [],
     vendors: [],
     dateModified: null,
+    arrivals: [],
     ...over,
   }
 }
@@ -331,5 +333,24 @@ describe('formatting', () => {
     expect(inactiveLabel({ whyNotActive: 'C' })).toBe('Canceled')
     expect(inactiveLabel({ whyNotActive: 'p' })).toBe('Postponed')
     expect(inactiveLabel({ whyNotActive: null })).toBe('Inactive')
+  })
+})
+
+describe('arrivalBadge', () => {
+  it('is null until a driver arrives', () => {
+    expect(arrivalBadge(job(1))).toBeNull()
+  })
+
+  it('labels the first arrival and lists every arrived token in the tooltip', () => {
+    const badge = arrivalBadge(
+      job(1, {
+        arrivals: [
+          { token: 'PACK', at: new Date(2026, 11, 7, 8, 2).toISOString() },
+          { token: null, at: new Date(2026, 11, 7, 10, 30).toISOString() },
+        ],
+      }),
+    )
+    expect(badge?.label).toMatch(/^Arrived 8:02/)
+    expect(badge?.title).toMatch(/^PACK 8:02.* · Job 10:30/)
   })
 })

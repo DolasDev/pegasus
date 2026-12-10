@@ -95,6 +95,7 @@ import {
   myItineraryHandler,
   myItineraryEtaHandler,
   myItineraryDoneHandler,
+  myItineraryArrivedHandler,
   driverItineraryHandler,
 } from './handlers/longhaul-cloud/itinerary'
 import { driverPhoneStatusHandler } from './handlers/longhaul-cloud/phone-status'
@@ -677,6 +678,7 @@ v1.get('/onprem/longhaul/activities', longhaulActivitiesListHandler)
 v1.get('/onprem/longhaul/me/itinerary', myItineraryHandler)
 v1.put('/onprem/longhaul/me/itinerary/acts/eta', myItineraryEtaHandler)
 v1.put('/onprem/longhaul/me/itinerary/acts/done', myItineraryDoneHandler)
+v1.put('/onprem/longhaul/me/itinerary/acts/arrived', myItineraryArrivedHandler)
 v1.get('/onprem/longhaul/drivers/itinerary', driverItineraryHandler)
 // Can that driver get push notifications? Postgres only (DeviceToken
 // permission reported by the app); same Operations gate. Shown beside the

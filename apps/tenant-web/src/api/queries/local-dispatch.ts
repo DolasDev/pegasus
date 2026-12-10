@@ -65,6 +65,11 @@ export interface LocalJob {
   helpers: LocalJobHelper[]
   vendors: LocalJobEquipment[]
   dateModified: string | null
+  /**
+   * The drivers' "I've arrived" taps from the mobile app, per service token
+   * (null for a job with no services), oldest first. Pegasus-only, never legacy.
+   */
+  arrivals: Array<{ token: string | null; at: string }>
 }
 
 export interface CrewPoolMember {

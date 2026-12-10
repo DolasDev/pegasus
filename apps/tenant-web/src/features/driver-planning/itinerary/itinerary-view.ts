@@ -119,14 +119,24 @@ export function stopTitle(stop: ItineraryStop): string {
   return line1 || line2 || stop.placeNote?.trim() || 'No address'
 }
 
+/** An ISO instant as a short local clock time, e.g. "2:14 PM". */
+export function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+}
+
 /**
  * The driver's own word from the app, for the dispatcher: "Driver: done Mon
- * Nov 2" / "Driver ETA Tue Nov 3 · 08:00 – 10:00". Null when they posted none.
+ * Nov 2" / "Driver arrived 2:14 PM" / "Driver ETA Tue Nov 3 · 08:00 – 10:00".
+ * Done wins, then arrived, then ETA. Null when they posted none.
  */
 export function driverAssertionLabel(item: ItineraryItem): string | null {
   const a = item.assertion
   if (!a) return null
   if (a.done) return `Driver: done ${formatDay(a.done)}`
+  if (a.arrived) {
+    const day = a.arrived.day !== item.day ? ` ${formatDay(a.arrived.day)}` : ''
+    return `Driver arrived${day} ${formatClock(a.arrived.at)}`
+  }
   if (a.eta) {
     const w = a.eta.window ? ` · ${formatWindow({ ...a.eta.window, tz: null })}` : ''
     return `Driver ETA ${formatDay(a.eta.day)}${w}`

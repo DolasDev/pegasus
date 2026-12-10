@@ -28,6 +28,15 @@ describe('ItineraryService act facts', () => {
     })
   })
 
+  it('PUTs arrived (or null to undo)', async () => {
+    mockFetch.mockResolvedValue({})
+    await ItineraryService.setArrived({ key: 'k', day: '2026-11-03' }, '2026-11-03')
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/onprem/longhaul/me/itinerary/acts/arrived', {
+      method: 'PUT',
+      body: JSON.stringify({ key: 'k', day: '2026-11-03', arrived: '2026-11-03' }),
+    })
+  })
+
   it('PUTs done (or null to undo)', async () => {
     mockFetch.mockResolvedValue({})
     await ItineraryService.setDone({ key: 'k', day: '2026-11-03' }, null)

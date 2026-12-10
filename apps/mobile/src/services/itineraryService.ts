@@ -61,4 +61,19 @@ export class ItineraryService {
       body: JSON.stringify({ key: item.key, day: item.day, done }),
     })
   }
+
+  /**
+   * Tell dispatch the driver has arrived at one act (`arrived` is the driver's
+   * local day), or clear it with null. The server stamps the time, and the
+   * first arrival fires the tenant's `itinerary.act_arrived` workflows.
+   */
+  static async setArrived(
+    item: Pick<ItineraryItem, 'key' | 'day'>,
+    arrived: string | null,
+  ): Promise<ItineraryItem> {
+    return getApiClient().fetch<ItineraryItem>(`${ACTS}/arrived`, {
+      method: 'PUT',
+      body: JSON.stringify({ key: item.key, day: item.day, arrived }),
+    })
+  }
 }

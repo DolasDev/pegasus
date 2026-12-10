@@ -8,11 +8,13 @@ import type { ItineraryItem } from '../../../src/types/itinerary'
 const mockGet = jest.fn()
 const mockSetDone = jest.fn()
 const mockSetEta = jest.fn()
+const mockSetArrived = jest.fn()
 jest.mock('../../../src/services/itineraryService', () => ({
   ItineraryService: {
     getMyItinerary: (...args: unknown[]) => mockGet(...args),
     setDone: (...args: unknown[]) => mockSetDone(...args),
     setEta: (...args: unknown[]) => mockSetEta(...args),
+    setArrived: (...args: unknown[]) => mockSetArrived(...args),
   },
 }))
 
@@ -65,6 +67,7 @@ beforeEach(() => {
   mockPush.mockReset()
   mockSetDone.mockReset()
   mockSetEta.mockReset()
+  mockSetArrived.mockReset()
   mockDriverEtaEnabled = true
   jest.useFakeTimers({ now: new Date(2026, 9, 27, 9, 0), doNotFake: ['nextTick', 'setImmediate'] })
 })
@@ -295,5 +298,112 @@ describe("ItineraryScreen — the driver's own ETA and done", () => {
       ),
     )
     alert.mockRestore()
+  })
+})
+
+describe('ItineraryScreen — "I\'ve arrived"', () => {
+  const LOCAL = {
+    key: 'local-job-token:9:LOAD',
+    actName: 'Load',
+    orderNum: 200,
+    source: { kind: 'local-job-token' as const, jobId: 9, token: 'LOAD' },
+  }
+  const AT = new Date(2026, 9, 27, 14, 14).toISOString()
+  const arrivedItem = item({
+    ...LOCAL,
+    assertion: {
+      eta: null,
+      done: null,
+      arrived: { day: '2026-10-27', at: AT },
+      assertedAt: AT,
+      byUserId: 'u1',
+    },
+  })
+
+  it('confirms, posts today as the arrival day, shows the time, and can undo', async () => {
+    const alert = jest.spyOn(Alert, 'alert')
+    mockGet.mockResolvedValue(ok([item(LOCAL)]))
+    mockSetArrived.mockResolvedValueOnce(arrivedItem)
+    const { findByLabelText, findByText, getByLabelText, queryByLabelText } = render(
+      <ItineraryScreen />,
+    )
+
+    fireEvent.press(await findByLabelText("I've arrived: Load, order 200"))
+    expect(mockSetArrived).not.toHaveBeenCalled()
+    const [title, message, buttons] = alert.mock.calls[0]!
+    expect(title).toBe("I've arrived")
+    expect(message).toContain('1 Elm St')
+    const confirm = (buttons as Array<{ text: string; onPress?: () => void }>).find(
+      (b) => b.text === "I've arrived",
+    )
+    confirm!.onPress!()
+
+    await waitFor(() =>
+      expect(mockSetArrived).toHaveBeenCalledWith(
+        expect.objectContaining({ key: LOCAL.key, day: '2026-10-27' }),
+        '2026-10-27',
+      ),
+    )
+    expect(await findByText(/^Arrived 2:14/)).toBeTruthy()
+    // Once arrived, an ETA is moot.
+    expect(queryByLabelText('ETA for Load, order 200')).toBeNull()
+
+    mockSetArrived.mockResolvedValueOnce(item(LOCAL))
+    fireEvent.press(getByLabelText('Undo arrived: Load, order 200'))
+    await waitFor(() =>
+      expect(mockSetArrived).toHaveBeenLastCalledWith(
+        expect.objectContaining({ key: LOCAL.key }),
+        null,
+      ),
+    )
+    expect(alert).toHaveBeenCalledTimes(1)
+    alert.mockRestore()
+  })
+
+  it('records nothing when the driver cancels', async () => {
+    const alert = jest.spyOn(Alert, 'alert')
+    mockGet.mockResolvedValue(ok([item(LOCAL)]))
+    const { findByLabelText } = render(<ItineraryScreen />)
+    fireEvent.press(await findByLabelText("I've arrived: Load, order 200"))
+    const buttons = alert.mock.calls[0]![2] as Array<{ text: string; onPress?: () => void }>
+    buttons.find((b) => b.text === 'Cancel')?.onPress?.()
+    expect(mockSetArrived).not.toHaveBeenCalled()
+    alert.mockRestore()
+  })
+
+  it('is offered on today only — not a past or future day, nor once the act is done', async () => {
+    mockGet.mockResolvedValue(
+      ok([
+        item({ ...LOCAL, day: '2026-10-28', plannedStart: '2026-10-28' }),
+        item({
+          key: 'past',
+          actName: 'Weigh',
+          orderNum: 400,
+          day: '2026-10-26',
+          plannedStart: '2026-10-26',
+        }),
+        item({ key: 'done', actName: 'Pack', actual: '2026-10-27' }),
+        item({
+          key: 'mine',
+          actName: 'Unload',
+          orderNum: 300,
+          assertion: { eta: null, done: '2026-10-27', assertedAt: 'x', byUserId: 'u1' },
+        }),
+      ]),
+    )
+    const { findByLabelText, queryByLabelText } = render(<ItineraryScreen />)
+    expect(await findByLabelText('Mark done: Load, order 200')).toBeTruthy()
+    expect(queryByLabelText("I've arrived: Load, order 200")).toBeNull()
+    expect(queryByLabelText("I've arrived: Pack, order 100")).toBeNull()
+    expect(queryByLabelText("I've arrived: Unload, order 300")).toBeNull()
+    expect(await findByLabelText('Mark done: Weigh, order 400')).toBeTruthy()
+    expect(queryByLabelText("I've arrived: Weigh, order 400")).toBeNull()
+  })
+
+  it('is offered on a trip activity too, whatever the ETA setting', async () => {
+    mockDriverEtaEnabled = false
+    mockGet.mockResolvedValue(ok([item({ key: 'a', actName: 'Pack', tripId: 55 })]))
+    const { findByLabelText } = render(<ItineraryScreen />)
+    expect(await findByLabelText("I've arrived: Pack, order 100")).toBeTruthy()
   })
 })

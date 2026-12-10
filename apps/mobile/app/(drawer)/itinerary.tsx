@@ -33,6 +33,7 @@ import {
   type ItineraryStop,
 } from '../../src/utils/itinerary'
 import { OFFERED_STATUS } from '../../src/services/tripService'
+import { formatClock } from '../../src/chat/format'
 import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
 
 // ---------------------------------------------------------------------------
@@ -44,8 +45,8 @@ import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
 //
 // The API's 403 DRIVER_NOT_MAPPED (neither id mapped) is the onboarding state.
 //
-// A driver can mark any act done and post an ETA on a local or order act. Both
-// are Pegasus facts (`assertion`), never written to legacy, and the legacy
+// A driver can mark any act done, say they've arrived at it, and post an ETA on
+// a local or order act. All three are Pegasus facts (`assertion`), never written to legacy, and the legacy
 // dates stay as the dispatcher set them. A trip activity's ETA is set on the
 // trip screen, whose editor does write legacy.
 // ---------------------------------------------------------------------------
@@ -92,6 +93,31 @@ export default function ItineraryScreen() {
     } finally {
       setBusyKey(null)
     }
+  }
+
+  const writeArrived = async (item: ItineraryItem, arrived: string | null) => {
+    setBusyKey(item.key)
+    try {
+      replaceItem(await ItineraryService.setArrived(item, arrived))
+    } catch (err) {
+      writeFailed(err)
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  // Confirm first: the arrival can reach the customer through the tenant's
+  // workflows (e.g. a "your crew has arrived" text). Undo needs no confirm.
+  const toggleArrived = (item: ItineraryItem) => {
+    if (item.assertion?.arrived) {
+      void writeArrived(item, null)
+      return
+    }
+    const where = placeLines(item.place).line1 || `order #${item.orderNum}`
+    Alert.alert("I've arrived", `Tell dispatch you've arrived for ${item.actName} at ${where}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: "I've arrived", onPress: () => void writeArrived(item, localDay()) },
+    ])
   }
 
   const saveEta = async (eta: EtaDraft | null) => {
@@ -279,6 +305,8 @@ export default function ItineraryScreen() {
             onItemPress={openItem}
             onTripPress={(tripId) => router.push(`/trip/${tripId}`)}
             onDone={(item) => void toggleDone(item)}
+            onArrived={toggleArrived}
+            today={today}
             onEta={driverEtaEnabled ? editEta : undefined}
           />
         )}
@@ -317,6 +345,8 @@ function StopCard({
   onItemPress,
   onTripPress,
   onDone,
+  onArrived,
+  today,
   onEta,
 }: {
   stop: ItineraryStop
@@ -324,6 +354,9 @@ function StopCard({
   onItemPress: (item: ItineraryItem) => void
   onTripPress: (tripId: number) => void
   onDone: (item: ItineraryItem) => void
+  onArrived: (item: ItineraryItem) => void
+  /** The phone's local day, `YYYY-MM-DD`. */
+  today: string
   /** Absent when the tenant has driver ETA submission off. */
   onEta?: (item: ItineraryItem) => void
 }) {
@@ -340,6 +373,8 @@ function StopCard({
             item={item}
             busy={busyKey === item.key}
             onDone={() => onDone(item)}
+            onArrived={() => onArrived(item)}
+            today={today}
             onEta={onEta ? () => onEta(item) : undefined}
           />
         </View>
@@ -421,29 +456,44 @@ function ItemRow({
 /**
  * The driver's own word on the act: what they posted, and the buttons to post
  * it. A done that dispatch already recorded in legacy needs no button.
+ * "Arrived" is offered only on the act's own day (today), never for a past or
+ * future one, until the act is done; a recorded arrival can always be undone.
  */
 function ItemActions({
   item,
   busy,
   onDone,
+  onArrived,
+  today,
   onEta,
 }: {
   item: ItineraryItem
   busy: boolean
   onDone: () => void
+  onArrived: () => void
+  /** The phone's local day, `YYYY-MM-DD`. */
+  today: string
   /** Absent ⇒ the driver can't post an ETA (tenant setting off). */
   onEta?: () => void
 }) {
   const mine = item.assertion
   const legacyDone = item.actual != null
   const activity = item.source.kind === 'longhaul-activity'
+  const arrived = mine?.arrived ?? null
+  const canArrive = !legacyDone && !mine?.done && (arrived !== null || item.day === today)
   return (
     <View style={styles.actions}>
       <View style={styles.assertion}>
         {mine?.done ? (
           <Text style={styles.assertionText}>You marked done {formatDay(mine.done)}</Text>
         ) : null}
-        {mine?.eta && !mine.done ? (
+        {arrived && !mine?.done ? (
+          <Text style={styles.assertionText}>
+            Arrived {formatClock(arrived.at)}
+            {arrived.day !== today ? ` · ${formatDay(arrived.day)}` : ''}
+          </Text>
+        ) : null}
+        {mine?.eta && !mine.done && !arrived ? (
           <Text style={styles.assertionText}>
             Your ETA {formatDay(mine.eta.day)}
             {mine.eta.window ? ` · ${formatWindow({ ...mine.eta.window, tz: null })}` : ''}
@@ -451,7 +501,7 @@ function ItemActions({
         ) : null}
       </View>
       {busy ? <ActivityIndicator size="small" color={colors.primary} /> : null}
-      {onEta && !legacyDone && !mine?.done && !(activity && item.tripId == null) ? (
+      {onEta && !legacyDone && !mine?.done && !arrived && !(activity && item.tripId == null) ? (
         <TouchableOpacity
           onPress={onEta}
           disabled={busy}
@@ -460,6 +510,17 @@ function ItemActions({
           accessibilityLabel={`ETA for ${item.actName}, order ${item.orderNum}`}
         >
           <Text style={styles.actionText}>{mine?.eta ? 'Change ETA' : 'ETA'}</Text>
+        </TouchableOpacity>
+      ) : null}
+      {canArrive ? (
+        <TouchableOpacity
+          onPress={onArrived}
+          disabled={busy}
+          style={styles.actionButton}
+          accessibilityRole="button"
+          accessibilityLabel={`${arrived ? 'Undo arrived' : "I've arrived"}: ${item.actName}, order ${item.orderNum}`}
+        >
+          <Text style={styles.actionText}>{arrived ? 'Undo arrived' : 'Arrived'}</Text>
         </TouchableOpacity>
       ) : null}
       {!legacyDone ? (

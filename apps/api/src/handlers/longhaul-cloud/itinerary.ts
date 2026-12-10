@@ -32,6 +32,7 @@ import { fetchItinerary, type ItineraryQuery } from '../../lib/itinerary/fetch'
 import { realId } from '../../lib/itinerary/values'
 import { attachAssertions, recordFact, type FactBasis } from '../../lib/itinerary/act-facts'
 import type { ItineraryItem } from '../../lib/itinerary/types'
+import { emitDomainEvent } from '../../lib/domain-events'
 
 /** The longest range one request may ask for — a month either side of a screen. */
 export const ITINERARY_MAX_DAYS = 31
@@ -196,6 +197,9 @@ const EtaBody = ItemRef.extend({
 
 const DoneBody = ItemRef.extend({ done: isoDay.nullable() })
 
+/** `arrived` is the driver's LOCAL day; the time is the server's receipt time. */
+const ArrivedBody = ItemRef.extend({ arrived: isoDay.nullable() })
+
 async function assertOnOwnItem(
   c: Context<AppEnv>,
   ref: { key: string; day: string },
@@ -250,15 +254,55 @@ async function assertOnOwnItem(
   }
 
   const db = c.get('db')
-  await recordFact(db, {
-    tenantId: c.get('tenantId'),
+  const tenantId = c.get('tenantId')
+  const fact = {
+    tenantId,
     item,
     basis,
     day: value.day,
     window: value.window,
     userId: c.get('userId') ?? null,
     capturedBy: 'driver-app',
-  })
+  }
+  if (basis === 'ARRIVED') {
+    const assertedAt = new Date()
+    await db.$transaction(async (tx) => {
+      // The event fires on the not-arrived → arrived transition only, so a
+      // repeat tap doesn't re-trigger workflows (a customer text, say). An undo
+      // emits nothing; a re-arrival after an undo fires again. The lock
+      // serializes two drivers on one job tapping at once, so only the first
+      // sees "not arrived" and emits.
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`act-arrived:${tenantId}:${item.key}`}, 0))`
+      const prev = await tx.itineraryActFact.findFirst({
+        // tenantId explicitly: item keys are legacy ids and repeat across tenants.
+        where: { tenantId, itemKey: item.key, basis: 'ARRIVED' },
+        orderBy: { assertedAt: 'desc' },
+        select: { day: true },
+      })
+      await recordFact(tx, { ...fact, assertedAt })
+      if (value.day !== null && !prev?.day) {
+        await emitDomainEvent(tx, {
+          tenantId,
+          eventType: 'itinerary.act_arrived',
+          payload: {
+            itemKey: item.key,
+            sourceKind: item.source.kind,
+            orderNum: item.orderNum,
+            actCode: item.actCode,
+            actName: item.actName,
+            day: value.day,
+            arrivedAt: assertedAt.toISOString(),
+            tripId: item.tripId,
+            localJobId: item.source.kind === 'local-job-token' ? item.source.jobId : null,
+            driverId: ids.longhaulDriverId,
+            localDriverEmployeeId: ids.localDriverEmployeeId,
+          },
+        })
+      }
+    })
+  } else {
+    await recordFact(db, fact)
+  }
   const [updated] = await attachAssertions(db, [item])
   return c.json({ data: updated })
 }
@@ -282,6 +326,12 @@ export const myItineraryDoneHandler: Handler<AppEnv> = async (c) => {
   const parsed = DoneBody.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return validationError(c, parsed.error)
   return assertOnOwnItem(c, parsed.data, 'DONE', { day: parsed.data.done, window: null })
+}
+
+export const myItineraryArrivedHandler: Handler<AppEnv> = async (c) => {
+  const parsed = ArrivedBody.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return validationError(c, parsed.error)
+  return assertOnOwnItem(c, parsed.data, 'ARRIVED', { day: parsed.data.arrived, window: null })
 }
 
 export const driverItineraryHandler: Handler<AppEnv> = async (c) => {

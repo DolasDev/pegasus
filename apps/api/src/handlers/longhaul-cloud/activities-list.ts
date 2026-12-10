@@ -29,6 +29,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Handler } from 'hono'
+import type { PrismaClient } from '@prisma/client'
 import type { LonghaulShipmentViewColumn } from '@pegasus/longhaul-contracts'
 import type { AppEnv } from '../../types'
 import { db } from '../../db'
@@ -36,6 +37,8 @@ import { executeSql, type SqlParam } from '../../lib/mssql-executor-client'
 import { logger } from '../../lib/logger'
 import { resolveLonghaulReadScope } from '../../lib/longhaul-read-scope'
 import { CATALOG_SQL, catalogFrom } from '../../lib/itinerary/fetch'
+import { arrivalsByKey } from '../../lib/itinerary/act-facts'
+import { longhaulActivityKey } from '../../lib/itinerary/longhaul-activity-rows'
 import {
   buildLocalBoardSql,
   localBoardRows,
@@ -325,6 +328,26 @@ function buildActivitiesSql(query: ActivityQuery, bag: ParamBag, scopeDriverId?:
   )
 }
 
+/**
+ * Each row with `driver_arrived_at`: when a driver tapped "I've arrived" on that
+ * act in the mobile app (an ARRIVED act fact, lib/itinerary/act-facts.ts), else
+ * null. A failed fact read drops the badge, never the board.
+ */
+async function withDriverArrivals(
+  db: PrismaClient,
+  rows: Array<Record<string, unknown>>,
+): Promise<Array<Record<string, unknown>>> {
+  const keyOf = (r: Record<string, unknown>) =>
+    typeof r['row_key'] === 'string' ? r['row_key'] : longhaulActivityKey(String(r['id']))
+  let arrivals = new Map<string, { at: string }>()
+  try {
+    arrivals = await arrivalsByKey(db, rows.map(keyOf))
+  } catch (err) {
+    logger.warn('activities-list: driver arrivals unavailable', { error: String(err) })
+  }
+  return rows.map((r) => ({ ...r, driver_arrived_at: arrivals.get(keyOf(r))?.at ?? null }))
+}
+
 export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
   const tenantId = c.get('tenantId')
   const correlationId = c.get('correlationId')
@@ -395,7 +418,7 @@ export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
       )
       const activities = ((recordsets[0] ?? []) as Array<Record<string, unknown>>).map((r) => ({
         ...r,
-        row_key: `longhaul-activity:${String(r['id'])}`,
+        row_key: longhaulActivityKey(String(r['id'])),
         source: 'longhaul',
       }))
       const local = localBoardRows(recordsets[2] ?? [], catalogFrom(recordsets[1] ?? []), filters)
@@ -413,7 +436,10 @@ export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
       )
     }
 
-    return c.json({ data: rows, meta: { count: rows.length } })
+    return c.json({
+      data: await withDriverArrivals(c.get('db'), rows as Array<Record<string, unknown>>),
+      meta: { count: rows.length },
+    })
   } catch (err) {
     logger.error('longhaul cloud activities-list failed', { error: String(err) })
     return c.json(

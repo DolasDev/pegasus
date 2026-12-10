@@ -64,6 +64,12 @@ export interface LocalJob {
   vendors: LocalJobEquipment[]
   /** Legacy `date_modified` as stored — the Phase 2 write's concurrency token. */
   dateModified: string | null
+  /**
+   * A driver's "I've arrived" taps from the mobile app (Pegasus act facts, never
+   * legacy), one per service token, oldest first. `token` is null for a job with
+   * no services. Empty when none, or when the fact read failed.
+   */
+  arrivals: Array<{ token: string | null; at: string }>
 }
 
 export interface CrewPoolMember {

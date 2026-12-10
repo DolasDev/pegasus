@@ -245,6 +245,37 @@ const DOMAIN_ENTRIES = {
       'The task is completed in MoveManager, not in Pegasus.',
     ],
   },
+  'itinerary.act_arrived': {
+    description:
+      'A driver tapped "I\'ve arrived" on one act (a pack, load, delivery, ...) in the mobile app\'s My Itinerary. The arrival is kept in Pegasus and is never written to the legacy order.',
+    payloadSchema: closed({
+      itemKey: str(
+        'The itinerary act: longhaul-activity:<id>, local-job-token:<job>:<token> or order-assigned:<order>:<act>.',
+      ),
+      sourceKind: {
+        type: 'string',
+        enum: ['longhaul-activity', 'local-job-token', 'order-assigned'],
+        description:
+          'Where the act comes from: a longhaul trip activity, a local dispatch job, or the order itself.',
+      },
+      orderNum: int('The order number.'),
+      actCode: nullableStr(
+        'The act code (e.g. PACK, LOAD, DEL); null for a local job with no services.',
+      ),
+      actName: str('The act as the driver sees it.'),
+      day: str("The driver's local day, YYYY-MM-DD."),
+      arrivedAt: str('When Pegasus received the tap (ISO 8601, UTC).'),
+      tripId: nullableInt('The longhaul trip, if the act is on one.'),
+      localJobId: nullableInt('The local dispatch job, for a local act.'),
+      driverId: nullableInt('Longhaul driver id of the caller, if any.'),
+      localDriverEmployeeId: nullableInt('Local crew employee id of the caller, if any.'),
+    }),
+    notes: [
+      'Fires once per arrival: a repeat tap does not re-fire, and an undo emits nothing. A new tap after an undo fires again.',
+      'Two drivers on one local job see the same act; the first to tap fires it.',
+      'driverId and localDriverEmployeeId are separate id spaces; either may be null.',
+    ],
+  },
 } satisfies Record<DomainEventType, EntryBody>
 
 // Field names from the pegII relay design (plans/completed/pegii-eventbridge-

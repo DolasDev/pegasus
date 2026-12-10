@@ -15,8 +15,10 @@ import {
   myItineraryHandler,
   myItineraryEtaHandler,
   myItineraryDoneHandler,
+  myItineraryArrivedHandler,
   driverItineraryHandler,
 } from './itinerary'
+import { checkEventPayload } from '../../lib/event-catalog'
 import { legacyConnectionString } from '../../lib/chat-access'
 import { fetchItinerary } from '../../lib/itinerary/fetch'
 
@@ -26,6 +28,9 @@ const tenantUserFind = vi.fn()
 const factCreate = vi.fn()
 const factFind = vi.fn()
 const tenantFind = vi.fn()
+const factFindFirst = vi.fn()
+const eventCreate = vi.fn()
+const queryRaw = vi.fn()
 
 function buildApp(roleNames: string[] = ['driver']) {
   const app = new Hono<AppEnv>()
@@ -39,17 +44,22 @@ function buildApp(roleNames: string[] = ['driver']) {
       tenantId: 'tenant-1',
       roleNames,
     } as AppEnv['Variables']['principal'])
-    c.set('db', {
+    const db = {
       tenant: { findUniqueOrThrow: tenantFind },
       tenantUser: { findUnique: tenantUserFind },
-      itineraryActFact: { create: factCreate, findMany: factFind },
-    } as unknown as PrismaClient)
+      itineraryActFact: { create: factCreate, findMany: factFind, findFirst: factFindFirst },
+      domainEvent: { create: eventCreate },
+      $transaction: (fn: (tx: unknown) => unknown) => fn(db),
+      $queryRaw: queryRaw,
+    }
+    c.set('db', db as unknown as PrismaClient)
     await next()
   })
   app.get('/onprem/longhaul/me/itinerary', myItineraryHandler)
   app.get('/onprem/longhaul/drivers/itinerary', driverItineraryHandler)
   app.put('/onprem/longhaul/me/itinerary/acts/eta', myItineraryEtaHandler)
   app.put('/onprem/longhaul/me/itinerary/acts/done', myItineraryDoneHandler)
+  app.put('/onprem/longhaul/me/itinerary/acts/arrived', myItineraryArrivedHandler)
   return app
 }
 
@@ -62,6 +72,9 @@ beforeEach(() => {
   tenantUserFind.mockResolvedValue({ longhaulDriverId: 1203, localDriverEmployeeId: 412 })
   factCreate.mockResolvedValue({})
   factFind.mockResolvedValue([])
+  factFindFirst.mockResolvedValue(null)
+  eventCreate.mockResolvedValue({})
+  queryRaw.mockResolvedValue([{ locked: 1 }])
   tenantFind.mockResolvedValue({ appSettings: { operations: { driverEtaSubmission: true } } })
 })
 
@@ -405,5 +418,143 @@ describe('PUT /me/itinerary/acts/eta and /acts/done', () => {
       eta: { day: '2026-11-04', window },
     })
     expect(status).toBe(400)
+  })
+})
+
+describe('PUT /me/itinerary/acts/arrived', () => {
+  const LOCAL = {
+    key: 'local-job-token:7001:PACK',
+    source: { kind: 'local-job-token', jobId: 7001, token: 'PACK' },
+    orderNum: 493175,
+    actCode: 'PACK',
+    actName: 'Pack',
+    tripId: null,
+    day: '2026-11-03',
+  }
+  const ACTIVITY = {
+    key: 'longhaul-activity:9001',
+    source: { kind: 'longhaul-activity', activityId: 9001 },
+    orderNum: 491615,
+    actCode: 'LOAD',
+    actName: 'Load',
+    tripId: 5511,
+    day: '2026-11-03',
+  }
+
+  async function put(body: unknown) {
+    const res = await buildApp().request('/onprem/longhaul/me/itinerary/acts/arrived', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+  }
+
+  beforeEach(() => {
+    fetchMock.mockResolvedValue({ items: [LOCAL, ACTIVITY], failed: [], overCap: [] })
+  })
+
+  it('records an ARRIVED fact and emits itinerary.act_arrived with a catalog-valid payload', async () => {
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: '2026-11-03' })
+    expect(status).toBe(200)
+    expect(factCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        itemKey: LOCAL.key,
+        basis: 'ARRIVED',
+        day: new Date('2026-11-03T00:00:00.000Z'),
+        assertedById: 'user-1',
+        capturedBy: 'driver-app',
+        assertedAt: expect.any(Date),
+      }),
+    })
+    expect(eventCreate).toHaveBeenCalledTimes(1)
+    // Serialized per (tenant, act) before the "already arrived?" read.
+    expect(queryRaw).toHaveBeenCalledTimes(1)
+    expect(queryRaw.mock.calls[0]!.slice(1)).toEqual([`act-arrived:tenant-1:${LOCAL.key}`])
+    expect(queryRaw.mock.invocationCallOrder[0]!).toBeLessThan(
+      factFindFirst.mock.invocationCallOrder[0]!,
+    )
+    const { data } = eventCreate.mock.calls[0]![0] as {
+      data: { eventType: string; tenantId: string; payload: Record<string, unknown> }
+    }
+    expect(data.eventType).toBe('itinerary.act_arrived')
+    expect(data.tenantId).toBe('tenant-1')
+    expect(data.payload).toMatchObject({
+      itemKey: LOCAL.key,
+      sourceKind: 'local-job-token',
+      orderNum: 493175,
+      actCode: 'PACK',
+      day: '2026-11-03',
+      tripId: null,
+      localJobId: 7001,
+      driverId: 1203,
+      localDriverEmployeeId: 412,
+    })
+    // The event's time is the fact's own time.
+    const factData = (factCreate.mock.calls[0]![0] as { data: { assertedAt: Date } }).data
+    expect(data.payload['arrivedAt']).toBe(factData.assertedAt.toISOString())
+    expect(checkEventPayload('itinerary.act_arrived', data.payload).ok).toBe(true)
+  })
+
+  it('carries the trip on a longhaul activity and no local job', async () => {
+    await put({ key: ACTIVITY.key, day: '2026-11-03', arrived: '2026-11-03' })
+    const { data } = eventCreate.mock.calls[0]![0] as { data: { payload: Record<string, unknown> } }
+    expect(data.payload).toMatchObject({ tripId: 5511, localJobId: null })
+    expect(checkEventPayload('itinerary.act_arrived', data.payload).ok).toBe(true)
+  })
+
+  it('does not re-emit when the act is already arrived', async () => {
+    factFindFirst.mockResolvedValue({ day: new Date('2026-11-03T00:00:00.000Z') })
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: '2026-11-03' })
+    expect(status).toBe(200)
+    expect(factCreate).toHaveBeenCalled()
+    expect(eventCreate).not.toHaveBeenCalled()
+  })
+
+  it('emits again after an undo (the newest ARRIVED row cleared)', async () => {
+    factFindFirst.mockResolvedValue({ day: null })
+    await put({ key: LOCAL.key, day: '2026-11-03', arrived: '2026-11-03' })
+    expect(eventCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears with null and emits nothing', async () => {
+    factFindFirst.mockResolvedValue({ day: new Date('2026-11-03T00:00:00.000Z') })
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: null })
+    expect(status).toBe(200)
+    expect(factCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ itemKey: LOCAL.key, basis: 'ARRIVED', day: null }),
+    })
+    expect(eventCreate).not.toHaveBeenCalled()
+  })
+
+  it('is open whatever the driver ETA setting says', async () => {
+    tenantFind.mockResolvedValue({ appSettings: {} })
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: '2026-11-03' })
+    expect(status).toBe(200)
+  })
+
+  it("refuses an act not on the caller's itinerary that day, recording and emitting nothing", async () => {
+    const { status, body } = await put({
+      key: 'order-assigned:999999:RDEL',
+      day: '2026-11-03',
+      arrived: '2026-11-03',
+    })
+    expect(status).toBe(404)
+    expect(body['code']).toBe('NOT_FOUND')
+    expect(factCreate).not.toHaveBeenCalled()
+    expect(eventCreate).not.toHaveBeenCalled()
+  })
+
+  it('fails closed with 503 when a source could not be read', async () => {
+    fetchMock.mockResolvedValue({ items: [], failed: ['longhaul'], overCap: [] })
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: '2026-11-03' })
+    expect(status).toBe(503)
+    expect(eventCreate).not.toHaveBeenCalled()
+  })
+
+  it('rejects a bad arrived day with 400', async () => {
+    const { status } = await put({ key: LOCAL.key, day: '2026-11-03', arrived: 'now' })
+    expect(status).toBe(400)
+    expect(factCreate).not.toHaveBeenCalled()
   })
 })

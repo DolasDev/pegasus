@@ -100,6 +100,8 @@ export interface ItineraryAssertion {
   eta: { day: string; window: { start: string; end: string } | null } | null
   /** The day the driver marked the act done. */
   done: string | null
+  /** The driver said they arrived: their local day, and when it was received (ISO). */
+  arrived: { day: string; at: string } | null
   /** When the newest of these was asserted (ISO). */
   assertedAt: string
   /** The TenantUser who asserted the newest one. */

@@ -68,6 +68,11 @@ const LOCAL_ONLY_CODES: Record<string, { name: string; side: ItinerarySide; sequ
 }
 
 /** The distinct tokens of a `services` string, in first-seen order. */
+/** A local act's itinerary item key — the key its act facts are stored under. */
+export function localJobTokenKey(jobId: number, token: string | null): string {
+  return `local-job-token:${jobId}:${token ?? '-'}`
+}
+
 export function splitServices(services: unknown): string[] {
   if (typeof services !== 'string') return []
   return [...new Set(services.trim().toUpperCase().split(/\s+/).filter(Boolean))]
@@ -169,7 +174,7 @@ export function localJobItems(
     const note =
       act.side === 'destination' ? text(row.DestinationLocation1) : text(row.OriginLocation1)
     return {
-      key: `local-job-token:${row.id}:${token ?? '-'}`,
+      key: localJobTokenKey(row.id, token),
       source: { kind: 'local-job-token', jobId: row.id, token },
       orderNum: row.order_num,
       shipperName: places?.shipperName ?? null,

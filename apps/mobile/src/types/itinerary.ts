@@ -64,6 +64,8 @@ export interface ItineraryItem {
 export interface ItineraryAssertion {
   eta: { day: string; window: { start: string; end: string } | null } | null
   done: string | null
+  /** The driver tapped "I've arrived": their local day, and when the server got it (ISO). */
+  arrived?: { day: string; at: string } | null
   assertedAt: string
   byUserId: string | null
 }

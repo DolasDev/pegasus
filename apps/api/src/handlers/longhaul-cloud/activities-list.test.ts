@@ -34,6 +34,7 @@ const findUnique = db.tenant.findUnique as unknown as Mock
 const executeSqlMock = executeSql as unknown as Mock
 
 const tenantUserFind = vi.fn()
+const factFind = vi.fn()
 
 /** Defaults to an Operations principal, so the pre-scoping tests mean "dispatcher". */
 function buildApp(roleNames: string[] = ['long_distance_dispatch']) {
@@ -48,7 +49,10 @@ function buildApp(roleNames: string[] = ['long_distance_dispatch']) {
       tenantId: 'tenant-1',
       roleNames,
     } as AppEnv['Variables']['principal'])
-    c.set('db', { tenantUser: { findUnique: tenantUserFind } } as unknown as PrismaClient)
+    c.set('db', {
+      tenantUser: { findUnique: tenantUserFind },
+      itineraryActFact: { findMany: factFind },
+    } as unknown as PrismaClient)
     await next()
   })
   app.get('/onprem/longhaul/activities', longhaulActivitiesListHandler)
@@ -96,6 +100,7 @@ function filtersQs(filters: unknown, extra: Record<string, unknown> = {}): strin
 describe('GET longhaul/activities (cloud-direct LIST)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    factFind.mockResolvedValue([])
   })
 
   describe('driver scoping', () => {
@@ -158,8 +163,8 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({
         data: [
-          { id: 1, order_num: 5001, activity_type_abbreviation: 'PACK' },
-          { id: 2, order_num: 5002, activity_type_abbreviation: 'LOAD' },
+          { id: 1, order_num: 5001, activity_type_abbreviation: 'PACK', driver_arrived_at: null },
+          { id: 2, order_num: 5002, activity_type_abbreviation: 'LOAD', driver_arrived_at: null },
         ],
         meta: { count: 2 },
       })
@@ -588,7 +593,45 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
       withRows([{ id: 1 }])
       const res = await buildApp().request('/onprem/longhaul/activities')
       expect(sentSql()).not.toContain('LocalDispatchJobs')
-      expect((await body(res)).data).toEqual([{ id: 1 }])
+      expect((await body(res)).data).toEqual([{ id: 1, driver_arrived_at: null }])
+    })
+
+    it("marks a longhaul row and a local row with the driver's arrival", async () => {
+      withBatch([{ id: 1, scheduled_date: '2026-10-21T00:00:00.000Z' }], [LOCAL_JOB])
+      factFind.mockResolvedValue([
+        {
+          itemKey: 'local-job-token:7001:PACK',
+          day: new Date('2026-10-20T00:00:00Z'),
+          assertedAt: new Date('2026-10-20T13:05:00Z'),
+        },
+        {
+          itemKey: 'longhaul-activity:1',
+          day: new Date('2026-10-21T00:00:00Z'),
+          assertedAt: new Date('2026-10-21T15:00:00Z'),
+        },
+      ])
+      const res = await buildApp().request('/onprem/longhaul/activities?include=local')
+      const rows = (await body(res)).data as Array<Record<string, unknown>>
+      expect(rows.map((r) => [r['row_key'], r['driver_arrived_at']])).toEqual([
+        ['local-job-token:7001:PACK', '2026-10-20T13:05:00.000Z'],
+        ['longhaul-activity:1', '2026-10-21T15:00:00.000Z'],
+      ])
+      expect(factFind).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            itemKey: { in: ['local-job-token:7001:PACK', 'longhaul-activity:1'] },
+            basis: 'ARRIVED',
+          },
+        }),
+      )
+    })
+
+    it('keeps the board when the arrival read fails', async () => {
+      withRows([{ id: 1 }])
+      factFind.mockRejectedValue(new Error('pg down'))
+      const res = await buildApp().request('/onprem/longhaul/activities')
+      expect(res.status).toBe(200)
+      expect((await body(res)).data).toEqual([{ id: 1, driver_arrived_at: null }])
     })
 
     it('counts local rows toward the result cap', async () => {
