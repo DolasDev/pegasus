@@ -150,13 +150,17 @@ describe('computeTripSavePlan', () => {
     })
   })
 
-  it('flags a dispatcher-change cascade over the existing order_nums', () => {
+  it("flags a dispatcher-change cascade over the trip's order_nums", () => {
     const existing: ExistingActivity[] = [
       { id: 1, order_num: 100, activityType_code: 'PACK', actual_date: null, TripMaster_id: 55 },
       { id: 2, order_num: 200, activityType_code: 'RDEL', actual_date: null, TripMaster_id: 55 },
     ]
-    // existing dispatcher 5 → new dispatcher 6
-    const dto = baseDto({ id: 55, dispatcher: { code: 6, first_name: 'New', last_name: 'Disp' } })
+    // existing dispatcher 5 → new dispatcher 6, both orders stay on the trip
+    const dto = baseDto({
+      id: 55,
+      dispatcher: { code: 6, first_name: 'New', last_name: 'Disp' },
+      shipments: [shipment(100), shipment(200)],
+    })
     const plan = computeTripSavePlan(dto, { driver_id: 9, dispatcher_id: 5 }, existing)
     if (plan.kind !== 'plan') throw new Error('expected plan')
     expect(plan.dispatcherCascade).not.toBeNull()
@@ -165,10 +169,97 @@ describe('computeTripSavePlan', () => {
     expect(plan.dispatcherCascade!.operations_name).toBe('New Disp')
   })
 
-  it('no dispatcher cascade when the dispatcher is unchanged', () => {
-    const plan = computeTripSavePlan(baseDto({ id: 55 }), { driver_id: 9, dispatcher_id: 5 }, [])
+  // An existing trip carrying order 100 (the baseDto shipment) — a plain re-save.
+  const onTrip100: ExistingActivity[] = [
+    { id: 1, order_num: 100, activityType_code: 'PACK', actual_date: null, TripMaster_id: 55 },
+    { id: 2, order_num: 100, activityType_code: 'LOAD', actual_date: null, TripMaster_id: 55 },
+    { id: 3, order_num: 100, activityType_code: 'RDEL', actual_date: null, TripMaster_id: 55 },
+  ]
+
+  it('no dispatcher cascade on a re-save with the dispatcher unchanged', () => {
+    // Must not re-stamp: a dispatcher may have handed order 100 to someone else
+    // in MoveManager since, and a plain re-save would undo that.
+    const plan = computeTripSavePlan(
+      baseDto({ id: 55 }),
+      { driver_id: 9, dispatcher_id: 5 },
+      onTrip100,
+    )
     if (plan.kind !== 'plan') throw new Error('expected plan')
     expect(plan.dispatcherCascade).toBeNull()
+  })
+
+  it('treats a string dispatcher code equal to the stored int as unchanged', () => {
+    const dto = baseDto({
+      id: 55,
+      dispatcher: { code: '5', first_name: 'Di', last_name: 'Patcher' },
+    })
+    const plan = computeTripSavePlan(dto, { driver_id: 9, dispatcher_id: 5 }, onTrip100)
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade).toBeNull()
+  })
+
+  it('create: stamps the dispatcher onto every order on the new trip', () => {
+    // NW 491172 / 491535: a trip created with its dispatcher never reached sales.
+    const dto = baseDto({ shipments: [shipment(100), shipment(200)] })
+    const plan = computeTripSavePlan(dto, null, [])
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.orderNums.sort()).toEqual([100, 200])
+    expect(plan.dispatcherCascade!.operations_id).toBe(5)
+    expect(plan.dispatcherCascade!.operations_name).toBe('Di Patcher')
+  })
+
+  it('create: a numeric-string dispatcher code is stamped as a number', () => {
+    const dto = baseDto({ dispatcher: { code: '1603', first_name: 'Nick', last_name: 'R' } })
+    const plan = computeTripSavePlan(dto, null, [])
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.operations_id).toBe(1603)
+  })
+
+  it('create with no dispatcher stamps nothing', () => {
+    const plan = computeTripSavePlan(baseDto({ dispatcher: null }), null, [])
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade).toBeNull()
+  })
+
+  it('dispatcher change also stamps an order added in the same save', () => {
+    const dto = baseDto({
+      id: 55,
+      dispatcher: { code: 6, first_name: 'New', last_name: 'Disp' },
+      shipments: [shipment(100), shipment(300)],
+    })
+    const plan = computeTripSavePlan(dto, { driver_id: 9, dispatcher_id: 5 }, onTrip100)
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.orderNums.sort()).toEqual([100, 300])
+  })
+
+  it('dispatcher change does not stamp an order removed from the trip in the same save', () => {
+    const existing: ExistingActivity[] = [
+      ...onTrip100,
+      { id: 4, order_num: 200, activityType_code: 'RDEL', actual_date: null, TripMaster_id: 55 },
+    ]
+    const dto = baseDto({ id: 55, dispatcher: { code: 6, first_name: 'New', last_name: 'Disp' } })
+    const plan = computeTripSavePlan(dto, { driver_id: 9, dispatcher_id: 5 }, existing)
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.orderNums).toEqual([100])
+  })
+
+  it('unchanged dispatcher: stamps only an order newly added to the trip', () => {
+    const dto = baseDto({ id: 55, shipments: [shipment(100), shipment(300)] })
+    const plan = computeTripSavePlan(dto, { driver_id: 9, dispatcher_id: 5 }, onTrip100)
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.orderNums).toEqual([300])
+    expect(plan.dispatcherCascade!.operations_id).toBe(5)
+  })
+
+  it('clearing the dispatcher cascades the null (legacy behavior)', () => {
+    const plan = computeTripSavePlan(
+      baseDto({ id: 55, dispatcher: null }),
+      { driver_id: 9, dispatcher_id: 5 },
+      onTrip100,
+    )
+    if (plan.kind !== 'plan') throw new Error('expected plan')
+    expect(plan.dispatcherCascade!.orderNums).toEqual([100])
+    expect(plan.dispatcherCascade!.operations_id).toBeNull()
   })
 
   // -------------------------------------------------------------------------

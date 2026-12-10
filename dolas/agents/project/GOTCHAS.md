@@ -4533,3 +4533,21 @@ carried in the subject instead (`DRIVER MEMO - <name>`, from `v_longhaul_drivers
 local driver's `salesman` row, else the login email). Also: the site refuses any memo text
 containing "rejected" in any case (400 `MEMO_TEXT_TRIGGERS_REJECTION`; a `memos` trigger
 would otherwise raise an "ESTIMATE REJECTED" memo). The app and API check it first.
+
+## The trip dispatcher reaches `sales` only through the trip save; a mismatch is often deliberate
+
+The trip's dispatcher should show on each order as `sales.operations_id` / `operations_name`
+(MoveManager's "Operations" party). The DB trigger that once did this, `TriggerTripMasterUpdate`,
+is DISABLED on NW (since 2023-01), so `planDispatcherCascade` (`lib/longhaul-trip-save.ts`) is
+the only path. Before fix/trip-dispatcher-cascade it stamped only on a dispatcher CHANGE to an
+existing trip, so a trip created with its dispatcher (`POST /trips`) never reached `sales`
+(NW orders 491172 / 491535).
+
+Don't "fix" this by stamping every mismatched order on every save. Over 180 days on NW, 222 of
+345 mismatches were the trip dispatcher deliberately handing a loaded order to someone else (or
+to CPD 9000) in MoveManager. `TriggerSalesUpdate` logs every `operations_id` change to
+`dispatch_log` (`description = 'OP ID'`, old/new code, `username` = who). That log is the only
+history of the column (`TableChanges` is empty), and it is how to tell a hand-off from a miss.
+Also note that `TriggerSalesUpdate` resets `operations_id` to the origin zone's dispatcher on any
+`load_date` / `origin_zone` update, but only while `sales.transportation = 0`. That column holds
+the trip id once the order is on a trip.

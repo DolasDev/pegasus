@@ -12,12 +12,14 @@
 //        sameSlot add/update/remove diff + guards; computeTripSummary rolls up
 //        the final activity set.
 //   RT2 (one in-SQL transaction): trip upsert (UPDATE, or INSERT + SCOPE_IDENTITY
-//        into @tripId) → dispatcher-change shadow cascade → DELETE removed
+//        into @tripId) → dispatcher cascade onto `sales` → DELETE removed
 //        activities → INSERT added → UPDATE changed → UPDATE TripMaster with the
 //        computed summary → COMMIT → trailing SELECT of the saved trip.
 //
 // Activity inserts use no OUTPUT clause, so the table's enabled triggers don't
-// bite. TripMaster has no triggers (the on-prem saveTrip uses plain OUTPUT id).
+// bite. TripMaster's one trigger (TriggerTripMasterUpdate on NW) is DISABLED —
+// it once copied the dispatcher onto `sales`; this save's cascade is now the
+// only path that does (lib/longhaul-trip-save.ts planDispatcherCascade).
 // ---------------------------------------------------------------------------
 
 import type { Handler } from 'hono'
@@ -268,7 +270,7 @@ function buildSaveBatch(
     )
   }
 
-  // 2. Dispatcher-change shadow cascade (upsert `sales` per affected order_num).
+  // 2. Dispatcher cascade onto `sales` (upsert per order_num planDispatcherCascade chose).
   if (plan.dispatcherCascade) {
     params.push({ name: 'disp_id', value: plan.dispatcherCascade.operations_id })
     params.push({ name: 'disp_name', value: plan.dispatcherCascade.operations_name })
