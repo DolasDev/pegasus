@@ -35,6 +35,8 @@ export type TaskFactSource = 'actFacts' | 'documents'
  * window is the promise to the customer, not the driver's arrival.
  */
 function arrivalTimeSet(item: ItineraryItem, factsRead: boolean): boolean | 'unknown' {
+  // A driver who has already arrived owes no arrival time.
+  if (factsRead && item.assertion?.arrived != null) return true
   if (item.source.kind === 'longhaul-activity') return item.arrivalWindow != null
   if (!factsRead) return 'unknown'
   return item.assertion?.eta?.window != null

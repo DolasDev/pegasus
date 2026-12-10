@@ -378,6 +378,22 @@ describe('GET /me/tasks — submit-eta', () => {
     expect((await get(ETA_QS)).body.data).toEqual([])
   })
 
+  it('the driver’s arrival clears it, on a trip activity or a local act', async () => {
+    const arrived = (itemKey: string) => ({
+      itemKey,
+      basis: 'ARRIVED',
+      day: new Date('2026-11-17T00:00:00Z'),
+      windowStart: null,
+      windowEnd: null,
+      assertedById: 'user-1',
+      assertedAt: new Date('2026-11-17T14:00:00Z'),
+    })
+    items(rdel(), localPack())
+    expect((await get(ETA_QS)).body.data).toHaveLength(2)
+    factFind.mockResolvedValue([arrived('longhaul-activity:9'), arrived('local-job-token:5:PACK')])
+    expect((await get(ETA_QS)).body.data).toEqual([])
+  })
+
   it('asks nothing for a local act when act facts could not be read', async () => {
     factFind.mockRejectedValue(new Error('pg down'))
     items(localPack())
