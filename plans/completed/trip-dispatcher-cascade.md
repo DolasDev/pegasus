@@ -52,5 +52,13 @@ Run after the code fix deploys.
 
 - Code: `planDispatcherCascade` in `apps/api/src/lib/longhaul-trip-save.ts` + 9 unit tests (6 fail on
   the old code). Typecheck, lint, and API suites (619 tests) green.
-- Backfill: `scripts/backfill-trip-dispatcher-cascade.ts`. NW dry run (2026-12-10): 10 orders on 9
-  open trips, 0 memos, no order on two open trips. Apply after deploy.
+- Backfill: `scripts/backfill-trip-dispatcher-cascade.ts`. The guard is "no `OP ID` change since the
+  order JOINED the trip", not since the trip was created, so that an order added later and never
+  stamped (494012) is caught. NW dry run (2026-12-10): 10 orders on 9 open trips, 0 memos, no
+  order on two open trips. 491455 (international order, trip 16641 Accepted since August) is held
+  with `--exclude` pending Steve's yes.
+- QMM / RVS: no TripMaster trigger, and no trips created in the last 90 days, so in practice the
+  behavior change is NW-only today.
+- Not addressed: MoveManager's full-row sale save can put back a stale `operations_id`.
+  `dispatch_log` shows 25 set-then-reverted cases in 180 days, 4 of them within an hour.
+  `dispatch_log.username` is `sales.labor_names`, so who reverted it isn't reliable.

@@ -14,8 +14,8 @@
 // A mismatch is NOT always a bug: dispatchers hand a loaded order to someone
 // else (another dispatcher, CPD 9000) by editing operations_id in MoveManager,
 // which TriggerSalesUpdate logs to dispatch_log as 'OP ID'. So this only touches
-// an order when NOBODY has changed its operations_id since the trip was created,
-// which is exactly the never-stamped case. Requires dispatch_log; refuses
+// an order when NOBODY has changed its operations_id since it joined the trip
+// (its first activity on the trip), which is exactly the never-stamped case. Requires dispatch_log; refuses
 // without it.
 //
 // Scope: trips not yet Finalized (TripStatus_id 1-4). Side effects per row come
@@ -29,9 +29,10 @@
 //
 //   AWS_PROFILE=dolas-pegasus-prod AWS_REGION=us-east-1 asm-exec -- env \
 //     'DATABASE_URL={{resolve:secretsmanager:pegasus/prod/database-url}}' \
-//     npx tsx scripts/backfill-trip-dispatcher-cascade.ts <tenant-id> [--env prod|staging] [--apply]
+//     npx tsx scripts/backfill-trip-dispatcher-cascade.ts <tenant-id> [--env prod|staging] [--exclude 1,2] [--apply]
 //
 //   (default)  dry run: prints every order that would change, and to what
+//   --exclude  comma-separated order numbers to leave alone
 //   --apply    performs the UPDATE after printing the same preview
 // ---------------------------------------------------------------------------
 
@@ -122,18 +123,19 @@ function query(profile: string, executor: string, connectionString: string, sql:
 // and the apply drops out instead of being overwritten.
 //   - trip not Finalized, has a dispatcher that is a known salesman;
 //   - the order's operations_id differs from it;
-//   - no 'OP ID' change logged for the order since the trip was created (a
+//   - no 'OP ID' change logged for the order since it joined the trip (a
 //     minute of slack for clock skew between the two stamps).
 // `name` matches what the trip save writes: "First Last".
-const TARGETS_CTE = `
+const targetsCte = (exclude: number[]) => `
 WITH on_trip AS (
-  SELECT DISTINCT a.TripMaster_id AS trip_id, a.order_num
+  SELECT a.TripMaster_id AS trip_id, a.order_num, MIN(a.created_at) AS joined_at
   FROM LongDistanceDispatchActivity a
   WHERE a.order_num IS NOT NULL
+  GROUP BY a.TripMaster_id, a.order_num
 ),
 targets AS (
   SELECT t.id AS trip_id, t.TripStatus_id AS trip_status, t.created_date AS trip_created,
-         t.dispatcher_id AS new_id,
+         o.joined_at, t.dispatcher_id AS new_id,
          LTRIM(RTRIM(ISNULL(sm.first_name, '') + ' ' + ISNULL(sm.last_name, ''))) AS new_name,
          s.order_num, s.operations_id AS old_id, s.operations_name AS old_name,
          CASE WHEN s.shipment_status = 'A' AND s.import_export IN ('H', 'HA', 'M', 'I', 'L')
@@ -145,21 +147,22 @@ targets AS (
   WHERE t.TripStatus_id IN (1, 2, 3, 4)
     AND t.dispatcher_id IS NOT NULL
     AND ISNULL(s.operations_id, -1) <> t.dispatcher_id
+    ${exclude.length ? `AND s.order_num NOT IN (${exclude.join(', ')})` : ''}
     AND NOT EXISTS (
       SELECT 1 FROM dispatch_log d
       WHERE d.ord_num = s.order_num AND d.description = 'OP ID'
-        AND d.update_time >= DATEADD(minute, -1, t.created_date))
+        AND d.update_time >= DATEADD(minute, -1, o.joined_at))
 )`
 
-const PREVIEW_SQL = `${TARGETS_CTE}
-SELECT trip_id, trip_status, trip_created, order_num, old_id, old_name, new_id, new_name, makes_memo
+const previewSql = (exclude: number[]) => `${targetsCte(exclude)}
+SELECT trip_id, trip_status, trip_created, joined_at, order_num, old_id, old_name, new_id, new_name, makes_memo
 FROM targets ORDER BY trip_created, trip_id, order_num`
 
 // An order on two open trips would be ambiguous; refuse rather than pick one.
-const AMBIGUOUS_SQL = `${TARGETS_CTE}
+const ambiguousSql = (exclude: number[]) => `${targetsCte(exclude)}
 SELECT order_num FROM targets GROUP BY order_num HAVING COUNT(DISTINCT trip_id) > 1`
 
-const APPLY_SQL = `${TARGETS_CTE}
+const applySql = (exclude: number[]) => `${targetsCte(exclude)}
 UPDATE s SET operations_id = tg.new_id, operations_name = tg.new_name
 FROM sales s JOIN targets tg ON tg.order_num = s.order_num`
 
@@ -170,11 +173,22 @@ function main(): void {
   const tenantId = args.find((a, i) => !a.startsWith('-') && args[i - 1] !== '--env')
   const envName = (args.includes('--env') ? args[args.indexOf('--env') + 1] : 'prod') as EnvName
   const apply = args.includes('--apply')
+  const excludeArg = args.includes('--exclude') ? (args[args.indexOf('--exclude') + 1] ?? '') : ''
+  const exclude = excludeArg
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map(Number)
   const dbUrl = process.env['DATABASE_URL']
 
-  if (!tenantId || !(envName in PROFILES) || !/^[0-9a-zA-Z-]+$/.test(tenantId)) {
+  if (
+    !tenantId ||
+    !(envName in PROFILES) ||
+    !/^[0-9a-zA-Z-]+$/.test(tenantId) ||
+    !exclude.every((n) => Number.isInteger(n) && n > 0)
+  ) {
     console.error(
-      'usage: npx tsx scripts/backfill-trip-dispatcher-cascade.ts <tenant-id> [--env prod|staging] [--apply]',
+      'usage: npx tsx scripts/backfill-trip-dispatcher-cascade.ts <tenant-id> [--env prod|staging] [--exclude 1,2] [--apply]',
     )
     process.exit(2)
   }
@@ -207,7 +221,7 @@ function main(): void {
   console.log(
     `${envName} / tenant ${tenantId}: orders on open trips never stamped with the trip dispatcher\n`,
   )
-  const ambiguous = q(AMBIGUOUS_SQL)
+  const ambiguous = q(ambiguousSql(exclude))
   if (ambiguous.length > 0) {
     console.error(
       `Refusing: ${ambiguous.length} order(s) sit on more than one open trip: ` +
@@ -216,7 +230,7 @@ function main(): void {
     process.exit(1)
   }
 
-  const rows = q(PREVIEW_SQL)
+  const rows = q(previewSql(exclude))
   if (rows.length === 0) {
     console.log('Nothing to repair.')
     return
@@ -229,7 +243,7 @@ function main(): void {
   for (const r of rows) {
     console.log(
       `  trip ${String(r['trip_id']).padStart(6)} (status ${r['trip_status']})  ` +
-        `order ${r['order_num']}  ${r['old_id']} ${String(r['old_name'] ?? '').trim()}  →  ` +
+        `order ${r['order_num']} (on trip since ${String(r['joined_at']).slice(0, 10)})  ${r['old_id']} ${String(r['old_name'] ?? '').trim()}  →  ` +
         `${r['new_id']} ${r['new_name']}`,
     )
   }
@@ -238,7 +252,7 @@ function main(): void {
     console.log('\nDry run — nothing written. Re-run with --apply to perform the update.')
     return
   }
-  q(APPLY_SQL)
+  q(applySql(exclude))
   // Verify by re-reading rather than trusting a row count through the sales
   // triggers: each previewed order should now hold its trip's dispatcher.
   const inList = rows
