@@ -140,6 +140,18 @@ export async function arrivalsByKey(
 }
 
 /**
+ * Serialize "arrived" writes for one item until the transaction ends, so two
+ * taps at once can't both see "not arrived" and both emit the event.
+ */
+export async function lockArrival(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  itemKey: string,
+): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`act-arrived:${tenantId}:${itemKey}`}, 0))`
+}
+
+/**
  * Append one fact for an item the caller has already been shown to own. Pass a
  * transaction client to commit it together with a domain event.
  */

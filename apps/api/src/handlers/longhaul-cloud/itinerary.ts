@@ -30,7 +30,12 @@ import { driverEtaDisabled } from '../../lib/driver-eta-setting'
 import { hasOperationsRole } from '../../lib/longhaul-read-scope'
 import { fetchItinerary, type ItineraryQuery } from '../../lib/itinerary/fetch'
 import { realId } from '../../lib/itinerary/values'
-import { attachAssertions, recordFact, type FactBasis } from '../../lib/itinerary/act-facts'
+import {
+  attachAssertions,
+  lockArrival,
+  recordFact,
+  type FactBasis,
+} from '../../lib/itinerary/act-facts'
 import type { ItineraryItem } from '../../lib/itinerary/types'
 import { emitDomainEvent } from '../../lib/domain-events'
 
@@ -272,7 +277,7 @@ async function assertOnOwnItem(
       // emits nothing; a re-arrival after an undo fires again. The lock
       // serializes two drivers on one job tapping at once, so only the first
       // sees "not arrived" and emits.
-      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`act-arrived:${tenantId}:${item.key}`}, 0))`
+      await lockArrival(tx, tenantId, item.key)
       const prev = await tx.itineraryActFact.findFirst({
         // tenantId explicitly: item keys are legacy ids and repeat across tenants.
         where: { tenantId, itemKey: item.key, basis: 'ARRIVED' },
