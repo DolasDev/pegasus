@@ -46,6 +46,7 @@ import { addDays, formatDay, localDay } from '../itinerary/itinerary-view'
 import {
   buildLanes,
   daySummary,
+  arrivalBadge,
   formatEta,
   formatPlace,
   inactiveLabel,
@@ -119,6 +120,7 @@ function JobCard({
   onOpen: OpenOrder
 }) {
   const eta = formatEta(job)
+  const arrived = arrivalBadge(job)
   const lines = needLines(job)
   const equipment = job.drivers.flatMap((d) =>
     [d.truck, d.trailer].filter((e): e is NonNullable<typeof e> => e !== null),
@@ -137,6 +139,16 @@ function JobCard({
           {job.shipperName ? ` · ${job.shipperName}` : ''}
         </span>
         <span className="flex shrink-0 gap-1">
+          {arrived && (
+            <Badge
+              variant="outline"
+              className="border-emerald-600 text-emerald-700"
+              title={`Driver arrived (mobile app): ${arrived.title}`}
+              data-testid="local-job-arrived"
+            >
+              {arrived.label}
+            </Badge>
+          )}
           {job.final ? <Badge>Final</Badge> : job.confirmed ? <Badge>Confirmed</Badge> : null}
         </span>
       </span>

@@ -53,6 +53,7 @@ function board(date: string) {
       helpers: unassigned ? [] : [{ slot: 1, employeeId: 500 + i, name: `Helper ${i}` }],
       vendors: [],
       dateModified: null,
+      arrivals: [],
     }
   })
   const crew = Array.from({ length: 180 }, (_, i) => ({

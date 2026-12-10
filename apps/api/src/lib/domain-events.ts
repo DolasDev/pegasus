@@ -71,6 +71,14 @@ export const DOMAIN_EVENT_TYPES = [
   // method is portal | email | other; assigneeKind is fc | dispatcher; taskId is
   // the MoveManager task id. Its completion arrives as pegii.task.completed.
   'shipment.paperwork_submitted',
+  // Emitted when a driver taps "I've arrived" on an act in the mobile app's My
+  // Itinerary — PUT /onprem/longhaul/me/itinerary/acts/arrived
+  // (handlers/longhaul-cloud/itinerary.ts), in the same transaction as the
+  // ARRIVED act fact. Only on the not-arrived → arrived transition: a repeat tap
+  // does not re-fire, an undo emits nothing, a re-arrival after an undo fires
+  // again. Payload: { itemKey, sourceKind, orderNum, actCode, actName, day,
+  // arrivedAt, tripId, localJobId, driverId, localDriverEmployeeId }.
+  'itinerary.act_arrived',
 ] as const
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number]

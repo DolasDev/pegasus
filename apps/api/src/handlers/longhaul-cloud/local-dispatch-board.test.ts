@@ -4,6 +4,7 @@
 
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { Hono } from 'hono'
+import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../../types'
 import { registerTestErrorHandler } from '../../test-helpers'
 
@@ -17,6 +18,7 @@ import { JOB_ROW_CAP } from '../../lib/local-dispatch/board-sql'
 
 const connectionStringMock = legacyConnectionString as unknown as Mock
 const executeMock = executeSql as unknown as Mock
+const factFind = vi.fn()
 
 function buildApp(roleNames: string[]) {
   const app = new Hono<AppEnv>()
@@ -29,6 +31,7 @@ function buildApp(roleNames: string[]) {
       tenantId: 'tenant-1',
       roleNames,
     } as AppEnv['Variables']['principal'])
+    c.set('db', { itineraryActFact: { findMany: factFind } } as unknown as PrismaClient)
     await next()
   })
   app.get('/onprem/longhaul/local-dispatch/board', localDispatchBoardHandler)
@@ -56,6 +59,7 @@ const job = (id: number) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  factFind.mockResolvedValue([])
   connectionStringMock.mockResolvedValue('Server=a,1433')
   executeMock.mockResolvedValue({
     recordset: [],
@@ -89,6 +93,53 @@ describe('GET /onprem/longhaul/local-dispatch/board', () => {
     expect(body['data']['crew'][0]['name']).toBe('Sam Ortiz')
     expect(body['data']['vehicles'][0]['kind']).toBe('truck')
     expect(body['data']['meta']).toEqual({ truncated: false })
+  })
+
+  it("attaches the drivers' arrivals per service token, oldest first", async () => {
+    executeMock.mockResolvedValue({
+      recordset: [],
+      recordsets: [
+        [
+          { ...job(1), services: 'PACK LOAD' },
+          { ...job(2), services: '' },
+        ],
+        [],
+        [],
+      ],
+      rowsAffected: [],
+    })
+    factFind.mockResolvedValue([
+      {
+        itemKey: 'local-job-token:1:LOAD',
+        day: new Date('2026-12-07T00:00:00Z'),
+        assertedAt: new Date('2026-12-07T15:00:00Z'),
+      },
+      {
+        itemKey: 'local-job-token:1:PACK',
+        day: new Date('2026-12-07T00:00:00Z'),
+        assertedAt: new Date('2026-12-07T13:02:00Z'),
+      },
+      {
+        itemKey: 'local-job-token:2:-',
+        day: new Date('2026-12-07T00:00:00Z'),
+        assertedAt: new Date('2026-12-07T14:00:00Z'),
+      },
+    ])
+    const { body } = await get('board?date=2026-12-07')
+    expect(body['data']['jobs'][0]['arrivals']).toEqual([
+      { token: 'PACK', at: '2026-12-07T13:02:00.000Z' },
+      { token: 'LOAD', at: '2026-12-07T15:00:00.000Z' },
+    ])
+    expect(body['data']['jobs'][1]['arrivals']).toEqual([
+      { token: null, at: '2026-12-07T14:00:00.000Z' },
+    ])
+  })
+
+  it('keeps the board when the arrival read fails', async () => {
+    factFind.mockRejectedValue(new Error('pg down'))
+    const { status, body } = await get('board?date=2026-12-07')
+    expect(status).toBe(200)
+    expect(body['data']['jobs'][0]['arrivals']).toEqual([])
   })
 
   it('binds the date and the trimmed office', async () => {

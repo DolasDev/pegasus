@@ -10,8 +10,9 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type { PrismaClient } from '@prisma/client'
 import { db } from '../../db'
 import { createTenantDb } from '../prisma'
-import { assertionFrom, attachAssertions, recordFact } from './act-facts'
+import { arrivalsByKey, assertionFrom, attachAssertions, recordFact } from './act-facts'
 import type { ItineraryItem } from './types'
+import { emitDomainEvent } from '../domain-events'
 
 const hasDb = Boolean(process.env['DATABASE_URL'])
 
@@ -70,6 +71,7 @@ describe('assertionFrom', () => {
     ).toEqual({
       eta: { day: '2026-11-05', window: { start: '08:00', end: '10:00' } },
       done: '2026-11-03',
+      arrived: null,
       assertedAt: '2026-11-03T12:00:00.000Z',
       byUserId: 'u1',
     })
@@ -88,6 +90,27 @@ describe('assertionFrom', () => {
         row('ETA', '2026-11-04', '2026-11-03T10:00:00Z'),
       ]),
     ).toMatchObject({ eta: { day: '2026-11-04', window: null }, done: null })
+  })
+
+  it("an arrival alone is an assertion, timed by its own row's assertedAt", () => {
+    expect(
+      assertionFrom([
+        row('ARRIVED', '2026-11-03', '2026-11-03T14:14:00Z'),
+        row('ETA', null, '2026-11-03T09:00:00Z'),
+      ]),
+    ).toEqual({
+      eta: null,
+      done: null,
+      arrived: { day: '2026-11-03', at: '2026-11-03T14:14:00.000Z' },
+      assertedAt: '2026-11-03T14:14:00.000Z',
+      byUserId: 'u1',
+    })
+    expect(
+      assertionFrom([
+        row('DONE', '2026-11-03', '2026-11-03T16:00:00Z'),
+        row('ARRIVED', '2026-11-03', '2026-11-03T14:14:00Z'),
+      ])?.arrived,
+    ).toEqual({ day: '2026-11-03', at: '2026-11-03T14:14:00.000Z' })
   })
 })
 
@@ -118,6 +141,7 @@ describe.skipIf(!hasDb)('act facts (integration)', () => {
   })
 
   afterAll(async () => {
+    await db.domainEvent.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } })
     await db.itineraryActFact.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } })
     await db.tenantUser.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } })
     await db.$disconnect()
@@ -126,7 +150,7 @@ describe.skipIf(!hasDb)('act facts (integration)', () => {
   const record = (
     client: PrismaClient,
     tenantId: string,
-    basis: 'ETA' | 'DONE',
+    basis: 'ETA' | 'DONE' | 'ARRIVED',
     day: string | null,
     window: { start: string; end: string } | null = null,
   ) =>
@@ -177,5 +201,86 @@ describe.skipIf(!hasDb)('act facts (integration)', () => {
     expect(inB?.assertion).toBeNull()
     const [inA] = await attachAssertions(A, [item()])
     expect(inA?.assertion?.done).toBe('2026-11-03')
+  })
+
+  it('arrivalsByKey: the newest ARRIVED per key, a cleared one omitted, per tenant', async () => {
+    const other = item({
+      key: 'longhaul-activity:9001',
+      source: { kind: 'longhaul-activity', activityId: 9001 },
+    })
+    await record(A, tenantA, 'ARRIVED', '2026-11-03')
+    await recordFact(A, {
+      tenantId: tenantA,
+      item: other,
+      basis: 'ARRIVED',
+      day: '2026-11-03',
+      window: null,
+      userId: userA,
+      capturedBy: 'driver-app',
+    })
+    await new Promise((r) => setTimeout(r, 5))
+    await recordFact(A, {
+      tenantId: tenantA,
+      item: other,
+      basis: 'ARRIVED',
+      day: null,
+      window: null,
+      userId: userA,
+      capturedBy: 'driver-app',
+    })
+    await record(A, tenantA, 'DONE', '2026-11-03')
+
+    const inA = await arrivalsByKey(A, [item().key, other.key, 'longhaul-activity:1'])
+    expect([...inA.keys()]).toEqual([item().key])
+    expect(inA.get(item().key)?.day).toBe('2026-11-03')
+    expect(inA.get(item().key)?.at).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect((await arrivalsByKey(B, [item().key])).size).toBe(0)
+    expect((await arrivalsByKey(A, [])).size).toBe(0)
+  })
+
+  it("locks, records and emits in one tenant-scoped transaction (the arrived route's path)", async () => {
+    await db.domainEvent.deleteMany({ where: { tenantId: tenantA } })
+    await A.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`act-arrived:${tenantA}:${item().key}`}, 0))`
+      await recordFact(tx, {
+        tenantId: tenantA,
+        item: item(),
+        basis: 'ARRIVED',
+        day: '2026-11-03',
+        window: null,
+        userId: userA,
+        capturedBy: 'driver-app',
+      })
+      await emitDomainEvent(tx, {
+        tenantId: tenantA,
+        eventType: 'itinerary.act_arrived',
+        payload: { itemKey: item().key },
+      })
+    })
+    expect(
+      await db.domainEvent.count({
+        where: { tenantId: tenantA, eventType: 'itinerary.act_arrived' },
+      }),
+    ).toBe(1)
+    const [out] = await attachAssertions(A, [item()])
+    expect(out?.assertion?.arrived?.day).toBe('2026-11-03')
+  })
+
+  it('takes an explicit assertedAt and records inside a transaction', async () => {
+    const at = new Date('2026-11-03T14:14:00.000Z')
+    await A.$transaction(async (tx) => {
+      await recordFact(tx, {
+        tenantId: tenantA,
+        item: item(),
+        basis: 'ARRIVED',
+        day: '2026-11-03',
+        window: null,
+        userId: userA,
+        capturedBy: 'driver-app',
+        assertedAt: at,
+      })
+    })
+    const [out] = await attachAssertions(A, [item()])
+    expect(out?.assertion?.arrived).toEqual({ day: '2026-11-03', at: at.toISOString() })
   })
 })

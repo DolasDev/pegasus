@@ -58,6 +58,7 @@ function job(id: number, over: Partial<LocalJob> = {}): LocalJob {
     helpers: [],
     vendors: [],
     dateModified: null,
+    arrivals: [],
     ...over,
   }
 }
@@ -79,6 +80,7 @@ const BOARD: LocalDispatchBoard = {
       helpers: [{ slot: 1, employeeId: 40, name: 'Sam Ortiz' }],
       needs: { trucks: 1, trailers: null, drivers: 1, helpers: 3 },
       confirmed: true,
+      arrivals: [{ token: 'PACK', at: new Date(2026, 11, 7, 8, 2).toISOString() }],
     }),
     job(2),
     job(3, { active: false, whyNotActive: 'C' }),
@@ -247,6 +249,15 @@ describe('LocalDispatchModule', () => {
     )
     const unsavedLane = await screen.findByRole('region', { name: 'Not yet dispatched' })
     expect(within(unsavedLane).getByText('#500230 · DOE')).toBeInTheDocument()
+  })
+
+  it('badges a job a driver has arrived at, and only that job', async () => {
+    renderModule()
+    await screen.findByRole('region', { name: 'Alex Rivera' })
+    const badges = screen.getAllByTestId('local-job-arrived')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]!.textContent).toMatch(/^Arrived 8:02/)
+    expect(badges[0]!.getAttribute('title')).toMatch(/^Driver arrived \(mobile app\): PACK 8:02/)
   })
 
   it('opens the order in the shared drawer', async () => {

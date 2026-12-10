@@ -16,6 +16,7 @@
 //   • Vehicle plate/insurance dates are stale in legacy, so they raise nothing.
 // ---------------------------------------------------------------------------
 
+import { formatClock } from '../itinerary/itinerary-view'
 import type {
   CrewPoolMember,
   LocalDispatchBoard,
@@ -360,6 +361,21 @@ export function jobWarnings(lanes: readonly Lane[]): Map<number, string[]> {
 }
 
 /** `08:00–10:00`, `08:00`, or null. */
+/**
+ * The job card's arrival badge: the first arrival's time, with every arrived
+ * token in the tooltip. Null when no driver has said they arrived.
+ */
+export function arrivalBadge(
+  job: Pick<LocalJob, 'arrivals'>,
+): { label: string; title: string } | null {
+  const first = job.arrivals?.[0]
+  if (!first) return null
+  return {
+    label: `Arrived ${formatClock(first.at)}`,
+    title: job.arrivals.map((a) => `${a.token ?? 'Job'} ${formatClock(a.at)}`).join(' · '),
+  }
+}
+
 export function formatEta(job: Pick<LocalJob, 'eta'>): string | null {
   if (!job.eta?.min) return null
   return job.eta.max && job.eta.max !== job.eta.min ? `${job.eta.min}–${job.eta.max}` : job.eta.min

@@ -36,7 +36,10 @@ import {
   toPoolVehicles,
   toUnsavedJob,
 } from '../../lib/local-dispatch/board-rows'
-import type { LocalDispatchBoard, UnsavedLocalJobs } from '../../lib/local-dispatch/types'
+import type { LocalDispatchBoard, LocalJob, UnsavedLocalJobs } from '../../lib/local-dispatch/types'
+import type { PrismaClient } from '@prisma/client'
+import { arrivalsByKey } from '../../lib/itinerary/act-facts'
+import { localJobTokenKey } from '../../lib/itinerary/local-job-tokens'
 import { flag, text } from '../../lib/itinerary/values'
 
 /** A real calendar day: `Date.parse` rolls Feb 30 over to March, so round-trip it (GOTCHAS). */
@@ -112,6 +115,33 @@ function legacyUnavailable(c: Context<AppEnv>) {
   )
 }
 
+/**
+ * Each job with its drivers' "I've arrived" taps (ARRIVED act facts, keyed the
+ * way the itinerary keys a local token). A failed fact read drops the arrivals,
+ * never the board.
+ */
+async function withArrivals(db: PrismaClient, jobs: LocalJob[]): Promise<LocalJob[]> {
+  const tokensOf = (j: LocalJob): Array<string | null> => (j.services.length ? j.services : [null])
+  let arrivals = new Map<string, { at: string }>()
+  try {
+    arrivals = await arrivalsByKey(
+      db,
+      jobs.flatMap((j) => tokensOf(j).map((t) => localJobTokenKey(j.id, t))),
+    )
+  } catch (err) {
+    logger.warn('local dispatch board: driver arrivals unavailable', { error: String(err) })
+  }
+  return jobs.map((j) => ({
+    ...j,
+    arrivals: tokensOf(j)
+      .flatMap((token) => {
+        const a = arrivals.get(localJobTokenKey(j.id, token))
+        return a ? [{ token, at: a.at }] : []
+      })
+      .sort((a, b) => a.at.localeCompare(b.at)),
+  }))
+}
+
 export const localDispatchBoardHandler: Handler<AppEnv> = async (c) => {
   const denied = forbidden(c)
   if (denied) return denied
@@ -136,7 +166,7 @@ export const localDispatchBoardHandler: Handler<AppEnv> = async (c) => {
   const board: LocalDispatchBoard = {
     date,
     branchId: office,
-    jobs: jobRows.slice(0, JOB_ROW_CAP).map(toLocalJob),
+    jobs: await withArrivals(c.get('db'), jobRows.slice(0, JOB_ROW_CAP).map(toLocalJob)),
     crew: toCrewPool((recordsets[1] ?? []) as Row[]),
     vehicles: toPoolVehicles((recordsets[2] ?? []) as Row[]),
     meta: { truncated: jobRows.length > JOB_ROW_CAP },

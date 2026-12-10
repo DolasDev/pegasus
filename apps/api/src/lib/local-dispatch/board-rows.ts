@@ -101,6 +101,7 @@ export function toLocalJob(row: Row): LocalJob {
     helpers,
     vendors,
     dateModified: rawString(row['date_modified']),
+    arrivals: [],
   }
 }
 

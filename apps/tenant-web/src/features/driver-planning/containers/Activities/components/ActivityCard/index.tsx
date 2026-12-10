@@ -22,6 +22,7 @@ import { selectShipment } from '../../../../redux/shipments'
 import { useAppDispatch } from '../../../../redux/hooks'
 import type { RootState } from '../../../../redux/store'
 import { formatDate } from '../../../../utils/format-date'
+import { formatClock } from '../../../../itinerary/itinerary-view'
 import { startCase } from '../../../../utils/string'
 import styles from './ActivityCard.module.css'
 
@@ -45,6 +46,8 @@ export interface ActivityRow {
    */
   scheduled_date: string | null
   actual_date: string | null
+  /** When a driver tapped "I've arrived" on this act in the mobile app (ISO), else null. */
+  driver_arrived_at?: string | null
   status: string | null
   city: string | null
   state: string | null
@@ -143,7 +146,17 @@ export function ActivityCard({ activity }: { activity: ActivityRow }) {
       ''
     ),
     activity.total_est_wt ? `${activity.total_est_wt} lbs` : '',
-    '',
+    activity.driver_arrived_at ? (
+      <span
+        className={styles.arrivedBadge}
+        data-target="activity-arrived-badge"
+        title="The driver tapped I've arrived in the mobile app"
+      >
+        Arrived {formatClock(activity.driver_arrived_at)}
+      </span>
+    ) : (
+      ''
+    ),
   ]
 
   return (

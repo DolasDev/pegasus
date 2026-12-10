@@ -3,6 +3,19 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.77.2
+
+### Docs — the `itinerary.act_arrived` event
+
+- A new built-in domain event, `itinerary.act_arrived`: a driver tapped "I've arrived" on
+  an act (pack, load, delivery, ...) in the mobile app's My Itinerary. Payload
+  `{itemKey, sourceKind, orderNum, actCode, actName, day, arrivedAt, tripId, localJobId,
+driverId, localDriverEmployeeId}`. It fires once per arrival: a repeat tap doesn't
+  re-fire it and an undo emits nothing, but a new tap after an undo fires again. On a
+  two-driver local job, the first tap fires it. No tenant setting gates it. The live
+  catalog (`pegasus://reference/events`, `client.list_event_catalog()`,
+  `pegasus-workflows events show itinerary.act_arrived`) has the full schema. No code change.
+
 ## 0.77.1
 
 ### Added

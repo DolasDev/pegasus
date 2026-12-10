@@ -148,6 +148,21 @@ describe('ActivityCard', () => {
     expect(card().className).toMatch(/complete/)
   })
 
+  it("badges the driver's arrival, and nothing without one", () => {
+    const { rerender } = render(
+      <ActivityCard activity={makeActivity({ driver_arrived_at: null })} />,
+    )
+    expect(document.querySelector('[data-target="activity-arrived-badge"]')).toBeNull()
+
+    rerender(
+      <ActivityCard
+        activity={makeActivity({ driver_arrived_at: new Date(2026, 11, 7, 8, 2).toISOString() })}
+      />,
+    )
+    const badge = document.querySelector('[data-target="activity-arrived-badge"]')
+    expect(badge?.textContent).toMatch(/^Arrived 8:02/)
+  })
+
   it('shows the actual date under the estimated one when the work is done', () => {
     render(<ActivityCard activity={makeActivity({ actual_date: '2026-09-15' })} />)
 

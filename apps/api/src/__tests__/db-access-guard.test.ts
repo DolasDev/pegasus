@@ -83,6 +83,11 @@ const ALLOWED_RAW_SQL_FILES: ReadonlySet<string> = new Set([
   // task (customer portal 2b, plans/completed/esign.md). Same shape as above:
   // parameterized tagged template; reads no table, no tenant data.
   'lib/esign/service.ts',
+  // pg_advisory_xact_lock(hashtextextended($1, 0)) — serializes a driver's
+  // "arrived" write per (tenant, item) so concurrent taps emit one
+  // itinerary.act_arrived event (plans/completed/*-driver-arrived.md). Same
+  // shape as above: parameterized tagged template; reads no table, no tenant data.
+  'lib/itinerary/act-facts.ts',
 ])
 
 describe('Guard 1: Raw SQL usage ($queryRaw / $executeRaw)', () => {
