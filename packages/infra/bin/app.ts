@@ -197,13 +197,14 @@ const alarmEmail =
 
 // ── Support channel (plans/in-progress/support-channel.md, Phase 1a) ──────────
 // Ungates /api/v1/support + /api/admin/support and creates the
-// pegasus-support-alerts SNS topic. Staging first (Steve, 2026-11-24); prod flips
-// once the Phase 1b UIs are tried on staging. The alert email follows alarmEmail
+// pegasus-support-alerts SNS topic. Staging first (Steve, 2026-11-24); PROD ON
+// (Steve, 2026-12-15, with the mobile Help screen — plans/completed/64e337a7-mobile-support.md)
+// after the web UIs were tried on staging. The alert email follows alarmEmail
 // (same `-c alarmEmail=...` override) and needs a one-time confirmation click
 // per env after the first deploy.
 // AI triage drafts (Phase 2a) follow automatically wherever support AND
-// assistantEnabled are both on — staging only today (Steve, 2026-11-25).
-const supportEnabled = envName === 'staging'
+// assistantEnabled are both on — staging only, as assistantEnabled is.
+const supportEnabled = envName === 'staging' || envName === 'prod'
 const SUPPORT_ADMIN_URL: Record<Exclude<EnvName, 'dev'>, string> = {
   staging: 'https://admin.pegasus-qa.dolas.dev',
   prod: 'https://admin.pegasus.dolas.dev',

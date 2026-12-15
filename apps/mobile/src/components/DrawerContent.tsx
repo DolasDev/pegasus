@@ -10,6 +10,7 @@ import { useTrips } from '../context/TripsContext'
 import { useChat } from '../chat/ChatContext'
 import { useLaborAccess } from '../auth/laborAccess'
 import { useTasks } from '../context/TasksContext'
+import { useSupport } from '../support/SupportContext'
 import { colors, fontSize, spacing } from '../theme/colors'
 
 export function DrawerContent(props: DrawerContentComponentProps) {
@@ -18,6 +19,8 @@ export function DrawerContent(props: DrawerContentComponentProps) {
   const { unreadTotal } = useChat()
   const { canSeeLabor, operationsOnly } = useLaborAccess()
   const { enabled: todoEnabled, dueCount } = useTasks()
+  // Help shows once the support list loaded (SUPPORT_ENABLED on), for everyone.
+  const { availability: supportAvailability, unreadCount: supportUnread } = useSupport()
 
   return (
     <DrawerContentScrollView {...props} contentContainerStyle={styles.container}>
@@ -95,6 +98,26 @@ export function DrawerContent(props: DrawerContentComponentProps) {
           <DrawerItem
             label={() => <Text style={styles.itemLabel}>Labor</Text>}
             onPress={() => props.navigation.navigate('labor')}
+          />
+        ) : null}
+        {supportAvailability === 'on' ? (
+          <DrawerItem
+            label={() => (
+              <View style={styles.itemRow}>
+                <Text style={styles.itemLabel}>Help</Text>
+                {supportUnread > 0 ? (
+                  <View
+                    style={[styles.badge, styles.badgeUnread]}
+                    accessibilityLabel={`${supportUnread} unread support ${supportUnread === 1 ? 'reply' : 'replies'}`}
+                  >
+                    <Text style={[styles.badgeText, styles.badgeTextUnread]}>
+                      {supportUnread > 99 ? '99+' : supportUnread}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
+            onPress={() => props.navigation.navigate('support')}
           />
         ) : null}
       </View>

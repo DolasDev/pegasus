@@ -22,6 +22,8 @@ jest.mock('../../chat/ChatContext', () => ({ useChat: () => ({ unreadTotal: 0 })
 jest.mock('../../auth/laborAccess', () => ({ useLaborAccess: jest.fn() }))
 const mockTasks = { enabled: false, dueCount: 0 }
 jest.mock('../../context/TasksContext', () => ({ useTasks: () => mockTasks }))
+const mockSupport = { availability: 'unknown', unreadCount: 0 }
+jest.mock('../../support/SupportContext', () => ({ useSupport: () => mockSupport }))
 
 const base: LaborAccess = {
   isDriver: false,
@@ -43,6 +45,20 @@ describe('DrawerContent', () => {
   afterEach(() => {
     mockTasks.enabled = false
     mockTasks.dueCount = 0
+    mockSupport.availability = 'unknown'
+    mockSupport.unreadCount = 0
+  })
+
+  it('shows Help with its unread count only once support answered', () => {
+    expect(renderDrawer({ isDriver: true }).queryByText('Help')).toBeNull()
+    mockSupport.availability = 'off'
+    expect(renderDrawer({ isDriver: true }).queryByText('Help')).toBeNull()
+    mockSupport.availability = 'on'
+    mockSupport.unreadCount = 2
+    const { getByText, getByLabelText } = renderDrawer({ operationsOnly: true })
+    expect(getByLabelText('2 unread support replies')).toBeTruthy()
+    fireEvent.press(getByText('Help'))
+    expect(navigate).toHaveBeenCalledWith('support')
   })
 
   it('shows To Do with its due count only when the tenant turned it on', () => {

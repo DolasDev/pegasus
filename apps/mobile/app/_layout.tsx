@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, AppState } from 'react-native'
 import { Stack, SplashScreen, useRouter } from 'expo-router'
 import { AuthProvider, useAuth } from '../src/context/AuthContext'
 import { ChatProvider } from '../src/chat/ChatContext'
+import { SupportProvider } from '../src/support/SupportContext'
 import { PushPrimer } from '../src/components/PushPrimer'
 import { isConfigValid } from '../src/config'
 import { getAuthService } from '../src/auth/authServiceInstance'
@@ -84,37 +85,42 @@ function RootLayoutNav() {
 
   // Chat state sits above the stack: the chat screens are pushed on it, not
   // inside the drawer. It clears itself when the account changes.
+  // Help (support channel) sits beside chat for the same reason.
   return (
     <ChatProvider enabled={isAuthenticated} accountKey={chatAccount}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={isAuthenticated}>
-          <Stack.Screen name="(drawer)" />
-          <Stack.Screen name="trip/[id]" options={{ ...detailHeader, title: 'Trip' }} />
-          <Stack.Screen
-            name="shipment/[orderNum]"
-            options={{ ...detailHeader, title: 'Shipment' }}
-          />
-          <Stack.Screen name="chat/[orderNum]" options={{ ...detailHeader, title: 'Chat' }} />
-          <Stack.Screen name="settings" options={{ ...detailHeader, title: 'Settings' }} />
-          <Stack.Screen
-            name="notification-settings"
-            options={{ ...detailHeader, title: 'Notifications' }}
-          />
-          <Stack.Screen name="labor/[phone]" options={{ ...detailHeader, title: 'Crew' }} />
-          <Stack.Screen name="labor/new" options={{ ...detailHeader, title: 'Add crew' }} />
-          <Stack.Screen
-            name="labor/import"
-            options={{ ...detailHeader, title: 'Import contacts' }}
-          />
-          <Stack.Screen name="labor/packer" options={{ ...detailHeader, title: 'Packer' }} />
-          <Stack.Screen name="labor/assign" options={{ ...detailHeader, title: 'Assign crew' }} />
-        </Stack.Protected>
-        <Stack.Protected guard={!isAuthenticated}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
-      </Stack>
-      {/* The soft ask before the one-shot OS notification prompt. */}
-      <PushPrimer enabled={isAuthenticated} accountKey={accountKey} />
+      <SupportProvider enabled={isAuthenticated} accountKey={chatAccount}>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={isAuthenticated}>
+            <Stack.Screen name="(drawer)" />
+            <Stack.Screen name="trip/[id]" options={{ ...detailHeader, title: 'Trip' }} />
+            <Stack.Screen
+              name="shipment/[orderNum]"
+              options={{ ...detailHeader, title: 'Shipment' }}
+            />
+            <Stack.Screen name="chat/[orderNum]" options={{ ...detailHeader, title: 'Chat' }} />
+            <Stack.Screen name="settings" options={{ ...detailHeader, title: 'Settings' }} />
+            <Stack.Screen
+              name="notification-settings"
+              options={{ ...detailHeader, title: 'Notifications' }}
+            />
+            <Stack.Screen name="labor/[phone]" options={{ ...detailHeader, title: 'Crew' }} />
+            <Stack.Screen name="labor/new" options={{ ...detailHeader, title: 'Add crew' }} />
+            <Stack.Screen
+              name="labor/import"
+              options={{ ...detailHeader, title: 'Import contacts' }}
+            />
+            <Stack.Screen name="labor/packer" options={{ ...detailHeader, title: 'Packer' }} />
+            <Stack.Screen name="labor/assign" options={{ ...detailHeader, title: 'Assign crew' }} />
+            <Stack.Screen name="support/new" options={{ ...detailHeader, title: 'New request' }} />
+            <Stack.Screen name="support/[id]" options={{ ...detailHeader, title: 'Help' }} />
+          </Stack.Protected>
+          <Stack.Protected guard={!isAuthenticated}>
+            <Stack.Screen name="(auth)" />
+          </Stack.Protected>
+        </Stack>
+        {/* The soft ask before the one-shot OS notification prompt. */}
+        <PushPrimer enabled={isAuthenticated} accountKey={accountKey} />
+      </SupportProvider>
     </ChatProvider>
   )
 }
