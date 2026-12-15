@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { useFloating, offset } from '@floating-ui/react'
 
 import styles from './ActivityGantt.module.css'
 import { formatDateShort } from '../../../../utils/format-date'
@@ -58,9 +57,6 @@ function getOffset(targetDay: any, days: any[]): number {
 
 export function ActivityGantt({ days, activities, orderIdToColor, reloadTrip, readOnly }: any) {
   const [selectedActivity, setSelectedActivity] = useState<any>(null)
-  const { refs, floatingStyles } = useFloating({
-    middleware: [offset(5)],
-  })
 
   const dispatch = useAppDispatch()
 
@@ -150,8 +146,6 @@ export function ActivityGantt({ days, activities, orderIdToColor, reloadTrip, re
         {activities.map((activity: any) => {
           const isOrderSelected =
             selectedActivity && selectedActivity.order_num === activity.order_num
-          const isSelectedActivity =
-            selectedActivity && selectedActivity.activityId === activity.activityId
           return (
             <div
               className={styles.activityRow}
@@ -177,7 +171,6 @@ export function ActivityGantt({ days, activities, orderIdToColor, reloadTrip, re
                 activity={activity}
                 onClick={() => onActivityClick(activity)}
                 days={days}
-                ref={isSelectedActivity ? refs.setReference : null}
               />
             </div>
           )
@@ -185,8 +178,12 @@ export function ActivityGantt({ days, activities, orderIdToColor, reloadTrip, re
 
         {/** Activity popper */}
       </div>
+      {/* Fixed at the viewport center, not anchored to the bar: anchored below a
+          bar low on the page, the popover ran off screen. Deliberately NOT portaled
+          to <body> — driver-planning styles (.pegasus-link, fonts, box-sizing) are
+          scoped under .driver-planning-root and would not reach it. */}
       {selectedActivity && (
-        <PopoverShell ref={refs.setFloating} style={floatingStyles}>
+        <PopoverShell className={styles.centeredPopover} data-target="activity-popover">
           {selectedActivity.hasDateChange ? (
             <>
               <button

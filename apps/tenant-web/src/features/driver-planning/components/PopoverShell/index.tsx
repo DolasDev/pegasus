@@ -6,8 +6,14 @@ interface PopoverShellProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export const PopoverShell = React.forwardRef<HTMLDivElement, PopoverShellProps>(
-  ({ children, ...rest }, ref) => (
-    <div ref={ref} className={styles['popover-container']} {...rest}>
+  ({ children, className, ...rest }, ref) => (
+    <div
+      ref={ref}
+      className={
+        className ? `${styles['popover-container']} ${className}` : styles['popover-container']
+      }
+      {...rest}
+    >
       {children}
     </div>
   ),
