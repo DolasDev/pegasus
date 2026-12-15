@@ -357,6 +357,8 @@ describe('notificationRoute', () => {
       '/shipment/1234?tab=documents',
     )
     expect(notificationRoute({ type: 'paperwork.received' })).toBe('/(drawer)/trips')
+    expect(notificationRoute({ type: 'support.reply', threadId: 'th_1' })).toBe('/support/th_1')
+    expect(notificationRoute({ type: 'support.reply' })).toBe('/(drawer)/support')
     expect(notificationRoute(null)).toBeNull()
   })
 })

@@ -4551,3 +4551,13 @@ history of the column (`TableChanges` is empty), and it is how to tell a hand-of
 Also note that `TriggerSalesUpdate` resets `operations_id` to the origin zone's dispatcher on any
 `load_date` / `origin_zone` update, but only while `sales.transportation = 0`. That column holds
 the trip id once the order is on a trip.
+
+## The driver app can't read `capabilities` — `/me/permissions` has no `{ data }` envelope
+
+`GET /api/v1/me/permissions` returns `{ roles, permissions, capabilities, userId }` bare, and the
+mobile `getApiClient().fetch` unwraps `json.data`, so it reads `undefined`. The app therefore
+has no capability flags. Mobile Help (support channel) gates on the feature's own list call
+instead (`src/support/SupportContext.tsx`): 200 → show, 404 `NOT_FOUND` (`SUPPORT_ENABLED` off)
+→ hide, a failure that never succeeded → hide. Use the same probe for any other
+`SUPPORT_ENABLED`-style deployment flag the driver app needs, or move the flag onto
+`/me/driver`. Don't wrap `/me/permissions`: tenant-web reads it bare.

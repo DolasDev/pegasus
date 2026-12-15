@@ -3,7 +3,9 @@
 > **Status 2026-11-25: Phase 1a SHIPPED (#992), Phase 1b SHIPPED (#997); Steve's staging
 > end-to-end check PASSED (Help → alert email → phone sign-in → reply in Activity).
 > Phase 2a (AI triage drafts, staging only) SHIPPED on `feat/support-triage`; live staging check owed; 2b waits on the GitHub App.**
-> Still dark on prod: `SUPPORT_ENABLED` is on for staging only. Answer Q1-Q4 before
+> **PROD ON 2026-12-15 (Steve):** `SUPPORT_ENABLED` now covers staging + prod, shipped with
+> the mobile driver app's Help screen (`plans/completed/64e337a7-mobile-support.md`). AI triage stays
+> staging-only. Answer Q1-Q4 before
 > Phase 3.
 >
 > **Decisions 2026-11-25 (Steve):**

@@ -360,6 +360,12 @@ export function notificationRoute(data: Record<string, unknown> | undefined | nu
       if (typeof orderNum !== 'number' && typeof orderNum !== 'string') return '/(drawer)/trips'
       return `/shipment/${orderNum}?tab=documents`
     }
+    // Pegasus support replied to one of my Help requests — open that thread.
+    case 'support.reply': {
+      const threadId = data['threadId']
+      if (typeof threadId !== 'string' || !threadId) return '/(drawer)/support'
+      return `/support/${encodeURIComponent(threadId)}`
+    }
     default:
       return null
   }

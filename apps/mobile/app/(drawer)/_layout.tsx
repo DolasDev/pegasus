@@ -100,6 +100,7 @@ function DrawerNavigator() {
         <Drawer.Screen name="labor" options={{ title: 'Labor' }} />
         <Drawer.Screen name="todo" options={{ title: 'To Do' }} />
         <Drawer.Screen name="activity" options={{ title: 'Activity' }} />
+        <Drawer.Screen name="support" options={{ title: 'Help' }} />
       </Drawer>
     </TasksProvider>
   )
