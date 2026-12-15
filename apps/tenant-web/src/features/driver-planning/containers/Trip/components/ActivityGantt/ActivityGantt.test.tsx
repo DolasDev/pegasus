@@ -100,6 +100,27 @@ describe('ActivityGantt', () => {
     expect(screen.getByText('close')).toBeInTheDocument()
   })
 
+  it('renders the popover centered in the viewport, not anchored to the bar', () => {
+    // Anchored below the bar, the popover ran off screen for bars low on the
+    // page. It is fixed at the viewport center instead (via the class), and stays
+    // inside the app tree so .driver-planning-root-scoped styles still apply.
+    renderWithStore(
+      <ActivityGantt
+        days={days}
+        activities={[baseActivity()]}
+        orderIdToColor={{ O1: 'c1' }}
+        reloadTrip={() => {}}
+      />,
+    )
+    fireEvent.click(screen.getByText('TX'))
+    const popover = document.querySelector('[data-target="activity-popover"]') as HTMLElement
+    expect(popover).not.toBeNull()
+    expect(popover.className).toMatch(/centeredPopover/)
+    // No floating-ui inline positioning left behind.
+    expect(popover.style.top).toBe('')
+    expect(popover.style.left).toBe('')
+  })
+
   it('shows "Update Itinerary Dates" when activity hasDateChange is set', () => {
     const activities = [
       baseActivity({

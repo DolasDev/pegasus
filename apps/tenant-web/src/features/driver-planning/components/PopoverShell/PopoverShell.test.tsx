@@ -58,4 +58,15 @@ describe('PopoverShell', () => {
     // CSS modules transform the class name; just assert it's present (non-empty)
     expect(root.className.length).toBeGreaterThan(0)
   })
+
+  it('merges a passed className with its own instead of replacing it', () => {
+    const { container } = render(
+      <PopoverShell className="extra">
+        <span>x</span>
+      </PopoverShell>,
+    )
+    const root = container.firstChild as HTMLElement
+    expect(root.classList).toContain('extra')
+    expect(root.classList.length).toBe(2)
+  })
 })

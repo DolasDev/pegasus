@@ -172,3 +172,18 @@
   color: darkorange;
   margin-top: 2px;
 }
+
+/* Activity edit popover: fixed at the viewport center (see ActivityGantt).
+   No overflow/max-height: the date pickers open their calendar inline, and a
+   scroll container would clip it. */
+.centeredPopover {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* left: 50% caps shrink-to-fit width at half the viewport; size to content. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  /* Same centering as ConfirmDialog, one layer below it (50/51). */
+  z-index: 40;
+}
