@@ -296,8 +296,9 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   list: { padding: spacing.md },
   emptyWrap: {
-    // The list is inverted, so flip the empty state back upright.
-    transform: [{ scaleY: -1 }],
+    // No transform here: VirtualizedList already composes its inversion style onto
+    // ListEmptyComponent. A transform of our own REPLACES that one, and on Android the
+    // inversion is scale:-1 (both axes), so a scaleY-only flip left the text mirrored.
     padding: spacing.xl,
     alignItems: 'center',
   },

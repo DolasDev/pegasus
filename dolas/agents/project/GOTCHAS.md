@@ -4561,3 +4561,14 @@ instead (`src/support/SupportContext.tsx`): 200 → show, 404 `NOT_FOUND` (`SUPP
 → hide, a failure that never succeeded → hide. Use the same probe for any other
 `SUPPORT_ENABLED`-style deployment flag the driver app needs, or move the flag onto
 `/me/driver`. Don't wrap `/me/permissions`: tenant-web reads it bare.
+
+## Never put a `transform` on an inverted FlatList's `ListEmptyComponent`
+
+VirtualizedList already composes its inversion style onto `ListEmptyComponent` (and onto header
+and footer), so the empty state comes out upright on its own. That inversion differs by platform:
+`scaleY: -1` on iOS, `scale: -1` (both axes) on Android. A `transform` on the empty component's
+own style replaces the composed one; it isn't merged with it. The driver chat's
+`transform: [{ scaleY: -1 }]` "flip it back" was therefore a no-op on iOS and left the text
+mirrored left-to-right on Android. `src/components/__tests__/ChatThreadView.test.tsx` renders
+under both `Platform.OS` values (via `jest.isolateModules`, because VirtualizedList reads the
+platform at module load) and multiplies every flip between the list and the text.
