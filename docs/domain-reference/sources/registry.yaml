@@ -787,6 +787,69 @@ sources:
     identifier qualifier for an N1 loop whose own definition spans entities, locations, property
     and individuals, with no class axis and no non-party member.
 
+- id: stedi-x12-warehouse
+  name: Stedi X12 004010 warehouse sets (940, 943, 944, 945, 947; 846 for contrast)
+  publisher: Stedi
+  kind: message-standard
+  openness: public
+  license: unstated (non-normative; footer "provided for marketing purposes and is free of charge")
+  areas: [A5, A6, A7, A8, A9]
+  priority: P2
+  status: analyzed
+  retention: notes-only
+  retention_note: |
+    captured/ holds ONE file and it is OURS: stedi-x12-warehouse-notes.md — notes + short quoted
+    excerpts, code lists quoted selectively, not a mirror. Raw pages (6 sets, 20 segments, 16
+    elements) are in local/, GITIGNORED. Same shape as src:stedi-x12-reference. The normative X12
+    publication is licensed (src:x12-transportation) and must stay out. A5 scoring is for a scoped
+    commercial-warehouse enrichment beyond A5's permanent-storage edge, not for SIT.
+  urls:
+    - "https://www.stedi.com/edi/x12-004010/940"
+    - "https://www.stedi.com/edi/x12-004010/943"
+    - "https://www.stedi.com/edi/x12-004010/944"
+    - "https://www.stedi.com/edi/x12-004010/945"
+    - "https://www.stedi.com/edi/x12-004010/947"
+    - "https://www.stedi.com/edi/x12-004010/846"
+  files:
+    - {path: sources/stedi-x12-warehouse/captured/stedi-x12-warehouse-notes.md, sha256: 984be16807ceaabbf5d8e05f55b07ac86f6b4de0c7a2df23fda61354dced8995, retrieved: 2026-12-15, from: "notes + short excerpts of https://www.stedi.com/edi/x12-004010/{940,943,944,945,947,846} and their segment/element pages, per sources/README.md"}
+    - {path: sources/stedi-x12-warehouse/local/940.html, sha256: 23e68ebaab12d876bd01cdfce43d4b3263988ca1e7f5d1089add624af25722ab, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/940"}
+    - {path: sources/stedi-x12-warehouse/local/943.html, sha256: 11233a5cc1670c54b0c1176a0e2643937744431b9ac9b1ba3fff7cc980f1ae01, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/943"}
+    - {path: sources/stedi-x12-warehouse/local/944.html, sha256: 8e9a076e0a3323687a9045e62fc5820486c9406b596b29fff8d2dae957b1ee32, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/944"}
+    - {path: sources/stedi-x12-warehouse/local/945.html, sha256: 6164805b208b9b4dd54e9db5420069159673dbdd39390a5e5d0c21a81a25be9b, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/945"}
+    - {path: sources/stedi-x12-warehouse/local/947.html, sha256: 55270fbf5eafcff98ddc3bca12fa39ce01810c769e208d63f1d71d9123efecd5, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/947"}
+    - {path: sources/stedi-x12-warehouse/local/846.html, sha256: 39160a2dcbbc427839f62c4772d9792e505ac79d38b88c7a56e0b7bf1fa9529d, retrieved: 2026-12-15, from: "https://www.stedi.com/edi/x12-004010/846"}
+  notes: >
+    Warehouse <-> depositor conversation: 940->945 (order -> shipping advice), 943->944 (transfer
+    shipment advice -> receipt advice), 947 adjustment, 846 balances. Read via raw HTML + local
+    tag-strip, no summarizer. Not read: elements 306 Action Code, 640 Transaction Type, 128, 355;
+    any 005010 page; any partner implementation guide.
+
+- id: ucc-article-7
+  name: Uniform Commercial Code Article 7 — Documents of Title (2003 Official Text)
+  publisher: American Law Institute / Uniform Law Commission (NCCUSL); read via Cornell LII
+  kind: regulation
+  openness: public
+  license: unstated (Official Text is ALI/ULC's work; enacted state versions are law)
+  areas: [A2, A5, A6, A7, A8, A11]
+  priority: P2
+  status: analyzed
+  retention: notes-only
+  retention_note: |
+    captured/ holds ONE file and it is OURS: ucc-article-7-notes.md (notes + short quoted
+    excerpts, not a mirror). The 28 LII pages are at local/pages/*.html and a text extraction
+    at local/ucc7-text.txt, GITIGNORED. A reader can check only the excerpts we chose to quote.
+  urls: ["https://www.law.cornell.edu/ucc/7", "https://www.law.cornell.edu/ucc/1/1-201"]
+  files:
+    - {path: sources/ucc-article-7/captured/ucc-article-7-notes.md, sha256: bcbc8995582059b019cfe36db83788f283e5eedf85fbcbadcc33be3f1efdf741, retrieved: 2026-12-15, from: "notes + short excerpts of https://www.law.cornell.edu/ucc/7, per sources/README.md"}
+    - {path: sources/ucc-article-7/local/ucc7-text.txt, sha256: 762f464c7cf4bf8432eb59118cfcda2b72941f4990b901fcf8cd19b2f2432246, retrieved: 2026-12-15, from: "text extraction of local/pages/*.html"}
+    - {path: sources/ucc-article-7/local/pages/index.html, sha256: d455e8d7dfa3e619634d0afb25477cb3a793ce410c65b347b13d19bec2bd82eb, retrieved: 2026-12-15, from: "https://www.law.cornell.edu/ucc/7 (+ 27 section pages /ucc/7/7-1xx..7-6xx and /ucc/1/1-201 alongside it)"}
+  notes: >
+    The general law of storage for hire, which is the bailment A5 §3.4(c) puts beyond the SIT
+    model's edge. Read for a scoped commercial-warehouse enrichment, not to change SIT decisions.
+    2003 text without the Official Comments; it predates the 2022 amendments and no state
+    enactment was read. Not read: Part 3, §§ 7-505..7-509, Part 7. In this text § 7-105 is
+    "Reissuance in Alternative Medium"; partial delivery is § 7-403(c).
+
 - id: x12-partner-guides
   name: Publicly posted carrier/shipper X12 implementation guides
   publisher: ArcBest, XPO, YRC, C.H. Robinson, CN, FedEx LTL, others
@@ -1505,17 +1568,30 @@ sources:
   kind: reference-model
   openness: public
   license: LGPL-3 (community edition); paid enterprise edition not needed
-  areas: [A1, A6, A7, A8, A9]
+  areas: [A5, A6, A8, A9]
   priority: P2
-  status: candidate
+  status: analyzed
+  retention: notes-only
+  retention_note: >
+    captured/odoo-stock-notes.md holds our notes + short verbatim excerpts with file:line
+    (Odoo 17.0, branch head b9b17fbe7677a52550861d0c596ceed7347fbd0e on 2026-12-15); full fetched
+    source and doc pages are gitignored under local/ and re-fetchable from the URLs below.
   urls:
     - https://github.com/odoo/odoo
     - https://www.odoo.com/documentation/
+    - https://github.com/odoo/odoo/tree/17.0/addons/stock
+    - https://www.odoo.com/documentation/17.0/applications/inventory_and_mrp/inventory.html
+  files:
+    - {path: sources/odoo/captured/odoo-stock-notes.md, sha256: 413cd3f2a2537520b1c073a8f7d9137c13c865228d0154fb273734c0eb54cb7d, retrieved: 2026-12-15, from: "notes + short excerpts of odoo/odoo 17.0 addons/stock and Odoo 17.0 docs, per sources/README.md"}
+    - {path: sources/odoo/local/stock-17.0/, sha256: n/a, retrieved: 2026-12-15, from: "raw.githubusercontent.com/odoo/odoo/17.0/addons/stock (13 files: stock_move, stock_move_line, stock_quant, stock_picking, stock_lot, stock_scrap, stock_location, stock_warehouse, stock_package_level, product_strategy, stock_picking_return, stock_backorder_confirmation, stock_account/stock_move)"}
+    - {path: sources/odoo/local/stock-18.0/, sha256: n/a, retrieved: 2026-12-15, from: "raw.githubusercontent.com/odoo/odoo/18.0/addons/stock (stock_move, stock_quant, stock_scrap — version spot-check)"}
+    - {path: sources/odoo/local/docs-17.0/, sha256: n/a, retrieved: 2026-12-15, from: "odoo.com/documentation/17.0 inventory pages (owned_stock, package, lots, receipts/delivery 1-3 steps, reservation_methods, count_products, scrap_inventory, sales returns)"}
   notes: >
     A complete business application's schema. Read for OPERATIONAL PATTERNS — how quotation, order,
     delivery, invoice and payment records connect and change state — not for vocabulary. It is an
     application, so its schema carries its own implementation assumptions; cite the behaviour, not
-    the table.
+    the table. Analyzed 2026-12-15 for the INVENTORY slice only (stock addon), for the scoped
+    commercial-warehouse inventory enrichment; CRM/sales/purchase/accounting not read.
 
 - id: erpnext
   name: ERPNext / Frappe — customer, supplier, quotation, sales order, delivery, stock, invoice, payment, accounting
@@ -1524,16 +1600,27 @@ sources:
   kind: reference-model
   openness: public
   license: GPL-3
-  areas: [A1, A5, A6, A7, A8, A9]
+  areas: [A5, A6, A9]
   priority: P2
-  status: candidate
+  status: analyzed
+  retention: notes-only
+  retention_note: |
+    captured/ holds notes + short quoted excerpts (GPL-3: not a mirror). The 36 raw source files
+    read are gitignored under local/ with local/SHA256SUMS; anyone else re-fetches them from the
+    pinned commits (erpnext c3556b30a5f3d3a5f2e913355e2f06546055847c, frappe
+    11016df4d08963307c9fc03a9f2c4eb622e383b5). Docs-page quotes came via a summarising fetch.
   urls:
     - https://github.com/frappe/erpnext
     - https://docs.frappe.io/erpnext
+  files:
+    - {path: sources/erpnext/captured/erpnext-stock-ledger-notes.md, sha256: ba1962b7194bb328a957856abfe957b4cb5c27015047165ce2f412ddf8924a01, retrieved: 2026-12-15, from: "notes + short excerpts of github.com/frappe/erpnext@c3556b30 (stock module), github.com/frappe/frappe@11016df4 (model/), docs.frappe.io/erpnext"}
+    - {path: sources/erpnext/local/SHA256SUMS, sha256: 39b043cd264971fa235dcf0027070536cec74dc567e7e8ab0a12347f955916ef, retrieved: 2026-12-15, from: "manifest of local/erpnext-c3556b3/* and local/frappe-11016df/* (raw.githubusercontent.com at the pinned commits)"}
   notes: >
     Odoo's comparator for OPERATIONAL PATTERNS — read both before taking a pattern from either, so
     one application's choice is not mistaken for the domain's. Strongest on how records connect
-    across a workflow (quotation → order → delivery → invoice → payment).
+    across a workflow (quotation → order → delivery → invoice → payment). Analyzed 2026-12-15 for
+    the STOCK module only (ledger, bin, receipt/delivery, cancel/amend/return, reconciliation), for
+    the scoped commercial-warehouse inventory enrichment; orders, invoices, accounting not read.
 
 - id: tmforum-sid
   name: TM Forum Information Framework (SID)
@@ -1573,13 +1660,27 @@ sources:
   kind: vendor-api
   openness: licensed
   license: commercial; documentation access varies
-  areas: [A1, A5, A7]
+  areas: [A2, A5, A6, A8, A9]
   priority: P3
-  status: candidate
-  urls: [https://help.sap.com/]
+  status: analyzed
+  retention: notes-only
+  urls:
+    - https://help.sap.com/
+    - https://help.sap.com/saphelp_46C/helpdata/EN/fc/6cec6eb435d1118b3f0060b03ca329/content.htm
+    - https://help.sap.com/saphelp_470/helpdata/en/73/f5364cdd7a11d3b4fe006094b9b9dd/content.htm
+    - https://help.sap.com/saphelp_snc70/helpdata/EN/4b/c49585921f4c88e10000000a42189e/content.htm
+  files:
+    - {path: sources/sap-business-objects/captured/sap-inventory-notes.md, sha256: 5195e36e981b914af9fc6c3622384ffe932c2ba4d92b6960a27f4be130b7c7c9, retrieved: 2026-12-15, from: "notes + short quotes of 27 SAP pages (page index inside)"}
+    - {path: sources/sap-business-objects/local/pages/, sha256: "676cfd2094a7d124ad20824853c806a0dcca6d47e55e4ea60a365252868bf262 (sha256 of local/SHA256SUMS, which lists all 27)", retrieved: 2026-12-15, from: "help.sap.com saphelp_* static pages, learning.sap.com, userapps.support.sap.com"}
   notes: >
     NOT src:sap-tm. That entry is SAP Transportation Management's freight-order APIs (execution);
     this one is SAP's general ERP business objects (finance, procurement, inventory). Comparator only.
+    Analyzed 2026-12-15 for the INVENTORY/WAREHOUSE slice only (MM-IM, LE-SHP, LO-HU, WM, EWM), as a
+    scoped commercial-warehouse enrichment. Grade B: current help.sap.com/docs and api.sap.com are
+    JS-only; evidence is the legacy static saphelp library (4.6C/4.70, EWM 7.0-9.4) plus SAP
+    Learning. S/4 MATDOC balances-from-documents is grade C. Patterns only (append-only + reversal,
+    plan vs posting, owner vs disposer, HU vs batch); never adopt movement-type codes, number+year
+    keys, or plant/special-stock entity boundaries.
 
 - id: salesforce-data-model
   name: Salesforce data model — accounts, contacts, leads, opportunities, cases
