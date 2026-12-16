@@ -31,6 +31,12 @@ export function DrawerContent(props: DrawerContentComponentProps) {
       </View>
 
       <View style={styles.items}>
+        {operationsOnly ? null : (
+          <DrawerItem
+            label={() => <Text style={styles.itemLabel}>Dashboard</Text>}
+            onPress={() => props.navigation.navigate('index')}
+          />
+        )}
         {todoEnabled ? (
           <DrawerItem
             label={() => (

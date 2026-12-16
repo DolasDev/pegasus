@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, fireEvent } from '@testing-library/react-native'
+import { render, fireEvent, within } from '@testing-library/react-native'
 import { TouchableOpacity } from 'react-native'
 import { DrawerContent } from '../DrawerContent'
 import { useLaborAccess, type LaborAccess } from '../../auth/laborAccess'
@@ -55,6 +55,15 @@ describe('DrawerContent', () => {
     expect(navigate).toHaveBeenCalledWith('todo')
   })
 
+  it('lists Dashboard first and opens the home screen', () => {
+    mockTasks.enabled = true
+    const { getByText, UNSAFE_getAllByType } = renderDrawer({ isDriver: true })
+    const [first] = UNSAFE_getAllByType(TouchableOpacity)
+    expect(within(first!).getByText('Dashboard')).toBeTruthy()
+    fireEvent.press(getByText('Dashboard'))
+    expect(navigate).toHaveBeenCalledWith('index')
+  })
+
   it('shows My Itinerary, My Trips, Account, Messages and Labor to a driver', () => {
     const { getByText } = renderDrawer({ isDriver: true, canSeeLabor: true })
     fireEvent.press(getByText('My Itinerary'))
@@ -73,6 +82,7 @@ describe('DrawerContent', () => {
       canSeeLabor: true,
       operationsOnly: true,
     })
+    expect(queryByText('Dashboard')).toBeNull()
     expect(queryByText('My Trips')).toBeNull()
     expect(queryByText('My Itinerary')).toBeNull()
     expect(queryByText('Account')).toBeNull()
@@ -95,6 +105,6 @@ describe('DrawerContent', () => {
 
   it('renders pressable rows', () => {
     const { UNSAFE_getAllByType } = renderDrawer({ isDriver: true, canSeeLabor: true })
-    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(5)
+    expect(UNSAFE_getAllByType(TouchableOpacity)).toHaveLength(6)
   })
 })
