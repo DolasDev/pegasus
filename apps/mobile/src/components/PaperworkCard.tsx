@@ -6,13 +6,16 @@ import { logger } from '../utils/logger'
 import { colors, fontSize, spacing, borderRadius, touchTarget } from '../theme/colors'
 
 // ---------------------------------------------------------------------------
-// The Documents tab's "paperwork submitted" status and button. Shown only when
+// The "paperwork submitted" status and button, on the shipment's Documents tab
+// and the trip screen's Deliveries tab. Shown only when
 // the tenant opted in and its MoveManager has the update (/me/driver
 // driverPaperworkEnabled).
 // ---------------------------------------------------------------------------
 
 interface Props {
   orderNum: string | number
+  /** Heading; the trip screen lists one card per shipment, so it names the order. */
+  title?: string
 }
 
 /** A submission time in the phone's own time zone, e.g. "Dec 3, 9:05 AM". */
@@ -34,7 +37,7 @@ function waitingFor(state: PaperworkState): string {
   return s?.assigneeKind === 'dispatcher' ? 'your dispatcher' : 'the office'
 }
 
-export function PaperworkCard({ orderNum }: Props) {
+export function PaperworkCard({ orderNum, title = 'Paperwork' }: Props) {
   const [state, setState] = useState<PaperworkState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -66,7 +69,7 @@ export function PaperworkCard({ orderNum }: Props) {
 
   return (
     <View style={styles.card} testID="paperwork-card">
-      <Text style={styles.title}>Paperwork</Text>
+      <Text style={styles.title}>{title}</Text>
       {state === null && !error ? <ActivityIndicator color={colors.primary} /> : null}
       {status ? (
         <Text

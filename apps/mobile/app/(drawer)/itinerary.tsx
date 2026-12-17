@@ -136,7 +136,12 @@ export default function ItineraryScreen() {
   // A trip activity's ETA lives on its trip screen (which writes legacy).
   const editEta = (item: ItineraryItem) => {
     if (item.source.kind === 'longhaul-activity') {
-      if (item.tripId != null) router.push(`/trip/${item.tripId}`)
+      if (item.tripId != null) {
+        // Pack / Load windows are on the trip's Pickups tab, ETAs on Deliveries.
+        const code = (item.actCode ?? '').trim().toUpperCase()
+        const tab = code === 'PACK' || code === 'LOAD' ? 'pickups' : 'deliveries'
+        router.push(`/trip/${item.tripId}?tab=${tab}`)
+      }
     } else setEtaItem(item)
   }
 

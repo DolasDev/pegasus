@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_ETA_LEAD_DAYS,
   DRIVER_ETA_ACTIVITY_CODES,
+  DRIVER_WINDOW_ONLY_ACTIVITY_CODES,
   DRIVER_TASK_RULES,
   evaluateDriverTasks,
   isDriverTaskRuleId,
@@ -273,6 +274,13 @@ describe('submit-eta', () => {
 
   it('knows the longhaul codes a driver can set an ETA on', () => {
     expect([...DRIVER_ETA_ACTIVITY_CODES].sort()).toEqual(['RDEL', 'SITIN'])
+  })
+
+  it('keeps the window-only codes (Pack, Load) out of the ETA codes submit-eta asks for', () => {
+    expect([...DRIVER_WINDOW_ONLY_ACTIVITY_CODES].sort()).toEqual(['LOAD', 'PACK'])
+    for (const code of DRIVER_WINDOW_ONLY_ACTIVITY_CODES) {
+      expect(DRIVER_ETA_ACTIVITY_CODES.has(code)).toBe(false)
+    }
   })
 
   it('asks for acts from today to today + lead days that have no arrival time', () => {

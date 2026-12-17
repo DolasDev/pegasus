@@ -122,7 +122,7 @@ export default function TodoScreen() {
         )
         return
       case 'enter-eta':
-        if (target.tripId !== null) router.push(`/trip/${target.tripId}`)
+        if (target.tripId !== null) router.push(`/trip/${target.tripId}?tab=deliveries`)
         else void openEta(task, target.itemKey, target.day)
         return
       default:

@@ -84,8 +84,11 @@ export interface DriverEtaUpdate {
   arrival_window_start?: string | null
   arrival_window_end?: string | null
   arrival_window_tz?: string | null
-  /** Required — every save states the commitment explicitly. */
-  committed: boolean
+  /**
+   * Required on Delivery / SIT-IN — every save states the commitment
+   * explicitly. Never sent for Pack / Load (window only; the API refuses it).
+   */
+  committed?: boolean
 }
 
 /** A shipment row — curated subset rendered on mobile. */

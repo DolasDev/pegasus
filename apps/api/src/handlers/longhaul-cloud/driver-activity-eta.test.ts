@@ -188,7 +188,7 @@ describe('PATCH /driver/activities/:id/eta', () => {
     expect(res.status).toBe(403)
   })
 
-  it('rejects activity types other than RDEL / SITIN with 422 (SIT-OUT shares the SIT abbreviation)', async () => {
+  it('rejects activity types other than RDEL / SITIN / PACK / LOAD with 422 (SIT-OUT shares the SIT abbreviation)', async () => {
     routeSql(activityRow({ ActivityType_code: 'SITOUT' }))
     const res = await patch('5', { estimated_date: '2026-11-02', committed: true })
     expect(res.status).toBe(422)
@@ -238,6 +238,66 @@ describe('PATCH /driver/activities/:id/eta', () => {
   it('rejects a body without committed, and unknown columns, with 400', async () => {
     expect((await patch('5', { estimated_date: '2026-11-02' })).status).toBe(400)
     expect((await patch('5', { committed: true, is_confirmed: true })).status).toBe(400)
+    expect(updateCall()).toBeUndefined()
+  })
+
+  describe.each(['PACK', 'LOAD'])('window-only %s (trip screen Pickups)', (code) => {
+    beforeEach(() => routeSql(activityRow({ ActivityType_code: code })))
+
+    it('writes the arrival window alone — no is_committed, no estimated_date', async () => {
+      const res = await patch('5', WINDOW)
+      expect(res.status).toBe(200)
+      const [, sql, opts] = updateCall()!
+      expect(sql).toContain('arrival_window_start = @arrival_window_start')
+      expect(sql).toContain('arrival_window_tz = @arrival_window_tz')
+      expect(sql).not.toContain('is_committed')
+      expect(sql).not.toContain('estimated_date')
+      expect(opts.params).not.toContainEqual(expect.objectContaining({ name: 'is_committed' }))
+    })
+
+    it('clears the window with nulls', async () => {
+      const res = await patch('5', {
+        arrival_window_start: null,
+        arrival_window_end: null,
+        arrival_window_tz: null,
+      })
+      expect(res.status).toBe(200)
+      const [, sql] = updateCall()!
+      expect(sql).toContain('arrival_window_start = @arrival_window_start')
+    })
+
+    it('refuses an ETA date with 422 ETA_NOT_SUPPORTED', async () => {
+      const res = await patch('5', { estimated_date: '2026-11-02', ...WINDOW })
+      expect(res.status).toBe(422)
+      expect(((await res.json()) as { code: string }).code).toBe('ETA_NOT_SUPPORTED')
+      expect(updateCall()).toBeUndefined()
+    })
+
+    it('refuses a commitment with 422 COMMITMENT_NOT_SUPPORTED', async () => {
+      const res = await patch('5', { ...WINDOW, committed: true })
+      expect(res.status).toBe(422)
+      expect(((await res.json()) as { code: string }).code).toBe('COMMITMENT_NOT_SUPPORTED')
+      expect(updateCall()).toBeUndefined()
+    })
+
+    it('refuses a body with no window fields with 400', async () => {
+      const res = await patch('5', {})
+      expect(res.status).toBe(400)
+      expect(updateCall()).toBeUndefined()
+    })
+
+    it('refuses edits once the activity has an actual date with 409', async () => {
+      routeSql(activityRow({ ActivityType_code: code, actual_date: '2026-11-02T00:00:00.000Z' }))
+      const res = await patch('5', WINDOW)
+      expect(res.status).toBe(409)
+      expect(((await res.json()) as { code: string }).code).toBe('ACTIVITY_COMPLETED')
+    })
+  })
+
+  it('still requires committed on a Delivery when only a window is sent', async () => {
+    const res = await patch('5', WINDOW)
+    expect(res.status).toBe(400)
+    expect(updateCall()).toBeUndefined()
   })
 
   it('rejects a non-numeric id with 400', async () => {

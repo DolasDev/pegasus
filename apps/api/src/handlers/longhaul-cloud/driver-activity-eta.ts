@@ -18,6 +18,9 @@
 //     driver-scoped; this write must not inherit that;
 //   - only RDEL / SITIN, matched by ActivityType_code — SITIN and SITOUT share
 //     the `SIT` abbreviation;
+//   - plus PACK / LOAD, window only (the trip screen's Pickups tab): no
+//     estimated_date and no commitment, so `committed` is refused there and
+//     is_committed is never touched — it is a delivery-date promise;
 //   - types whose Longhaul_ActivityType.isHasETA is false take an arrival
 //     window only (it anchors to planned_start), never an estimated_date;
 //   - once the activity has an actual_date the delivery has happened, and its
@@ -29,7 +32,7 @@
 
 import type { Handler } from 'hono'
 import { z } from 'zod'
-import { DRIVER_ETA_ACTIVITY_CODES } from '@pegasus/domain'
+import { DRIVER_ETA_ACTIVITY_CODES, DRIVER_WINDOW_ONLY_ACTIVITY_CODES } from '@pegasus/domain'
 import type { AppEnv } from '../../types'
 import { executeSql, MssqlExecError } from '../../lib/mssql-executor-client'
 import { recomputeTripSummaryCloud } from '../../lib/longhaul-cloud-trip-summary'
@@ -59,11 +62,14 @@ const DriverEtaBody = z
     arrival_window_start: z.string().nullable().optional(),
     arrival_window_end: z.string().nullable().optional(),
     arrival_window_tz: z.string().nullable().optional(),
-    // Required: every save states the commitment explicitly, so editing a
-    // confirmed ETA can never silently keep (or drop) "Confirmed".
-    committed: z.boolean(),
+    // Required on RDEL / SITIN: every save states the commitment explicitly,
+    // so editing a confirmed ETA can never silently keep (or drop) "Confirmed".
+    // Refused on the window-only PACK / LOAD. Checked once the type is known.
+    committed: z.boolean().optional(),
   })
   .strict()
+
+const WINDOW_COLUMNS = ['arrival_window_start', 'arrival_window_end', 'arrival_window_tz'] as const
 
 const DRIVER_ETA_COLUMNS = [
   'estimated_date',
@@ -124,6 +130,7 @@ export const driverActivityEtaHandler: Handler<AppEnv> = async (c) => {
     ...normalizeDateOnlyColumns(eta as Record<string, unknown>, { activityId, correlationId }),
     is_committed: committed,
   }
+  const sendsWindow = WINDOW_COLUMNS.some((col) => patch[col] !== undefined)
   const implausible = findImplausibleDateColumn(patch)
   if (implausible) {
     return c.json(
@@ -205,10 +212,12 @@ export const driverActivityEtaHandler: Handler<AppEnv> = async (c) => {
     }
 
     const typeCode = activity.ActivityType_code?.trim() ?? ''
-    if (!DRIVER_ETA_ACTIVITY_CODES.has(typeCode)) {
+    const windowOnly = DRIVER_WINDOW_ONLY_ACTIVITY_CODES.has(typeCode)
+    if (!DRIVER_ETA_ACTIVITY_CODES.has(typeCode) && !windowOnly) {
       return c.json(
         {
-          error: 'ETAs can only be set on Delivery and Delivery to Storage (SIT-IN) activities',
+          error:
+            'ETAs can only be set on Delivery and Delivery to Storage (SIT-IN) activities, and arrival windows on Pack and Load',
           code: 'ACTIVITY_TYPE_NOT_SUPPORTED',
           correlationId,
         },
@@ -218,11 +227,46 @@ export const driverActivityEtaHandler: Handler<AppEnv> = async (c) => {
     if (activity.actual_date != null) {
       return c.json(
         {
-          error: 'This delivery is already done — ask dispatch if its ETA needs to change',
+          error: windowOnly
+            ? 'This activity is already done — ask dispatch if its arrival window needs to change'
+            : 'This delivery is already done — ask dispatch if its ETA needs to change',
           code: 'ACTIVITY_COMPLETED',
           correlationId,
         },
         409,
+      )
+    }
+    if (windowOnly) {
+      if (patch['estimated_date'] !== undefined) {
+        return c.json(
+          {
+            error: 'Pack and Load take an arrival window only, not an ETA date',
+            code: 'ETA_NOT_SUPPORTED',
+            correlationId,
+          },
+          422,
+        )
+      }
+      if (committed !== undefined) {
+        return c.json(
+          {
+            error: 'Pack and Load take an arrival window only, not a commitment',
+            code: 'COMMITMENT_NOT_SUPPORTED',
+            correlationId,
+          },
+          422,
+        )
+      }
+      if (!sendsWindow) {
+        return c.json(
+          { error: 'Send an arrival window to save', code: 'VALIDATION_ERROR', correlationId },
+          400,
+        )
+      }
+    } else if (committed === undefined) {
+      return c.json(
+        { error: 'committed is required', code: 'VALIDATION_ERROR', correlationId },
+        400,
       )
     }
     if (!activity.isHasETA && patch['estimated_date'] !== undefined) {
