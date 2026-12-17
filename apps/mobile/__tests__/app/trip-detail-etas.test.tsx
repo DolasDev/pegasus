@@ -4,8 +4,9 @@ import { render, fireEvent, waitFor, act } from '@testing-library/react-native'
 import TripDetailScreen from '../../app/trip/[id]'
 import { TripService } from '../../src/services/tripService'
 
+// Opened from the To Do "enter time" link, which lands on Deliveries.
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: '100' }),
+  useLocalSearchParams: () => ({ id: '100', tab: 'deliveries' }),
   useRouter: () => ({ push: jest.fn() }),
   Stack: { Screen: () => null },
 }))
@@ -14,6 +15,11 @@ jest.mock('react-native-safe-area-context', () => ({
 }))
 jest.mock('../../src/services/tripService', () => ({
   TripService: { getTrip: jest.fn(), updateActivityEta: jest.fn(), getDriverMapping: jest.fn() },
+}))
+jest.mock('../../src/services/itineraryService', () => ({
+  ItineraryService: {
+    getMyItinerary: jest.fn().mockResolvedValue({ items: [], meta: {} }),
+  },
 }))
 jest.mock('../../src/utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }))
 
@@ -73,14 +79,13 @@ beforeEach(() => {
 
 describe('Trip detail — delivery ETAs', () => {
   it('lists only Delivery and SIT-IN activities, with their commitment state', async () => {
-    const { findByText, getByText, getAllByText, queryByText } = render(<TripDetailScreen />)
-    expect(await findByText('DELIVERY ETAS (2)')).toBeTruthy()
+    const { findByText, getByText, queryByText } = render(<TripDetailScreen />)
+    expect(await findByText('#1234 · Jane Shipper')).toBeTruthy()
     expect(getByText('Delivery · #1234')).toBeTruthy()
     expect(getByText('Delivery to Storage (SIT-IN) · #1234')).toBeTruthy()
     expect(getByText('NOT CONFIRMED')).toBeTruthy()
     expect(getByText('✓ CONFIRMED WITH SHIPPER')).toBeTruthy()
     expect(getByText('You and the shipper have committed to this date.')).toBeTruthy()
-    expect(getAllByText('Jane Shipper').length).toBeGreaterThan(0)
     expect(queryByText(/SIT-OUT/)).toBeNull()
   })
 
@@ -93,7 +98,7 @@ describe('Trip detail — delivery ETAs', () => {
     const { findByText, getByLabelText, queryByLabelText, queryByText } = render(
       <TripDetailScreen />,
     )
-    expect(await findByText('DELIVERY ETAS (2)')).toBeTruthy()
+    expect(await findByText('#1234 · Jane Shipper')).toBeTruthy()
     await waitFor(() => expect(mappingMock).toHaveBeenCalled())
     expect(queryByText('Set ETA ›')).toBeNull()
     expect(queryByLabelText('Set ETA for Delivery #1234')).toBeNull()
@@ -104,7 +109,7 @@ describe('Trip detail — delivery ETAs', () => {
   it('cards are read-only when the driver mapping call fails', async () => {
     mappingMock.mockRejectedValue(new Error('offline'))
     const { findByText, queryByText } = render(<TripDetailScreen />)
-    expect(await findByText('DELIVERY ETAS (2)')).toBeTruthy()
+    expect(await findByText('#1234 · Jane Shipper')).toBeTruthy()
     await waitFor(() => expect(mappingMock).toHaveBeenCalled())
     expect(queryByText('Set ETA ›')).toBeNull()
   })

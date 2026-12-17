@@ -262,7 +262,7 @@ describe("ItineraryScreen — the driver's own ETA and done", () => {
     const { findByLabelText, queryByText } = render(<ItineraryScreen />)
 
     fireEvent.press(await findByLabelText('ETA for Pack, order 100'))
-    expect(mockPush).toHaveBeenCalledWith('/trip/55')
+    expect(mockPush).toHaveBeenCalledWith('/trip/55?tab=pickups')
     expect(queryByText('Your ETA')).toBeNull()
     expect(mockSetEta).not.toHaveBeenCalled()
   })

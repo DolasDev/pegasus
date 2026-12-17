@@ -237,7 +237,7 @@ describe('TodoScreen', () => {
       const { getByText, getByLabelText } = render(<TodoScreen />)
       expect(getByText('Enter time')).toBeTruthy()
       fireEvent.press(getByLabelText('Enter your arrival time for Pack, order 300'))
-      expect(mockPush).toHaveBeenCalledWith('/trip/77')
+      expect(mockPush).toHaveBeenCalledWith('/trip/77?tab=deliveries')
       expect(mockSetDone).not.toHaveBeenCalled()
     })
 

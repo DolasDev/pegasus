@@ -27,6 +27,8 @@ import {
   formatHhMm,
   isCommitted,
   isValidHhMm,
+  isWindowOnlyActivity,
+  windowAnchorDay,
   reconfirmAlertMessage,
   shiftDateOnly,
   shiftHhMm,
@@ -46,6 +48,9 @@ import { logger } from '../utils/logger'
 //
 // Activity types without an ETA date (isHasETA = false) only take an arrival
 // window, which applies to the activity's planned start day.
+//
+// Pack and Load (the trip screen's Pickups) take a window only, and never a
+// commitment: no Confirmed switch, and the save sends no `committed`.
 //
 // Steppers instead of a native date picker: no new native dependency (nothing
 // for `expo install --check` to flag), and every target is a large touch target.
@@ -101,6 +106,7 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
   if (!activity || !draft) return null
 
   const hasEta = activityHasEta(activity)
+  const windowOnly = isWindowOnlyActivity(activity)
   const wasCommitted = isCommitted(activity)
   const update = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d))
 
@@ -116,12 +122,12 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
     date: hasEta ? draft.date : null,
     window: draft.includeWindow ? formatArrivalWindow(draft.start, draft.end, draft.tz) : null,
   }
-  // The window-only types anchor to the planned start day.
-  const anchorDate = hasEta ? draft.date : toDateOnly(activity.planned_start)
+  // The window-only types anchor to the activity's ETA, else its planned start.
+  const anchorDate = hasEta ? draft.date : windowAnchorDay(activity)
   const changed = original.date !== next.date || original.window !== next.window
 
   const submit = async (committed: boolean) => {
-    const body: DriverEtaUpdate = { committed }
+    const body: DriverEtaUpdate = windowOnly ? {} : { committed }
     if (hasEta) body.estimated_date = draft.date
     if (draft.includeWindow) {
       body.arrival_window_start = draft.start
@@ -154,6 +160,10 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
       }
     }
     setError(null)
+    if (windowOnly) {
+      void submit(false)
+      return
+    }
     const committedTo = describeCommitment(anchorDate, next.window)
 
     if (draft.committed && wasCommitted && changed) {
@@ -224,8 +234,10 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
             </View>
           ) : (
             <Text style={styles.hint}>
-              This activity has no ETA date. Set the arrival window for{' '}
-              {formatEtaDate(activity.planned_start)}.
+              {windowOnly
+                ? 'Set when you will arrive on '
+                : 'This activity has no ETA date. Set the arrival window for '}
+              {formatEtaDate(anchorDate)}.
             </Text>
           )}
 
@@ -255,7 +267,11 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
                   onChange={(end) => update({ end })}
                   disabled={busy}
                 />
-                <Text style={styles.fieldLabel}>Time zone of the delivery address</Text>
+                <Text style={styles.fieldLabel}>
+                  {windowOnly
+                    ? 'Time zone of the pickup address'
+                    : 'Time zone of the delivery address'}
+                </Text>
                 <View style={styles.zoneRow}>
                   {US_TIME_ZONES.map((z) => (
                     <TouchableOpacity
@@ -281,23 +297,26 @@ export function EtaEditorModal({ visible, activity, onClose, onSaved }: Props) {
             ) : null}
           </View>
 
-          <View style={[styles.card, draft.committed && styles.commitCardOn]}>
-            <View style={styles.switchRow}>
-              <Text style={styles.commitTitle}>Mark as Confirmed</Text>
-              <Switch
-                value={draft.committed}
-                onValueChange={(v) => update({ committed: v })}
-                disabled={busy}
-                accessibilityLabel="Mark as Confirmed"
-              />
-            </View>
-            <Text style={styles.commitExplanation}>
-              <Text style={styles.commitEmphasis}>
-                Confirmed means both you and the shipper have committed to this delivery date.{' '}
+          {windowOnly ? null : (
+            <View style={[styles.card, draft.committed && styles.commitCardOn]}>
+              <View style={styles.switchRow}>
+                <Text style={styles.commitTitle}>Mark as Confirmed</Text>
+                <Switch
+                  value={draft.committed}
+                  onValueChange={(v) => update({ committed: v })}
+                  disabled={busy}
+                  accessibilityLabel="Mark as Confirmed"
+                />
+              </View>
+              <Text style={styles.commitExplanation}>
+                <Text style={styles.commitEmphasis}>
+                  Confirmed means both you and the shipper have committed to this delivery
+                  date.{' '}
+                </Text>
+                {COMMITMENT_EXPLANATION}
               </Text>
-              {COMMITMENT_EXPLANATION}
-            </Text>
-          </View>
+            </View>
+          )}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {busy ? <ActivityIndicator color={colors.primary} /> : null}

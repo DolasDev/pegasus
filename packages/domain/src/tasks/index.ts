@@ -42,6 +42,14 @@ export const DRIVER_TASK_RULE_LABELS: Record<DriverTaskRuleId, string> = {
  */
 export const DRIVER_ETA_ACTIVITY_CODES: ReadonlySet<string> = new Set(['RDEL', 'SITIN'])
 
+/**
+ * The longhaul activity codes a driver may set an arrival WINDOW on, but not an
+ * ETA date or a commitment: Pack and Load. The driver app's trip screen
+ * (Pickups) writes them through the same driver ETA route. Kept apart from
+ * DRIVER_ETA_ACTIVITY_CODES so `submit-eta` never starts asking for them.
+ */
+export const DRIVER_WINDOW_ONLY_ACTIVITY_CODES: ReadonlySet<string> = new Set(['PACK', 'LOAD'])
+
 /** `submit-eta`: how many days before an act the driver is asked, unless the tenant says. */
 export const DEFAULT_ETA_LEAD_DAYS = 2
 export const ETA_LEAD_DAYS_MIN = 1

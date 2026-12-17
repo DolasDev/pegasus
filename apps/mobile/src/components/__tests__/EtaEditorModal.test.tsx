@@ -192,7 +192,7 @@ describe('EtaEditorModal', () => {
     })
     fireEvent(getByLabelText('Include arrival window'), 'valueChange', true)
     fireEvent.press(getByText('Save'))
-    expect(getByText('Choose the time zone of the delivery address.')).toBeTruthy()
+    expect(getByText('Choose the time zone of the address.')).toBeTruthy()
     expect(updateMock).not.toHaveBeenCalled()
   })
 

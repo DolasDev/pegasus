@@ -14,14 +14,16 @@ import { useRouter } from 'expo-router'
 import { TripCard } from '../../src/components/TripCard'
 import { useTrips } from '../../src/context/TripsContext'
 import { OFFERED_STATUS } from '../../src/services/tripService'
+import { ALL_STATUSES as ALL, defaultStatusKey, statusKey } from '../../src/utils/trip-filters'
 import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
-
-const ALL = '__all__'
 
 export default function TripsScreen() {
   const { trips, loading, mappingResolved, driverId, error, refresh } = useTrips()
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [selected, setSelected] = useState<string>(ALL)
+  // Null until the driver taps a chip: the list then opens on the default
+  // status (In-Progress → Accepted → Offered → Finalized → All), worked out from
+  // the trips as they arrive.
+  const [picked, setPicked] = useState<string | null>(null)
   const router = useRouter()
 
   // Distinct status names present, in a stable order, for the filter chips.
@@ -29,19 +31,25 @@ export default function TripsScreen() {
     const seen = new Map<string, string>()
     for (const t of trips) {
       const label = (t.status_status ?? '').trim()
-      if (label) seen.set(label.toLowerCase(), label)
+      if (label) seen.set(statusKey(label), label)
     }
     return Array.from(seen.values())
   }, [trips])
 
+  // A tapped status that a refresh emptied falls back to the default too.
+  const selected = useMemo(() => {
+    const keys = statuses.map(statusKey)
+    if (picked === ALL || (picked != null && keys.includes(picked))) return picked
+    return defaultStatusKey(keys)
+  }, [picked, statuses])
+
   const filtered = useMemo(() => {
     if (selected === ALL) return trips
-    return trips.filter((t) => (t.status_status ?? '').trim().toLowerCase() === selected)
+    return trips.filter((t) => statusKey(t.status_status) === selected)
   }, [trips, selected])
 
   const offeredCount = useMemo(
-    () =>
-      trips.filter((t) => (t.status_status ?? '').trim().toLowerCase() === OFFERED_STATUS).length,
+    () => trips.filter((t) => statusKey(t.status_status) === OFFERED_STATUS).length,
     [trips],
   )
 
@@ -107,11 +115,12 @@ export default function TripsScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.chipBar}
           contentContainerStyle={styles.chips}
         >
-          <Chip label="All" active={selected === ALL} onPress={() => setSelected(ALL)} />
+          <Chip label="All" active={selected === ALL} onPress={() => setPicked(ALL)} />
           {statuses.map((label) => {
-            const key = label.toLowerCase()
+            const key = statusKey(label)
             const isOffered = key === OFFERED_STATUS
             return (
               <Chip
@@ -119,7 +128,7 @@ export default function TripsScreen() {
                 label={isOffered && offeredCount > 0 ? `${label} (${offeredCount})` : label}
                 active={selected === key}
                 highlight={isOffered && offeredCount > 0}
-                onPress={() => setSelected(key)}
+                onPress={() => setPicked(key)}
               />
             )
           })}
@@ -185,10 +194,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.backgroundLight,
   },
+  // A horizontal ScrollView in a column is a flex child: when the filtered list
+  // is short, the spare height went to the chip bar and stretched every chip.
+  // Size the bar to its content instead.
+  chipBar: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   chips: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     gap: spacing.sm,
+    alignItems: 'center',
   },
   chip: {
     paddingHorizontal: spacing.md,

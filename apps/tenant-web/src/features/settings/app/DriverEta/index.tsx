@@ -2,7 +2,8 @@
 // App Settings → Operations → Driver ETAs
 //
 // Whether drivers may submit ETAs from the mobile app (the trip screen's
-// Delivery / SIT-IN ETA editor and the itinerary's ETA action). Opt-in: off
+// Delivery / SIT-IN ETA editor, its Pack / Load arrival windows, and the
+// itinerary's ETA action). Opt-in: off
 // until a tenant admin turns it on. When off, the app hides its ETA editors and
 // the API refuses driver ETA writes (403 DRIVER_ETA_DISABLED).
 // ---------------------------------------------------------------------------
@@ -40,9 +41,9 @@ export function DriverEtaCard() {
       <CardHeader>
         <CardTitle>Driver ETAs</CardTitle>
         <CardDescription>
-          Let drivers submit ETAs from the mobile app — the delivery ETA on their trips and the ETA
-          on itinerary stops. When off, drivers see ETAs but can&apos;t change them; dispatch still
-          can.
+          Let drivers submit ETAs from the mobile app — the delivery ETA and the pack and load
+          arrival windows on their trips, and the ETA on itinerary stops. When off, drivers see ETAs
+          but can&apos;t change them; dispatch still can.
         </CardDescription>
       </CardHeader>
       <CardContent>

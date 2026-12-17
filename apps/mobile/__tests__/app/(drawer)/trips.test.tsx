@@ -8,6 +8,12 @@ jest.mock('../../../src/context/TripsContext', () => ({
   useTrips: () => mockUseTrips(),
 }))
 
+// A stub card that shows the trip id, so tests assert what the filtered list shows.
+jest.mock('../../../src/components/TripCard', () => {
+  const { Text } = jest.requireActual('react-native')
+  return { TripCard: ({ trip }: { trip: { id: number } }) => <Text>{`trip-${trip.id}`}</Text> }
+})
+
 const base = {
   trips: [],
   loading: false,
@@ -72,5 +78,56 @@ describe('TripsScreen driver-mapping states', () => {
 
     expect(getByText('Loading your trips…')).toBeTruthy()
     expect(queryByText('No driver linked')).toBeNull()
+  })
+})
+
+describe('TripsScreen default status filter', () => {
+  const trip = (id: number, status: string) => ({ id, status_status: status })
+  const withTrips = (trips: Array<{ id: number; status_status: string }>) =>
+    mockUseTrips.mockReturnValue({ ...base, driverId: 42, trips })
+
+  it('opens on In-Progress when there is one', () => {
+    withTrips([trip(1, 'Offered'), trip(2, 'In-Progress'), trip(3, 'Accepted')])
+    const { getByText, queryByText } = render(<TripsScreen />)
+    expect(getByText('trip-2')).toBeTruthy()
+    expect(queryByText('trip-1')).toBeNull()
+    expect(queryByText('trip-3')).toBeNull()
+  })
+
+  it('falls through to Accepted, then Offered, then Finalized, then All', () => {
+    withTrips([trip(1, 'Offered'), trip(3, 'Accepted'), trip(4, 'Finalized')])
+    const { getByText, queryByText, rerender } = render(<TripsScreen />)
+    expect(getByText('trip-3')).toBeTruthy()
+    expect(queryByText('trip-1')).toBeNull()
+
+    withTrips([trip(1, 'Offered'), trip(4, 'Finalized')])
+    rerender(<TripsScreen />)
+    expect(getByText('trip-1')).toBeTruthy()
+    expect(queryByText('trip-4')).toBeNull()
+
+    withTrips([trip(4, 'Finalized'), trip(5, 'Rejected')])
+    rerender(<TripsScreen />)
+    expect(getByText('trip-4')).toBeTruthy()
+    expect(queryByText('trip-5')).toBeNull()
+
+    withTrips([trip(5, 'Rejected'), trip(6, 'Other')])
+    rerender(<TripsScreen />)
+    expect(getByText('trip-5')).toBeTruthy()
+    expect(getByText('trip-6')).toBeTruthy()
+  })
+
+  it('a tapped chip sticks, and falls back to the default once its status is gone', () => {
+    withTrips([trip(1, 'Offered'), trip(2, 'In-Progress')])
+    const { getByText, queryByText, rerender } = render(<TripsScreen />)
+    fireEvent.press(getByText('All'))
+    expect(getByText('trip-1')).toBeTruthy()
+    expect(getByText('trip-2')).toBeTruthy()
+
+    fireEvent.press(getByText('Offered (1)'))
+    expect(queryByText('trip-2')).toBeNull()
+
+    withTrips([trip(2, 'In-Progress')])
+    rerender(<TripsScreen />)
+    expect(getByText('trip-2')).toBeTruthy()
   })
 })

@@ -437,3 +437,22 @@ The customer portal signs a generated document without a third-party signing ser
 - **Gated** on tenant opt-in `operations.driverMemos` (default off) AND the site advertising
   `pegii.memos.v1`, surfaced as `driverMemosEnabled` on `/me/driver`. No domain event and no
   SDK surface in v1. Plan: `plans/completed/*-driver-order-memos.md`.
+
+## Driver trip screen tabs; Pack / Load arrival windows (Steve, 2026-12-17)
+
+- **The mobile Trip screen has four tabs:** Details, Shipments, Pickups and Deliveries, like the
+  shipment screen's tabs. A link may carry `?tab=`. The To Do `enter-eta` task opens Deliveries.
+  The itinerary's ETA action opens Pickups for PACK/LOAD and Deliveries for everything else.
+- **Pack / Load take an arrival window only.** There is no ETA date, and there is no Confirmed
+  switch, since `is_committed` is a promise about the delivery date. They are written through the
+  same `PATCH driver/activities/:id/eta` route, under the same "Driver ETAs" tenant gate.
+  - The codes live in their own set, `DRIVER_WINDOW_ONLY_ACTIVITY_CODES`, never in
+    `DRIVER_ETA_ACTIVITY_CODES`. That set also drives the `submit-eta` To Do rule, which must not
+    start asking for pickups.
+  - `committed` is now optional on the wire. It is required on RDEL/SITIN and refused on PACK/LOAD
+    (422 `COMMITMENT_NOT_SUPPORTED`).
+- **"I've arrived" is now also on the Trip screen's Pickups tab.** This supersedes #1052's
+  "Itinerary screen only". It is still today only. The screen reads today's itinerary to get each
+  act's key and day, so it never builds them itself.
+- **My Trips opens on the first non-empty status** of In-Progress, Accepted, Offered and
+  Finalized, else All. Once a chip is tapped, the tap wins.

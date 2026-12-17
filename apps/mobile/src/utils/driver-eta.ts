@@ -12,6 +12,9 @@ import type { LonghaulActivity } from '../types/longhaul'
 /** Delivery and Delivery to Storage (SIT-IN). Matched by CODE — SITIN and SITOUT share the `SIT` abbreviation. */
 export const DRIVER_ETA_ACTIVITY_CODES = ['RDEL', 'SITIN'] as const
 
+/** Pack and Load: the driver sets an arrival window only — no ETA date, no Confirmed. */
+export const DRIVER_WINDOW_ONLY_ACTIVITY_CODES = ['PACK', 'LOAD'] as const
+
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})/
 const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
 
@@ -39,16 +42,39 @@ export function isDriverEtaActivity(activity: LonghaulActivity): boolean {
   return (DRIVER_ETA_ACTIVITY_CODES as readonly string[]).includes(typeCode(activity))
 }
 
+/** True for Pack / Load — the trip screen's Pickups, which take an arrival window only. */
+export function isWindowOnlyActivity(activity: LonghaulActivity): boolean {
+  return (DRIVER_WINDOW_ONLY_ACTIVITY_CODES as readonly string[]).includes(typeCode(activity))
+}
+
 /** Driver-facing name for the activity type. */
 export function etaActivityLabel(activity: LonghaulActivity): string {
-  return typeCode(activity) === 'SITIN' ? 'Delivery to Storage (SIT-IN)' : 'Delivery'
+  switch (typeCode(activity)) {
+    case 'SITIN':
+      return 'Delivery to Storage (SIT-IN)'
+    case 'PACK':
+      return 'Pack'
+    case 'LOAD':
+      return 'Load'
+    default:
+      return 'Delivery'
+  }
 }
 
 /** False when the type has no ETA date — the driver then sets an arrival window only. */
 export function activityHasEta(activity: LonghaulActivity): boolean {
+  if (isWindowOnlyActivity(activity)) return false
   const v = activity.activityType_isHasETA
   // Unknown (type row missing) → treat as having an ETA, the common case.
   return v == null ? true : Boolean(v)
+}
+
+/**
+ * The day an arrival window applies to. It has no date of its own: the API
+ * anchors it to `estimated_date ?? planned_start` (lib/longhaul-arrival-window).
+ */
+export function windowAnchorDay(activity: LonghaulActivity): string | null {
+  return toDateOnly(activity.estimated_date) ?? toDateOnly(activity.planned_start)
 }
 
 /** SQL Server bits may arrive as 0/1. */
@@ -126,7 +152,7 @@ export function formatHhMm(hhmm: string): string {
 export function arrivalWindowError(start: string, end: string, tz: string | null): string | null {
   if (!isValidHhMm(start) || !isValidHhMm(end)) return 'Arrival window times are invalid.'
   if (minutesOf(end) < minutesOf(start)) return 'The window must end after it starts.'
-  if (!tz) return 'Choose the time zone of the delivery address.'
+  if (!tz) return 'Choose the time zone of the address.'
   return null
 }
 
