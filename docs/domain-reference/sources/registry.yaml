@@ -969,6 +969,34 @@ sources:
     captured. Diff against the ratified artefacts before treating any of it as normative.
   notes: Most established event-record shape — what/when (event time vs record time)/where/why (bizStep, disposition)/how.
 
+- id: gs1-identification-keys
+  name: GS1 identification keys — GLN and GLN extension component (AI 254); GLN Allocation Rules 3.0.2, General Specifications 26.0
+  publisher: GS1
+  kind: message-standard
+  openness: public
+  license: GS1 standards, free download; not mirrored
+  areas: [A5]
+  priority: P2
+  status: analyzed
+  retention: notes-only
+  retention_note: |
+    captured/ holds ONE file and it is OURS: gs1-identification-keys-notes.md — notes + short quoted
+    excerpts of the ratified PDFs (text extracted locally with pdftotext, no summarizer). The PDFs
+    are not retained; re-fetch from the URLs. Registered 2026-12-17 for A5-CW Round 3 (storage
+    locations inside a commercial warehouse), as README "Enriching the reference" requires before
+    GS1's identification keys are cited.
+  urls:
+    - "https://ref.gs1.org/standards/gln-allocation/3.0.2/"
+    - "https://ref.gs1.org/standards/genspecs/"
+    - "https://ref.gs1.org/ai/254"
+  files:
+    - {path: sources/gs1-identification-keys/captured/gs1-identification-keys-notes.md, sha256: 07fe24a0a203522196c51cae43884375b5a06d64bd08e98d374fe7483bbc650e, retrieved: 2026-12-17, from: "notes + short excerpts of GS1 GLN Allocation Rules 3.0.2 (Aug 2022), GS1 General Specifications 26.0 (Jan 2026) and the AI 254 registry entry"}
+  notes: >
+    Identification standard, not an ERP. A sub-location is a space "on or within" a physical location
+    and may carry its own GLN or the parent GLN plus an extension; a rename never changes the key; a
+    changed place or storage use does; keys are never reused. Grouping GLNs has "no supply chain
+    standards". Says nothing about stock balances — pair with src:gs1-epcis-cbv for events.
+
 - id: dcsa
   name: DCSA Track & Trace, Event Hub, Booking, eBL
   publisher: Digital Container Shipping Association
@@ -1615,6 +1643,9 @@ sources:
   files:
     - {path: sources/erpnext/captured/erpnext-stock-ledger-notes.md, sha256: ba1962b7194bb328a957856abfe957b4cb5c27015047165ce2f412ddf8924a01, retrieved: 2026-12-15, from: "notes + short excerpts of github.com/frappe/erpnext@c3556b30 (stock module), github.com/frappe/frappe@11016df4 (model/), docs.frappe.io/erpnext"}
     - {path: sources/erpnext/local/SHA256SUMS, sha256: 39b043cd264971fa235dcf0027070536cec74dc567e7e8ab0a12347f955916ef, retrieved: 2026-12-15, from: "manifest of local/erpnext-c3556b3/* and local/frappe-11016df/* (raw.githubusercontent.com at the pinned commits)"}
+    - {path: sources/erpnext/local/erpnext-c3556b3/stock_doctype_warehouse_warehouse.json, sha256: 92b3b485c5434d0c0e8e3c1d02616009857b585447868625441e23a27504af9c, retrieved: 2026-12-17, from: "https://raw.githubusercontent.com/frappe/erpnext/c3556b30a5f3d3a5f2e913355e2f06546055847c/erpnext/stock/doctype/warehouse/warehouse.json (A5-CW Round 3, storage locations)"}
+    - {path: sources/erpnext/local/erpnext-c3556b3/stock_doctype_warehouse_warehouse.py, sha256: 72cc770b0823d9e90a65fdad124cdbe83d150e02585713fba8cc554561426ea9, retrieved: 2026-12-17, from: "https://raw.githubusercontent.com/frappe/erpnext/c3556b30a5f3d3a5f2e913355e2f06546055847c/erpnext/stock/doctype/warehouse/warehouse.py (A5-CW Round 3)"}
+    - {path: sources/erpnext/local/erpnext-c3556b3/stock_doctype_warehouse_type_warehouse_type.json, sha256: b3b7cba6bd6662b9740b1d50a4c01c1089ea446c8347ec56402058dba7c1c321, retrieved: 2026-12-17, from: "https://raw.githubusercontent.com/frappe/erpnext/c3556b30a5f3d3a5f2e913355e2f06546055847c/erpnext/stock/doctype/warehouse_type/warehouse_type.json (A5-CW Round 3)"}
   notes: >
     Odoo's comparator for OPERATIONAL PATTERNS — read both before taking a pattern from either, so
     one application's choice is not mistaken for the domain's. Strongest on how records connect
@@ -1669,6 +1700,15 @@ sources:
     - https://help.sap.com/saphelp_46C/helpdata/EN/fc/6cec6eb435d1118b3f0060b03ca329/content.htm
     - https://help.sap.com/saphelp_470/helpdata/en/73/f5364cdd7a11d3b4fe006094b9b9dd/content.htm
     - https://help.sap.com/saphelp_snc70/helpdata/EN/4b/c49585921f4c88e10000000a42189e/content.htm
+    # A5-CW Round 3 (2026-12-17), storage locations: read via a SUMMARIZING fetch, grade B/C, not re-checked against raw pages
+    - https://help.sap.com/saphelp_46c/helpdata/en/ff/515a5c49d811d182b80000e829fbfe/content.htm
+    - https://help.sap.com/saphelp_470/helpdata/en/c6/f838d24afa11d182b90000e829fbfe/content.htm
+    - https://help.sap.com/doc/9f3cbf53d25ab64ce10000000a174cb4/3.6/en-US/fa8ec95360267214e10000000a174cb4.html
+    - https://help.sap.com/saphelp_globext607_10/helpdata/en/c6/f83c2e4afa11d182b90000e829fbfe/content.htm
+    - https://help.sap.com/saphelp_470/helpdata/EN/52/16ad27543311d1891c0000e8322f96/content.htm
+    - https://help.sap.com/saphelp_ewm94/helpdata/en/55/c8cb53ad377114e10000000a174cb4/content.htm
+    - https://learning.sap.com/courses/processes-in-sap-s-4hana-ewm/outlining-warehouse-structures
+    - https://userapps.support.sap.com/sap/support/knowledge/en/3618899
   files:
     - {path: sources/sap-business-objects/captured/sap-inventory-notes.md, sha256: 5195e36e981b914af9fc6c3622384ffe932c2ba4d92b6960a27f4be130b7c7c9, retrieved: 2026-12-15, from: "notes + short quotes of 27 SAP pages (page index inside)"}
     - {path: sources/sap-business-objects/local/pages/, sha256: "676cfd2094a7d124ad20824853c806a0dcca6d47e55e4ea60a365252868bf262 (sha256 of local/SHA256SUMS, which lists all 27)", retrieved: 2026-12-15, from: "help.sap.com saphelp_* static pages, learning.sap.com, userapps.support.sap.com"}

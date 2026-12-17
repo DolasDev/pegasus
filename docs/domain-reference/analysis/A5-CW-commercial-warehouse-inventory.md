@@ -47,14 +47,19 @@ Cited elsewhere as **[A5-CW §x]**.
 
 Sources (all analyzed 2026-12-15 for this note, except GS1 which was analyzed earlier):
 
-| Source                     | Kind                                           | Grade | Read for                                                     |
-| -------------------------- | ---------------------------------------------- | ----- | ------------------------------------------------------------ |
-| `src:ucc-article-7`        | regulation (model statute)                     | A     | the bailment, the warehouse receipt, delivery, correction    |
-| `src:stedi-x12-warehouse`  | message standard (X12 940/943/944/945/947/846) | B     | the depositor ↔ warehouse conversation                       |
-| `src:gs1-epcis-cbv`        | message standard / ontology                    | A     | `receiving`, `shipping`, containment, append-only correction |
-| `src:erpnext`              | reference model (ERP, stock module)            | B     | ledger vs balance, posting, cancel vs return                 |
-| `src:odoo`                 | reference model (ERP, inventory)               | B     | plan vs done, packages, owner as a stock dimension           |
-| `src:sap-business-objects` | vendor documentation (MM-IM, HU, EWM)          | B     | append-only documents, reversal, HU vs batch                 |
+| Source                        | Kind                                           | Grade | Read for                                                     |
+| ----------------------------- | ---------------------------------------------- | ----- | ------------------------------------------------------------ |
+| `src:ucc-article-7`           | regulation (model statute)                     | A     | the bailment, the warehouse receipt, delivery, correction    |
+| `src:stedi-x12-warehouse`     | message standard (X12 940/943/944/945/947/846) | B     | the depositor ↔ warehouse conversation                       |
+| `src:gs1-epcis-cbv`           | message standard / ontology                    | A     | `receiving`, `shipping`, containment, append-only correction |
+| `src:erpnext`                 | reference model (ERP, stock module)            | B     | ledger vs balance, posting, cancel vs return                 |
+| `src:odoo`                    | reference model (ERP, inventory)               | B     | plan vs done, packages, owner as a stock dimension           |
+| `src:sap-business-objects`    | vendor documentation (MM-IM, HU, EWM)          | B     | append-only documents, reversal, HU vs batch                 |
+| `src:gs1-identification-keys` | identification standard (GLN, AI 254)          | A     | what a location key identifies; rename vs new key; reuse     |
+
+Round 3 (2026-12-17, storage locations inside the warehouse) re-read the six above, plus
+`src:dp3-tender-of-service` as an HHG analogy, and registered `src:gs1-identification-keys`, which
+the README requires before GS1's identification keys are cited.
 
 ---
 
@@ -189,6 +194,90 @@ per the Status note. So the corpus settles that **on-hand weight is a consequenc
 quantity**, never a figure that stays at the received weight after part of the goods has shipped.
 It does **not** settle how the weight that left is known; see §3.
 
+**1.12 A warehouse is a facility; the places inside it are locations of their own, and the
+depositor-facing record names only the facility.** _(Added 2026-12-17, Round 3: storage
+locations.)_ UCC requires a receipt to state "the location of the warehouse facility where the
+goods are stored" (`src:ucc-article-7` §7-202(b)(1), `local/ucc7-text.txt:179`) and names no
+position below it. X12 identifies the warehouse as a party (`N1*WH`); the 944 receipt line W07
+carries quantity, product and the warehouse lot only (`src:stedi-x12-warehouse` notes:103-106), and
+the one sub-location element in these sets, 846 `SDQ-23` "the area within the location", is framed
+for retail stores. GS1 makes a position a location in its own right: "A sub-location is a specific
+space located on or within another physical location" (`src:gs1-identification-keys` GLNR
+§2.1.2.1), as fine as "a specific area on a shelf" (GS §2.4.2). EPCIS separates the read point,
+where an event was seen, from the business location, where the objects are after it
+(`src:gs1-epcis-cbv`, EPCIS 2.0 ratified §7.3.5). The ERPs keep the same separation: Odoo's
+`stock.warehouse` owns a tree of `stock.location` rows (`src:odoo` `stock_warehouse.py:43-50`), and
+SAP keeps plant and storage location apart from warehouse number, storage type and storage bin
+(`src:sap-business-objects`, EWM quant page). ERPNext is the exception: one recursive Warehouse type
+serves as both (`src:erpnext` `warehouse.json`). So the corpus settles that **a position inside the
+warehouse is warehouse-internal information**. It says where goods are kept; it is not part of what
+the depositor is told on receipt or shipment.
+
+**1.13 A location's identity is its key; its name is an attribute that may change.** GS1:
+"Changes to the name of a party or location do not require the allocation of a new GLN" (GLNR
+§3.6; its example is a warehouse renamed from "Warehouse West" to "Warehouse Alpha"). A new key is
+needed only when the physical place, or its use for storage, changes materially (GLNR §3.4,
+§3.5.1), and "An allocated GLN SHALL NOT be reallocated" (GS §4.5.2). Odoo identifies a location by
+a surrogate id and a free-text name; its only uniqueness constraint is the barcode, per company
+(`stock_location.py:100`), and a rename recomputes the path name without changing identity
+(`:113-120`). SAP's storage bin coordinate is both key and label, unique within the warehouse
+number. ERPNext keys a warehouse by its name plus a company suffix (`warehouse.py:54-62`) and offers
+no real rename at the pinned commit. **No source requires location names to be unique**; uniqueness
+attaches to the key (GLN, barcode, bin coordinate).
+
+**1.14 Locations may nest, and nesting means physical containment; nothing standard goes
+further.** A sub-location is "on or within" its parent, and a GLN extension "only ha[s] meaning
+when associated to a GLN identifying a physical location" and is discontinued with it (GLNR
+§2.3.1). Beyond that, "there are no supply chain standards" for grouping locations (GS §4.5.1.3),
+and EPCIS master data lets one location sit under several parents so long as none is its own
+(EPCIS 2.0 §6.5). CBV fixes two typed levels, site and sub-site, with a sub-site type (Storage
+Area, Receiving Area, …), attributes (Shelf, Staging, Quarantine, …) and free text for anything
+finer (CBV 2.0 §9.3). Odoo and ERPNext make nesting optional, hold stock only on leaf or internal
+locations, and roll a parent's stock up from its children when asked (`stock_quant.py:803,838`;
+`stock_ledger_entry.py:400-403`, `warehouse.py:367-371`). SAP fixes its levels by configuration. So
+nesting is **optional containment**. Its depth, and whether stock may sit on a non-leaf, are not
+settled (§3).
+
+**1.15 Goods can be on hand at a position nobody has recorded, and the corpus reads that as
+"unknown", not as a defect in itself.** EPCIS makes the business location optional and defines its
+absence: "(If bizLocation is omitted) The business location of the objects … might be unknown,
+unless the business location can be inferred from previous events" (EPCIS 2.0 §7.4.2); otherwise a
+location holds until a later event reports another (§7.3.5). UCC's duty is to keep the goods of each
+receipt "separate … so as to permit at all times identification and delivery of those goods"
+(§7-207(a), `ucc7-text.txt:285-287`): identifiability and deliverability, met physically, with no
+duty to record a position and no record-keeping duty at all (`src:ucc-article-7` notes:235-241). X12
+adjustment reason `51 Unable-to-Locate (UTL) Product Located` (element 181) shows that goods lost
+inside the facility, and found again, are reported to the depositor as a quantity event, not as a
+position. The ERPs cannot represent stock with no place: Odoo's quant requires a location
+(`stock_quant.py:59-62`) and ERPNext's ledger a warehouse (`stock_ledger_entry.py:319-322`). They
+model **received, not yet put away** as stock at a receiving place instead: Odoo's `WH/Input` in
+two- and three-step receipt (`docs-17.0/receipts_delivery_two_steps.txt:8`), SAP's goods-receipt
+interim storage area (WM). That is a consequence of how they store balances, not a claim that the
+domain has no such state. The household-goods government contract is stricter: DP3 non-temporary
+storage lists a "warehouse location" among an inventory's required fields and requires a locator
+system (`src:dp3-tender-of-service` analysis.md:366-372, NTS §1.6.7, §1.7.4). That is an analogy
+only (HHG, per the Status note), and it is held as analysis only.
+
+**1.16 Moving goods between positions is recorded with its time, and changes no quantity.** CBV's
+`storing` step is "an object is moved into and out of storage within a location", and its examples
+are put-away ("moves a pallet from the receiving area to a rack"); `stocking` covers storage to
+picking (CBV 2.0 §7.1.3). Odoo posts it as an internal transfer, a dated `stock.move`; even its
+"relocate" shortcut creates a `stock.move` and completes it (`stock_quant.py:1436-1458`). ERPNext
+posts a Material Transfer stock entry (`stock_entry.py:176,256`). SAP keeps it out of the quantity
+ledger: a warehouse task "changes the location of a quant … It does not change the total quantity",
+and inventory management receives only goods movements and posting changes (EWM quant page). So
+the corpus settles that **a relocation is a recorded, timed fact about the goods that leaves on-hand
+unchanged**, which agrees with §4.1's "an operation on the unit". Whether it belongs in the same
+ledger as quantity movements splits (§3).
+
+**1.17 A place that still holds goods is not retired, and a retired key is not reused.** Odoo
+refuses to archive a location while it or any internal descendant holds or reserves stock: "You
+can't disable locations %s because they still contain products." (`stock_location.py:217-224`).
+ERPNext refuses to disable or delete a warehouse with stock (`warehouse.py:101-112, 225-237`); SAP
+refuses to delete a storage bin with stock or open tasks (support note, grade C). GS1 never
+reallocates a discontinued GLN (GS §4.5.2). This rests on three ERPs and an identification
+standard; no warehousing source addresses it.
+
 ## 2. The synthesis
 
 > **Commercial warehouse inventory** is the record of goods a warehouse holds **for a depositor**
@@ -211,6 +300,10 @@ It does **not** settle how the weight that left is known; see §3.
 > **lots** (the warehouse's own number for a consignment of like goods) [1.7]. A shipment may take
 > part of a unit; the unit persists with the remainder [1.7], and its weight on hand falls with
 > what left [1.11].
+>
+> Inside the warehouse, goods sit at **locations**: places identified by a key, whose names may
+> change [1.12, 1.13], optionally nested by containment [1.14]. A location may be unknown [1.15].
+> Moving goods between locations is a recorded, timed fact that changes no quantity [1.16].
 
 This is **[SYNTHESIS]** across all six sources: the bailment and the fixed receipt from
 `src:ucc-article-7`; plan vs confirmation, the warehouse lot and receiving exceptions from
@@ -221,7 +314,8 @@ owner-on-stock from `src:odoo`; reversal-by-referencing-document and container v
 
 **Vocabulary this note recommends, for a consumer that needs names** (spellings for a mapping, not
 spec members): _depositor_, _receipt_, _shipment_, _posted_, _movement_, _reversal_, _return_,
-_adjustment_, _on-hand balance_, _handling unit_, _lot_. "Ledger" is acceptable for the collection
+_adjustment_, _on-hand balance_, _handling unit_, _lot_. Round 3 adds _location_ (a place
+inside the warehouse, never the facility itself) and _put-away_ / _relocation_ (CBV `storing`). "Ledger" is acceptable for the collection
 of movements (`src:erpnext` "Stock Ledger"); "inventory" alone is avoided because [A10] uses it for
 the HHG item inventory, a different thing.
 
@@ -255,6 +349,22 @@ the HHG item inventory, a different thing.
 - **"Project."** No source has it. The nearest concepts are the depositor's **storage agreement**
   (§7-209(a), undefined) and the **depositor order number** (X12 W05-02), neither of which is a
   storage-scoped grouping of many receipts and shipments. A project grouping is **[ORIGINAL]**.
+- **Whether on-hand goods with no recorded location are a defect, and which goods count.** [1.15]
+  settles that a position may be unknown and that no warehousing source makes that a defect in
+  itself. It does not settle a predicate. Whether goods being staged for shipment count, and whether
+  "received, not yet put away" should be a place (the ERP pattern) or the absence of one (the EPCIS
+  reading), are both **not settled**. A rule that names which goods are "unlocated" is
+  **[SYNTHESIS]**.
+- **Whether location names must be unique.** [1.13] puts identity in the key. No source requires
+  unique names, and Odoo expressly allows duplicates. A consumer that finds locations **by name**
+  needs unique names for its own lookup to work; that rule is **[ORIGINAL]** to such a consumer, not
+  domain.
+- **How deep locations nest, and whether goods may sit on a non-leaf.** [1.14]; "no supply chain
+  standards" (GS §4.5.1.3).
+- **Where a relocation is recorded.** [1.16] settles that it is recorded and timed. Odoo and ERPNext
+  post it in the stock ledger, because location is part of their balance key. SAP keeps it in a
+  separate warehouse document outside the quantity ledger. GS1 records it as an observation event.
+  The corpus does not choose.
 - **Receipt quantity when the depositor sent no advance notice.** X12 anticipates it (412 `13`/`14`:
   received without a matching ship notice) but says nothing about what "expected" means then.
 
@@ -267,22 +377,27 @@ whose receipts post on close. Each row compares the pegII design (as of 2026-12-
 **Every divergence is a developer decision**; the decisions, once taken, are recorded in the
 "Decision" column so the next reader does not have to rediscover them.
 
-| #   | Topic                       | Corpus                                                               | pegII design                                                                                                                                                                                     | Divergence                                                                                                                                                | Decision                                    |
-| --- | --------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| M1  | Posting point               | Stock changes only on completion [1.3]                               | Receipt posts on **close**; shipment posts on **release** (release closes it)                                                                                                                    | none                                                                                                                                                      | —                                           |
-| M2  | Ledger vs balance           | Movements authoritative, balance derived [1.6]                       | Ledger rows authoritative; `HandlingUnit.PieceCount` kept as a cached balance, written in the same transaction, invariant-tested                                                                 | none                                                                                                                                                      | —                                           |
-| M3  | Shipping unposted stock     | Unposted stock is not on hand [1.3]; refusal is [SYNTHESIS] [§3]     | A unit on an **open** receipt (status `Received`) may be staged and released today                                                                                                               | **yes**                                                                                                                                                   | Adopt — see §4.1                            |
-| M4  | Editing posted transactions | Never edited; reverse and re-enter [1.2, 1.4]                        | Wizard may remove units from / edit the header of a **closed** receipt (domain permissive, UI-gated); a Wizard "reopen a closed shipment" workflow is anticipated in code comments but not built | **yes** (quantities/units); unsettled for descriptive fields [§3]                                                                                         | Adopt for goods; header narrowed — see §4.1 |
-| M5  | Reversal shape              | New linked record negating the original [1.4]                        | Original flips to `Reversed`; paired reversal transaction with `ReversesId` + reason; ledger gets negating rows                                                                                  | none (the status flip is document lifecycle, as ERPNext's cancelled `docstatus`; ledger rows stay immutable)                                              | —                                           |
-| M6  | Reversal vs return          | Distinct facts [1.5]                                                 | Only reversal ("entered in error") exists                                                                                                                                                        | **yes** — no return                                                                                                                                       | Keep ours — see §4.1                        |
-| M7  | Partial removal             | Unit persists with remainder; new container optional [1.7, §3]       | `ShipPieces` decrements the unit in place; no pick unit minted                                                                                                                                   | none                                                                                                                                                      | —                                           |
-| M8  | Container vs lot            | HU = physical container; lot = warehouse number for like goods [1.7] | `HandlingUnit` (piece count, weight, cube, location) under `Lot` (eticket)                                                                                                                       | none in the domain; **yes in the import**: each legacy piece becomes a 1-piece unit because legacy rows carry only a piece count and type, not containers | Keep ours (local reading) — see §4.1        |
-| M9  | Receiving exceptions        | Typed, quantity-bearing over/short/damaged [1.8]                     | None; legacy `osd_comments` free text                                                                                                                                                            | **yes**                                                                                                                                                   | Defer (owed) — see §4.1                     |
-| M10 | Adjustments                 | Signed, reasoned movements [1.9]                                     | No adjustment movement                                                                                                                                                                           | **yes**                                                                                                                                                   | Defer (owed) — see §4.1                     |
-| M11 | Owner on stock              | Owner is a stock dimension [1.1]                                     | Depositor reached via unit → lot → project → account; a unit never changes depositor                                                                                                             | none in effect (derivable and invariant)                                                                                                                  | —                                           |
-| M12 | Business vs record time     | Both kept [1.10]                                                     | Transactions carry user-entered `TransactionDate` and system `OpenedDate`/`ClosedDate`                                                                                                           | none, provided ledger rows carry both                                                                                                                     | —                                           |
-| M13 | "Project"                   | [ORIGINAL] [§3]                                                      | Project groups receipts/shipments for one depositor job                                                                                                                                          | local reading                                                                                                                                             | —                                           |
-| M14 | Weight on hand              | Falls as goods leave [1.11]; derived vs recorded unsettled [§3]      | `HandlingUnit.Weight` is fixed at receipt; `ShipPieces` lowers `PieceCount` only; no movement or shipment line carries weight, so a part-shipped unit still reports its full received weight     | **yes**                                                                                                                                                   | **Derive (a)** — see §4.2                   |
+| #   | Topic                       | Corpus                                                                                      | pegII design                                                                                                                                                                                                             | Divergence                                                                                                                                                | Decision                                    |
+| --- | --------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| M1  | Posting point               | Stock changes only on completion [1.3]                                                      | Receipt posts on **close**; shipment posts on **release** (release closes it)                                                                                                                                            | none                                                                                                                                                      | —                                           |
+| M2  | Ledger vs balance           | Movements authoritative, balance derived [1.6]                                              | Ledger rows authoritative; `HandlingUnit.PieceCount` kept as a cached balance, written in the same transaction, invariant-tested                                                                                         | none                                                                                                                                                      | —                                           |
+| M3  | Shipping unposted stock     | Unposted stock is not on hand [1.3]; refusal is [SYNTHESIS] [§3]                            | A unit on an **open** receipt (status `Received`) may be staged and released today                                                                                                                                       | **yes**                                                                                                                                                   | Adopt — see §4.1                            |
+| M4  | Editing posted transactions | Never edited; reverse and re-enter [1.2, 1.4]                                               | Wizard may remove units from / edit the header of a **closed** receipt (domain permissive, UI-gated); a Wizard "reopen a closed shipment" workflow is anticipated in code comments but not built                         | **yes** (quantities/units); unsettled for descriptive fields [§3]                                                                                         | Adopt for goods; header narrowed — see §4.1 |
+| M5  | Reversal shape              | New linked record negating the original [1.4]                                               | Original flips to `Reversed`; paired reversal transaction with `ReversesId` + reason; ledger gets negating rows                                                                                                          | none (the status flip is document lifecycle, as ERPNext's cancelled `docstatus`; ledger rows stay immutable)                                              | —                                           |
+| M6  | Reversal vs return          | Distinct facts [1.5]                                                                        | Only reversal ("entered in error") exists                                                                                                                                                                                | **yes** — no return                                                                                                                                       | Keep ours — see §4.1                        |
+| M7  | Partial removal             | Unit persists with remainder; new container optional [1.7, §3]                              | `ShipPieces` decrements the unit in place; no pick unit minted                                                                                                                                                           | none                                                                                                                                                      | —                                           |
+| M8  | Container vs lot            | HU = physical container; lot = warehouse number for like goods [1.7]                        | `HandlingUnit` (piece count, weight, cube, location) under `Lot` (eticket)                                                                                                                                               | none in the domain; **yes in the import**: each legacy piece becomes a 1-piece unit because legacy rows carry only a piece count and type, not containers | Keep ours (local reading) — see §4.1        |
+| M9  | Receiving exceptions        | Typed, quantity-bearing over/short/damaged [1.8]                                            | None; legacy `osd_comments` free text                                                                                                                                                                                    | **yes**                                                                                                                                                   | Defer (owed) — see §4.1                     |
+| M10 | Adjustments                 | Signed, reasoned movements [1.9]                                                            | No adjustment movement                                                                                                                                                                                                   | **yes**                                                                                                                                                   | Defer (owed) — see §4.1                     |
+| M11 | Owner on stock              | Owner is a stock dimension [1.1]                                                            | Depositor reached via unit → lot → project → account; a unit never changes depositor                                                                                                                                     | none in effect (derivable and invariant)                                                                                                                  | —                                           |
+| M12 | Business vs record time     | Both kept [1.10]                                                                            | Transactions carry user-entered `TransactionDate` and system `OpenedDate`/`ClosedDate`                                                                                                                                   | none, provided ledger rows carry both                                                                                                                     | —                                           |
+| M13 | "Project"                   | [ORIGINAL] [§3]                                                                             | Project groups receipts/shipments for one depositor job                                                                                                                                                                  | local reading                                                                                                                                             | —                                           |
+| M14 | Weight on hand              | Falls as goods leave [1.11]; derived vs recorded unsettled [§3]                             | `HandlingUnit.Weight` is fixed at receipt; `ShipPieces` lowers `PieceCount` only; no movement or shipment line carries weight, so a part-shipped unit still reports its full received weight                             | **yes**                                                                                                                                                   | **Derive (a)** — see §4.2                   |
+| M15 | Unlocated stock             | Position may be unknown; not a defect in itself [1.15]; predicate unsettled [§3]            | `HandlingUnit.Location` is nullable; about 20% of on-hand units on one imported site have none (legacy rows had a blank location); workspace P6 proposes "unlocated" = on hand (`Received`/`InStorage`) with no location | none in shape; the predicate is a local reading                                                                                                           | **Missing location (a)**: see §4.3          |
+| M16 | Location hierarchy          | Optional containment; depth unsettled [1.14]                                                | `Location.ParentLocationId` exists and must point at an existing location; no site uses it; P6 proposes a flat UI                                                                                                        | none                                                                                                                                                      | **Flat**: see §4.3                          |
+| M17 | Location identity and names | Key is identity, name may change, keys not reused [1.13]; name uniqueness not required [§3] | The `LOC-` tracking code is the key and survives a rename (agrees); free-text entry finds or creates a location **by name** (`FindByName`, first match), and nothing stops two locations sharing a name                  | **yes**: pegII needs a stricter rule than the corpus, for its own lookup                                                                                  | **Unique names, local rule (a)**: see §4.3  |
+| M18 | Relocation record           | Recorded and timed, no quantity change [1.16]; which ledger is unsettled [§3]               | `HandlingUnit.MoveTo` overwrites the location and raises `HandlingUnitRelocated`, which no outbox contract or table persists: no history of where a unit was, or when it moved                                           | **yes**                                                                                                                                                   | **History, owed (b)**: see §4.3             |
+| M19 | Retiring a location         | Refused while it holds goods; key not reused [1.17]                                         | No delete or deactivate exists                                                                                                                                                                                           | none today                                                                                                                                                | applies when retirement is added            |
 
 ### 4.1 Decisions (developer, 2026-12-15)
 
@@ -331,6 +446,60 @@ received weight, pieces received and pieces on hand; nothing new is stored. The 
 assumption is pegII's **local reading** (its [SYNTHESIS] above). (b) stays open if outbound goods are
 ever weighed: it would add a recorded weight without reshaping the ledger.
 
+### 4.3 M15 to M19, storage locations (raised and decided 2026-12-17)
+
+Raised by the movemanager warehouse workspace P6 (a Locations view, `LOC-` find and an "Unlocated
+units" tile), which stopped because the reference had no point for these. The developer recorded
+preferred readings before this round; each is checked against [1.12-1.17] here. **Every row is the
+developer's decision**; the decisions follow the options.
+
+- **M15, unlocated stock.** Preferred reading: on hand (`Received`/`InStorage`) with no location.
+  It **agrees in shape** with [1.15]: a missing location reads as "position unknown", which is what
+  EPCIS says an omitted business location means. Which statuses count is the local reading [§3];
+  leaving out `Staged` is defensible, because staged goods are tied to an outbound shipment. The
+  corpus does not make it a defect, so the faithful framing is **information** ("units with no
+  recorded location"), not an error count. Options:
+  - **(a)** keep a missing location, and count the preferred statuses (recommended);
+  - **(b)** the ERP pattern: a receiving location that every receipt lands in, so "unlocated"
+    becomes "still in Receiving". Not required by the corpus, and it would change receipt entry and
+    the import.
+- **M16, hierarchy.** Preferred reading: flat in the UI. It **agrees**: nesting is optional [1.14].
+  If nesting is ever surfaced, [1.14] allows only physical containment, and leaves depth and stock
+  on non-leaves to the implementation. **Recommended: flat.**
+- **M17, identity and names.** The `LOC-` code as identity, kept across a rename, **agrees** with
+  [1.13]. Preferred reading: unique names (case-insensitive, trimmed). That **goes beyond** the
+  corpus, which requires no such thing [§3]. It is justified by pegII's own name-based
+  find-or-create, which picks an arbitrary location when two share a name. Options:
+  - **(a)** enforce unique names as an [ORIGINAL] local rule, stating that reason (recommended);
+  - **(b)** stop resolving locations by name (scan or pick a `LOC-` code only). Closer to the
+    corpus, but a larger change to receipt entry and Move units.
+- **M18, relocation record.** pegII **diverges** from [1.16]: a move leaves no record. Options:
+  - **(a)** keep current-position-only. Simplest; the divergence stays recorded here;
+  - **(b)** record each relocation (unit, from, to, business time, record time, who) in its own
+    append-only history, **outside** the quantity ledger. This is the SAP and GS1 pattern, and it
+    keeps the M2 invariant that every ledger row changes the balance. It needs a new table;
+  - **(c)** put relocations in the movement ledger, as Odoo and ERPNext do. This breaks the ledger's
+    rule that a movement's quantity is never zero, and its meaning as the source of balances. **Not
+    recommended.**
+
+  **Recommended: (b), owed.** P6 does not need it: P6 only reads current positions.
+
+- **M19, retiring a location.** No divergence today. If deactivate or delete is added, [1.17] says
+  to refuse it while the location holds on-hand goods, and never to reuse its `LOC-` code.
+
+**Decisions (developer, 2026-12-17).**
+
+- **M15: (a) missing location.** A unit's location stays empty until it is placed. "Unlocated" =
+  on hand (`Received`/`InStorage`) with no location, shown as information. The status set is pegII's
+  **local reading** [§3].
+- **M16: flat.** Locations are not nested in the UI; `ParentLocationId` stays unused.
+- **M17: (a) unique names, as an [ORIGINAL] local rule.** Names are unique (case-insensitive,
+  trimmed), because pegII resolves locations by name. The `LOC-` code stays the identity and survives
+  a rename [1.13].
+- **M18: (b) relocation history, owed.** pegII keeps current-position-only for now. An append-only
+  relocation history outside the quantity ledger is owed, and the divergence from [1.16] stands
+  until it lands.
+
 ## 5. Owed
 
 - **The [§3] predicates** — refusing shipment of unposted stock, and which descriptive fields of a
@@ -345,6 +514,17 @@ ever weighed: it would add a recorded weight without reshaping the ledger.
   [`rubric.md`](../rubric.md) has no row for it and this note had to place itself "past A5's edge".
   Whether commercial warehousing becomes an area (A14?) or stays a scoped note under A5 is a
   decision for the reference's owner, not taken here.
+- **Round 3 evidence gaps (2026-12-17).**
+  - X12 element 181 codes `51 Unable-to-Locate` and `AK Transfer` were read as code names only; no
+    definition was captured, so [1.15]'s reading of code 51 is an inference from its name.
+  - DP3 NTS's locator sheet and location-symbol attachments were scanned images and were never
+    read; `src:dp3-tender-of-service` is analysis-only for them.
+  - `src:gs1-epcis-cbv`'s analysis cites `captured/EPCIS/Ontology/CBV.ttl` and `local/ratified/`,
+    and neither is in this checkout. Round 3 re-read the ratified EPCIS 2.0 and CBV 2.0 PDFs instead.
+    Re-capturing that source is owed.
+  - The SAP pages added in Round 3 were read through a summarizing fetch (grade B/C).
+  - A 3PL operating standard (e.g. an IWLA model warehouse contract or a WMS vendor's published
+    put-away rules) would settle M15's predicate and M18's ledger question; none is registered.
 - **Nothing here enters the executable specification.** Minting `receipt` / `movement` /
   `handlingUnit` as spec concepts would need [A8]-style authority rows (who asserts a posting) and
   is not attempted.
