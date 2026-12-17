@@ -3,7 +3,7 @@
 **Branch:** `docs/commercial-warehouse-inventory` (worktree `C:\_repos\pegasus-commercial-warehouse-inventory`). Same stream as the A5-CW note; PR #1064 is open and not yet merged.
 **Goal:** Give movemanager's warehouse workspace P6 a domain reading, anchored in external sources, for **storage locations inside a warehouse**: what a location is, whether locations nest, whether names are unique, what it means for stock to have **no location** ("unlocated"), and whether put-away is a movement.
 
-**Status:** Research done and written (uncommitted, per the no-commit rule). Waiting for the developer to review and decide M15–M18, and for the instruction to commit and push.
+**Status:** DONE. Committed 34b69dbe and pushed to PR #1064, as the developer instructed 2026-12-17. Decisions: M15 (a) missing location; M16 flat; M17 (a) unique names, local rule; M18 (b) relocation history, owed.
 
 ## Why
 
@@ -77,17 +77,19 @@ As in Rounds 1 and 2, **every discrepancy between what the sources say and the p
   - `npx prettier --check` on the changed files;
   - domain-reference vitest on an **LF worktree** (`git -c core.autocrlf=false worktree add --detach .claude/worktrees/lf-check HEAD`). The CRLF checkout fails about 118 tests spuriously. The LF baseline is 8 pre-existing failures (catalog probe + context map); expect the same 8, plus whatever a registry change touches, then fix.
 - [x] 8. Report to the developer: findings and the M15 to M17 decisions. **No commit or push until the developer says so.**
-- [ ] 9. On instruction: commit on this branch and push (this updates PR #1064; auto-merge is already armed). Archive this plan to `plans/completed/<hash>-domain-reference-cw-storage-locations.md`.
+- [x] 9. (34b69dbe) On instruction: commit on this branch and push (this updates PR #1064; auto-merge is already armed). Archive this plan to `plans/completed/<hash>-domain-reference-cw-storage-locations.md`.
 
 ## Outcome (2026-12-17)
 
 **Four parallel source passes** (notes in the session scratchpad, not retained):
+
 - domain corpus + UCC;
 - Odoo + ERPNext;
 - GS1;
 - SAP + X12.
 
 **Written:**
+
 - A5-CW §1.12–§1.17;
 - a §2 synthesis addition and vocabulary;
 - four §3 bullets;
@@ -98,16 +100,19 @@ As in Rounds 1 and 2, **every discrepancy between what the sources say and the p
 **Registered:** `src:gs1-identification-keys` (new source, notes-only: `analysis.md` + captured notes, sha256 recorded on LF bytes).
 
 **Registry additions:**
+
 - ERPNext: three Warehouse doctype files, fetched at the pinned commit into the gitignored `local/` and added to `local/SHA256SUMS`;
 - SAP: eight Round 3 URLs, marked as summarizer-grade.
 
 **Gates:**
+
 - Prettier clean;
 - vitest on an LF worktree: 8 failed / 596 passed. The same 8 pre-existing catalog and context-map failures as the baseline at HEAD; +1 passing test for the new source.
 
 **Symptom index:** unchanged. `_WarehouseCommercial` already points at [A5-CW].
 
 **Recommendations for the developer:**
+
 - **M15 (a):** keep a missing location, framed as information, not an error;
 - **M16:** flat;
 - **M17 (a):** unique names as an [ORIGINAL] local rule;
