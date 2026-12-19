@@ -20,6 +20,7 @@ const ids = (longhaulDriverId: number | null) => ({
   driverWeightEnabled: false,
   driverPaperworkEnabled: false,
   driverMemosEnabled: false,
+  driverDocumentsEnabled: true,
 })
 const mockGetMyTrips = TripService.getMyTrips as jest.MockedFunction<typeof TripService.getMyTrips>
 
@@ -73,6 +74,7 @@ describe('TripsProvider', () => {
       driverWeightEnabled: false,
       driverPaperworkEnabled: false,
       driverMemosEnabled: false,
+      driverDocumentsEnabled: true,
     })
 
     const ctxRef = renderProvider()
@@ -105,6 +107,23 @@ describe('TripsProvider', () => {
     const ctxRef = renderProvider()
     await act(async () => {})
     expect(ctxRef.current!.driverEtaEnabled).toBe(false)
+  })
+
+  it("exposes the tenant's driver documents opt-out, on until told otherwise", async () => {
+    mockGetDriverMapping.mockResolvedValue({ ...ids(42), driverDocumentsEnabled: false })
+    mockGetMyTrips.mockResolvedValue([])
+
+    const ctxRef = renderProvider()
+    expect(ctxRef.current!.driverDocumentsEnabled).toBe(true)
+    await act(async () => {})
+    expect(ctxRef.current!.driverDocumentsEnabled).toBe(false)
+  })
+
+  it('keeps driver documents on when the mapping lookup fails', async () => {
+    mockGetDriverMapping.mockRejectedValue(new Error('Unauthorized'))
+    const ctxRef = renderProvider()
+    await act(async () => {})
+    expect(ctxRef.current!.driverDocumentsEnabled).toBe(true)
   })
 
   it('reports a failed mapping lookup as an error, not as "no driver"', async () => {

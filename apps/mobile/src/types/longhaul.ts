@@ -167,6 +167,11 @@ export interface DriverMapping {
    * taking memos (pegii.memos.v1). Older APIs omit it, so absent = false.
    */
   driverMemosEnabled?: boolean
+  /**
+   * Whether the driver app shows shipment documents. Opt-OUT: false only when
+   * the tenant turned it off. Older APIs omit it, so absent = true.
+   */
+  driverDocumentsEnabled?: boolean
 }
 
 /** The saved actual weight, in pounds. */

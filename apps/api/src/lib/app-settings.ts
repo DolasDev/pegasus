@@ -166,6 +166,13 @@ const OperationsSchema = z
     /// and the routes answer 403 DRIVER_MEMOS_DISABLED. Read it through
     /// isDriverMemosEnabled.
     driverMemos: z.boolean().nullable().optional(),
+    /// Whether the driver app shows a shipment's documents (the shipment
+    /// screen's Documents tab and the To Do "upload document" action). Unlike
+    /// the other driver flags this is opt-OUT: unset, null or true ⇒ on; only an
+    /// explicit false turns it off, and the app then shows "disabled by your
+    /// organization" instead. App-only: the documents API is shared with office
+    /// users and does not enforce it. Read it through isDriverDocumentsEnabled.
+    driverDocuments: z.boolean().nullable().optional(),
   })
   .partial()
   .default({})
@@ -218,6 +225,11 @@ export function isDriverPaperworkEnabled(settings: AppSettings): boolean {
 /** Driver order memos are opt-in: only an explicit `true` turns them on. */
 export function isDriverMemosEnabled(settings: AppSettings): boolean {
   return settings.operations.driverMemos === true
+}
+
+/** Driver documents are opt-OUT: only an explicit `false` turns them off. */
+export function isDriverDocumentsEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverDocuments !== false
 }
 
 /** Partial-update payload accepted by PATCH /settings/app. Same shape as the

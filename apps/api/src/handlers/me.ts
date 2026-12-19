@@ -43,6 +43,7 @@ import { driverWeekFor } from '../lib/driver-week'
 import {
   getAppSettings,
   isDriverEtaEnabled,
+  isDriverDocumentsEnabled,
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
   isDriverReadyEnabled,
@@ -170,6 +171,10 @@ meHandler.get('/permissions', async (c) => {
 // driver's ready date either way and offers "Update" only when it is true.
 // `driverMemosEnabled` is `operations.driverMemos` AND the site advertising
 // pegii.memos.v1: the shipment screen shows its Memos tab only when true.
+// `driverDocumentsEnabled` is `operations.driverDocuments`, the one opt-OUT
+// flag: true unless a tenant explicitly turned it off, so it is also true when
+// there is no user or the settings can't be read. When false the shipment
+// screen's Documents tab shows "disabled by your organization" (app-only).
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -185,6 +190,7 @@ meHandler.get('/driver', async (c) => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverDocumentsEnabled: true,
       },
     })
   }
@@ -226,6 +232,7 @@ meHandler.get('/driver', async (c) => {
       driverPaperworkEnabled,
       driverReadyEnabled: settings ? isDriverReadyEnabled(settings) : false,
       driverMemosEnabled,
+      driverDocumentsEnabled: settings ? isDriverDocumentsEnabled(settings) : true,
     },
   })
 })
