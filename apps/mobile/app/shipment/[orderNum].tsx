@@ -65,9 +65,11 @@ export default function ShipmentDetailScreen() {
   const [paperworkEnabled, setPaperworkEnabled] = useState(false)
   // Same for order memos (also needs the site's MoveManager to take memos).
   const [memosEnabled, setMemosEnabled] = useState(false)
-  // Documents are opt-OUT: on until /me/driver explicitly says the tenant turned
-  // them off, so a slow or failed call never shows the disabled message.
-  const [documentsEnabled, setDocumentsEnabled] = useState(true)
+  // Documents are opt-OUT: null while /me/driver is pending (the tab shows a
+  // spinner, so a ?tab=documents link fetches nothing for a tenant that turned
+  // them off); only an explicit false turns them off, and a failed call turns
+  // them on.
+  const [documentsEnabled, setDocumentsEnabled] = useState<boolean | null>(null)
 
   useEffect(() => {
     let active = true
@@ -79,7 +81,9 @@ export default function ShipmentDetailScreen() {
         setMemosEnabled(m.driverMemosEnabled)
         setDocumentsEnabled(m.driverDocumentsEnabled !== false)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setDocumentsEnabled(true)
+      })
     return () => {
       active = false
     }
@@ -251,6 +255,8 @@ export default function ShipmentDetailScreen() {
           <ActivityLaborTab orderNum={s.order_num} />
         ) : shown === 'memos' ? (
           <MemosTab orderNum={s.order_num} />
+        ) : documentsEnabled === null ? (
+          <ActivityIndicator style={styles.tabLoading} color={colors.primary} />
         ) : documentsEnabled ? (
           <DocumentsTab orderNum={s.order_num} paperworkEnabled={paperworkEnabled} />
         ) : (
@@ -342,6 +348,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: spacing.xs,
   },
+  tabLoading: { marginTop: spacing.xl },
   tabBar: {
     flexDirection: 'row',
     gap: spacing.sm,

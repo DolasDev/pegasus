@@ -43,8 +43,8 @@ export function DriverDocumentsCard() {
           shipment&apos;s documents and upload photos or scans. On by default. When off, the tab
           stays in place and tells drivers paperwork has been disabled by your organization, and To
           Do &quot;upload document&quot; tasks show the same message. Office users can still see and
-          upload documents. Separate from &quot;Driver paperwork&quot;, which controls the
-          paperwork-submitted report.
+          upload documents. The &quot;paperwork submitted&quot; report on a trip&apos;s Deliveries
+          tab still follows &quot;Driver paperwork&quot;.
         </CardDescription>
       </CardHeader>
       <CardContent>

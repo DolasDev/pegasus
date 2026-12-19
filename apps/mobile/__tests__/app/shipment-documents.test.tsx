@@ -78,6 +78,8 @@ describe('Shipment detail — documents', () => {
     getDriverMapping.mockResolvedValue(mapping(false))
     const { findByText } = render(<ShipmentDetailScreen />)
     expect(await findByText(DISABLED)).toBeTruthy()
+    // Never mounted (so never fetched) while /me/driver was pending.
+    expect(mockDocumentsTab).not.toHaveBeenCalled()
   })
 
   it('still shows the documents when the mapping call fails', async () => {

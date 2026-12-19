@@ -456,3 +456,21 @@ The customer portal signs a generated document without a third-party signing ser
   act's key and day, so it never builds them itself.
 - **My Trips opens on the first non-empty status** of In-Progress, Accepted, Offered and
   Finalized, else All. Once a chip is tapped, the tap wins.
+
+## Driver Documents tab: the first opt-OUT driver flag, app-only (Steve, 2026-12-18)
+
+- **`operations.driverDocuments` is opt-OUT**: on unless explicitly `false`. Every other driver
+  flag (`driverEtaSubmission`, `driverWeightEntry`, `driverPaperworkSubmit`, `driverMemos`,
+  `driverReadySubmission`) is opt-in and fails closed. Don't copy their `=== true` / `?? false` /
+  `useState(false)` pattern onto this one. Read it through `isDriverDocumentsEnabled`
+  (`!== false`). `/me/driver` reports `driverDocumentsEnabled: true` when there is no user or
+  settings are unreadable. The app treats a missing field as `true` and a failed call as `true`.
+  The shipment screen shows a spinner on the tab while `/me/driver` is pending, so a
+  `?tab=documents` link never fetches documents for a tenant that turned them off.
+- **When off, the tab stays selectable** and shows "Paperwork has been disabled by your
+  organization." The To Do `upload-document` action shows the same message. Upload tasks still
+  appear: turn off the upload rules under Driver To Do rules if a tenant wants them gone.
+- **App-only, not enforced by the API.** The documents routes are shared with office users and
+  can't tell a driver caller apart, so older app builds ignore the setting.
+- **Independent of `driverPaperworkSubmit`.** The trip Deliveries tab's "paperwork submitted"
+  card follows only that setting. Plan: `plans/completed/driver-documents-toggle.md`.
