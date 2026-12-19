@@ -39,6 +39,8 @@ export interface OperationsSettings {
   driverPaperworkSubmit?: boolean | null
   /** Drivers may write order memos to the order's coordinators from the mobile app; opt-in — only `true` enables it. */
   driverMemos?: boolean | null
+  /** Driver app shows shipment documents; opt-OUT — on unless explicitly `false`. */
+  driverDocuments?: boolean | null
   /** Drivers may report their own ready date/location from the mobile app; opt-in — only `true` enables it. */
   driverReadySubmission?: boolean | null
   /** Which store each role's new tasks use; a role with no entry uses legacy. */

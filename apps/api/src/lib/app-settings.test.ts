@@ -20,6 +20,7 @@ import {
   isDriverWeightEnabled,
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
+  isDriverDocumentsEnabled,
   isDriverReadyEnabled,
   type AppSettings,
 } from './app-settings'
@@ -306,5 +307,25 @@ describe('operations.driverMemos', () => {
     const current = AppSettingsSchema.parse({ operations: { driverPaperworkSubmit: true } })
     const next = mergeAppSettings(current, { operations: { driverMemos: true } })
     expect(next.operations).toEqual({ driverPaperworkSubmit: true, driverMemos: true })
+  })
+})
+
+describe('operations.driverDocuments', () => {
+  it.each([undefined, null, true])('is ON when %s — a tenant opts out', (driverDocuments) => {
+    expect(
+      isDriverDocumentsEnabled(AppSettingsSchema.parse({ operations: { driverDocuments } })),
+    ).toBe(true)
+  })
+
+  it('is OFF only when explicitly false', () => {
+    expect(
+      isDriverDocumentsEnabled(AppSettingsSchema.parse({ operations: { driverDocuments: false } })),
+    ).toBe(false)
+  })
+
+  it('is patchable on its own', () => {
+    const current = AppSettingsSchema.parse({ operations: { driverMemos: true } })
+    const next = mergeAppSettings(current, { operations: { driverDocuments: false } })
+    expect(next.operations).toEqual({ driverMemos: true, driverDocuments: false })
   })
 })

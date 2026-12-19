@@ -26,6 +26,11 @@ interface TripsContextValue {
    * the mapping resolves, and when it fails — the API enforces it anyway.
    */
   driverEtaEnabled: boolean
+  /**
+   * Does the driver see shipment documents (tenant opt-out, from /me/driver)?
+   * True until the mapping resolves, and when it fails.
+   */
+  driverDocumentsEnabled: boolean
   /** Visible trips (excludes pending + canceled), sorted by planned start desc. */
   trips: LonghaulTrip[]
   /** Count of trips currently in the Offered status. */
@@ -45,6 +50,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   const [driverId, setDriverId] = useState<number | null>(null)
   const [localDriverId, setLocalDriverId] = useState<number | null>(null)
   const [driverEtaEnabled, setDriverEtaEnabled] = useState(false)
+  const [driverDocumentsEnabled, setDriverDocumentsEnabled] = useState(true)
   const [trips, setTrips] = useState<LonghaulTrip[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -59,6 +65,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       setDriverId(id)
       setLocalDriverId(mapping.localDriverEmployeeId)
       setDriverEtaEnabled(mapping.driverEtaEnabled)
+      setDriverDocumentsEnabled(mapping.driverDocumentsEnabled !== false)
       setMappingResolved(true)
       setMappingFailed(false)
       if (id == null) {
@@ -89,6 +96,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       driverId,
       localDriverId,
       driverEtaEnabled,
+      driverDocumentsEnabled,
       trips,
       offeredCount: trips.filter(isOfferedTrip).length,
       error,
@@ -101,6 +109,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       driverId,
       localDriverId,
       driverEtaEnabled,
+      driverDocumentsEnabled,
       trips,
       error,
       refresh,

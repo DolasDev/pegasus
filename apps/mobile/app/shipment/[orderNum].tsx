@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, Stack } from 'expo-router'
 import { TripStatusBadge } from '../../src/components/TripStatusBadge'
 import { DocumentsTab } from '../../src/components/DocumentsTab'
+import { DocumentsDisabled } from '../../src/components/DocumentsDisabled'
 import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
 import { ActivityLaborTab } from '../../src/components/labor/ActivityLaborTab'
 import { MemosTab } from '../../src/components/memos/MemosTab'
@@ -64,6 +65,9 @@ export default function ShipmentDetailScreen() {
   const [paperworkEnabled, setPaperworkEnabled] = useState(false)
   // Same for order memos (also needs the site's MoveManager to take memos).
   const [memosEnabled, setMemosEnabled] = useState(false)
+  // Documents are opt-OUT: on until /me/driver explicitly says the tenant turned
+  // them off, so a slow or failed call never shows the disabled message.
+  const [documentsEnabled, setDocumentsEnabled] = useState(true)
 
   useEffect(() => {
     let active = true
@@ -73,6 +77,7 @@ export default function ShipmentDetailScreen() {
         setWeightEnabled(m.driverWeightEnabled)
         setPaperworkEnabled(m.driverPaperworkEnabled)
         setMemosEnabled(m.driverMemosEnabled)
+        setDocumentsEnabled(m.driverDocumentsEnabled !== false)
       })
       .catch(() => {})
     return () => {
@@ -246,8 +251,10 @@ export default function ShipmentDetailScreen() {
           <ActivityLaborTab orderNum={s.order_num} />
         ) : shown === 'memos' ? (
           <MemosTab orderNum={s.order_num} />
-        ) : (
+        ) : documentsEnabled ? (
           <DocumentsTab orderNum={s.order_num} paperworkEnabled={paperworkEnabled} />
+        ) : (
+          <DocumentsDisabled />
         )}
       </ScrollView>
       <WeightEntryModal

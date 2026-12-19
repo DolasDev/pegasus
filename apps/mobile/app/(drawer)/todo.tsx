@@ -13,8 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { AddDocumentModal } from '../../src/components/AddDocumentModal'
 import { BlockTaskModal } from '../../src/components/BlockTaskModal'
+import { DOCUMENTS_DISABLED_MESSAGE } from '../../src/components/DocumentsDisabled'
 import { ItineraryEtaModal, type EtaDraft } from '../../src/components/ItineraryEtaModal'
 import { useTasks } from '../../src/context/TasksContext'
+import { useTrips } from '../../src/context/TripsContext'
 import { ItineraryService } from '../../src/services/itineraryService'
 import { TaskService, snoozeUntilTomorrow } from '../../src/services/taskService'
 import type { DriverTask } from '../../src/types/tasks'
@@ -40,6 +42,7 @@ type Upload = { orderNum: number; documentType: string }
 
 export default function TodoScreen() {
   const { tasks, meta, loading, error, enabled, refresh } = useTasks()
+  const { driverDocumentsEnabled } = useTrips()
   const router = useRouter()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
@@ -112,6 +115,10 @@ export default function TodoScreen() {
     const target = task.target
     switch (target.kind) {
       case 'upload-document':
+        if (!driverDocumentsEnabled) {
+          Alert.alert('Documents', DOCUMENTS_DISABLED_MESSAGE)
+          return
+        }
         setUpload({ orderNum: target.orderNum, documentType: target.documentType })
         return
       case 'mark-done':

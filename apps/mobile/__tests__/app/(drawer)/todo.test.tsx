@@ -54,6 +54,11 @@ jest.mock('../../../src/components/ItineraryEtaModal', () => ({
   },
 }))
 
+let mockDocumentsEnabled = true
+jest.mock('../../../src/context/TripsContext', () => ({
+  useTrips: () => ({ driverDocumentsEnabled: mockDocumentsEnabled }),
+}))
+
 const mockRefresh = jest.fn()
 let mockState: {
   tasks: DriverTask[]
@@ -100,6 +105,7 @@ const BOL_TASK: DriverTask = {
 beforeEach(() => {
   jest.clearAllMocks()
   mockRefresh.mockResolvedValue(undefined)
+  mockDocumentsEnabled = true
   mockState = {
     tasks: [DONE_TASK, BOL_TASK],
     meta: META,
@@ -136,6 +142,19 @@ describe('TodoScreen', () => {
     expect(mockModal).toHaveBeenLastCalledWith(
       expect.objectContaining({ visible: true, orderNum: 200, initialType: 'bol' }),
     )
+  })
+
+  it('shows the disabled message instead of the upload modal when documents are off', () => {
+    mockDocumentsEnabled = false
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    const { getByLabelText } = render(<TodoScreen />)
+    fireEvent.press(getByLabelText('Upload the Bill of Lading, order 200'))
+    expect(alert).toHaveBeenCalledWith(
+      'Documents',
+      'Paperwork has been disabled by your organization.',
+    )
+    expect(mockModal).not.toHaveBeenCalledWith(expect.objectContaining({ visible: true }))
+    alert.mockRestore()
   })
 
   it('snoozes until tomorrow', async () => {

@@ -233,6 +233,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverDocumentsEnabled: true,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -254,6 +255,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverDocumentsEnabled: true,
       },
     })
   })
@@ -264,7 +266,27 @@ describe('GET /driver', () => {
     const res = await buildDriverApp('user-1').request('/driver')
     expect(res.status).toBe(200)
     const body = (await res.json()) as { data: Record<string, unknown> }
-    expect(body.data).toMatchObject({ longhaulDriverId: 4231, driverEtaEnabled: false })
+    expect(body.data).toMatchObject({
+      longhaulDriverId: 4231,
+      driverEtaEnabled: false,
+      driverDocumentsEnabled: true,
+    })
+  })
+
+  it('turns documents off only when the tenant explicitly opts out', async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const documents = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data[
+        'driverDocumentsEnabled'
+      ]
+    }
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    expect(await documents()).toBe(true)
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverDocuments: false } } })
+    expect(await documents()).toBe(false)
   })
 
   it("carries the tenant's driver ETA opt-in", async () => {
@@ -354,6 +376,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverDocumentsEnabled: true,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()
