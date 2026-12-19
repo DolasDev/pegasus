@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   chatKeys,
@@ -7,6 +7,7 @@ import {
   markRead,
   postMessage,
   type ChatMessage,
+  type ChatRoomKey,
 } from '@/api/queries/chat'
 import {
   initialThreadState,
@@ -21,8 +22,8 @@ import {
 // the tab is visible (and one immediately when it becomes visible again),
 // paging back, optimistic sends with retry, deletes, and the read cursor.
 //
-// Mount it per room (key the component by order number); it does not reset
-// itself when `orderNum` changes.
+// Mount it per room (key the component by room); it does not reset
+// itself when the room changes.
 // ---------------------------------------------------------------------------
 
 export const THREAD_POLL_MS = 3_000
@@ -45,7 +46,10 @@ function isHidden(): boolean {
   return typeof document !== 'undefined' && document.hidden
 }
 
-export function useChatThread(orderNum: number): ChatThread {
+export function useChatThread(roomKey: ChatRoomKey): ChatThread {
+  const { entityType, entityId } = roomKey
+  // Stable across renders so the effects below run once per room.
+  const room = useMemo<ChatRoomKey>(() => ({ entityType, entityId }), [entityType, entityId])
   const qc = useQueryClient()
   const [state, dispatch] = useReducer(threadReducer, initialThreadState)
   const [error, setError] = useState<unknown>(null)
@@ -62,7 +66,7 @@ export function useChatThread(orderNum: number): ChatThread {
   // First page.
   useEffect(() => {
     let cancelled = false
-    fetchMessages(orderNum, { limit: PAGE_SIZE })
+    fetchMessages(room, { limit: PAGE_SIZE })
       .then((rows) => {
         if (!cancelled) dispatch({ type: 'loaded', rows, pageSize: PAGE_SIZE })
       })
@@ -72,7 +76,7 @@ export function useChatThread(orderNum: number): ChatThread {
     return () => {
       cancelled = true
     }
-  }, [orderNum])
+  }, [room])
 
   const poll = useCallback(async () => {
     const s = stateRef.current
@@ -81,7 +85,7 @@ export function useChatThread(orderNum: number): ChatThread {
     try {
       const newest = newestMessage(s)
       const rows = await fetchMessages(
-        orderNum,
+        room,
         newest ? { after: newest.id, limit: POLL_LIMIT } : { limit: PAGE_SIZE },
       )
       if (rows.length > 0) dispatch({ type: 'newer', rows })
@@ -90,7 +94,7 @@ export function useChatThread(orderNum: number): ChatThread {
     } finally {
       polling.current = false
     }
-  }, [orderNum])
+  }, [room])
 
   // Poll while visible; catch up as soon as the tab comes back.
   useEffect(() => {
@@ -114,9 +118,9 @@ export function useChatThread(orderNum: number): ChatThread {
     const mark = () => {
       if (isHidden() || lastMarked.current === newest.id) return
       lastMarked.current = newest.id
-      markRead(orderNum, newest.createdAt)
+      markRead(room, newest.createdAt)
         .then(() => {
-          void qc.invalidateQueries({ queryKey: chatKeys.room(orderNum) })
+          void qc.invalidateQueries({ queryKey: chatKeys.room(room) })
           refreshLists()
         })
         .catch(() => {
@@ -126,18 +130,18 @@ export function useChatThread(orderNum: number): ChatThread {
     mark()
     document.addEventListener('visibilitychange', mark)
     return () => document.removeEventListener('visibilitychange', mark)
-  }, [newest, orderNum, qc, refreshLists])
+  }, [newest, room, qc, refreshLists])
 
   const deliver = useCallback(
     (clientMessageId: string, body: string) => {
-      postMessage(orderNum, { clientMessageId, body })
+      postMessage(room, { clientMessageId, body })
         .then((row: ChatMessage) => {
           dispatch({ type: 'sent', row })
           refreshLists()
         })
         .catch(() => dispatch({ type: 'sendFailed', clientMessageId }))
     },
-    [orderNum, refreshLists],
+    [room, refreshLists],
   )
 
   const send = useCallback(
@@ -171,12 +175,12 @@ export function useChatThread(orderNum: number): ChatThread {
     if (!oldest) return
     setLoadingOlder(true)
     try {
-      const rows = await fetchMessages(orderNum, { before: oldest.id, limit: PAGE_SIZE })
+      const rows = await fetchMessages(room, { before: oldest.id, limit: PAGE_SIZE })
       dispatch({ type: 'older', rows, pageSize: PAGE_SIZE })
     } finally {
       setLoadingOlder(false)
     }
-  }, [orderNum])
+  }, [room])
 
   const remove = useCallback(
     async (messageId: string) => {

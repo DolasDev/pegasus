@@ -6,6 +6,7 @@
 
 export type ActivityLink =
   | { to: '/messages/shipment/$orderNum'; params: { orderNum: string } }
+  | { to: '/messages/driver/$userId'; params: { userId: string } }
   | { to: '/driver-planning/trips/$tripId'; params: { tripId: string } }
   | { to: '/support/$threadId'; params: { threadId: string } }
 
@@ -20,6 +21,12 @@ export function activityLink(
     // A chat message or a blocked task: the order's conversation, where the
     // office can reach the driver.
     case 'chat.message':
+      // A driver room's message: no order, the driver's room instead.
+      if (data['roomType'] === 'driver') {
+        const userId = id(data['driverUserId'])
+        return userId ? { to: '/messages/driver/$userId', params: { userId } } : null
+      }
+    // falls through
     case 'task.blocked':
     case 'workflow.message': {
       const orderNum = id(data['orderNum'])

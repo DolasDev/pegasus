@@ -6,7 +6,7 @@ import { flushOutbox } from './outbox'
 import { ChatProvider, INBOX_POLL_MS, useChat } from './ChatContext'
 
 jest.mock('../services/chatService', () => ({
-  ChatService: { getMyUserId: jest.fn(), getInbox: jest.fn(), getSummaries: jest.fn() },
+  ChatService: { getMe: jest.fn(), getInbox: jest.fn(), getSummaries: jest.fn() },
 }))
 jest.mock('./outbox', () => ({ flushOutbox: jest.fn() }))
 
@@ -60,7 +60,7 @@ beforeEach(() => {
       },
     } as ReturnType<typeof AppState.addEventListener>
   })
-  svc.getMyUserId.mockReset().mockResolvedValue('u-1')
+  svc.getMe.mockReset().mockResolvedValue({ userId: 'u-1', mappedDriver: true })
   svc.getInbox.mockReset().mockResolvedValue([entry('4242', 2), entry('5150', 5, false)])
   svc.getSummaries.mockReset().mockResolvedValue([])
   flush.mockReset().mockResolvedValue(0)
@@ -75,7 +75,18 @@ describe('ChatProvider', () => {
       jest.advanceTimersByTime(INBOX_POLL_MS * 2)
     })
     expect(svc.getInbox).not.toHaveBeenCalled()
-    expect(svc.getMyUserId).not.toHaveBeenCalled()
+    expect(svc.getMe).not.toHaveBeenCalled()
+  })
+
+  it("counts my Dispatch room before I follow it, but not another driver's room", async () => {
+    const driver = (id: string, unread: number): ChatInboxEntry => ({
+      ...entry('x', unread, false),
+      room: { id: `r-${id}`, entityType: 'driver', entityId: id, lastMessageAt: null },
+    })
+    svc.getInbox.mockResolvedValue([entry('4242', 2), driver('u-1', 3), driver('u-other', 7)])
+    const { getByText } = renderProvider({ enabled: true, accountKey: 't:a' })
+    await waitFor(() => expect(getByText('5')).toBeTruthy())
+    expect(latest.mappedDriver).toBe(true)
   })
 
   it('badges unread across followed rooms only, and polls only in the foreground', async () => {
@@ -135,7 +146,7 @@ describe('ChatProvider', () => {
     await waitFor(() => expect(getByText('2')).toBeTruthy())
     await waitFor(() => expect(latest.myUserId).toBe('u-1'))
 
-    svc.getMyUserId.mockResolvedValue('u-2')
+    svc.getMe.mockResolvedValue({ userId: 'u-2', mappedDriver: true })
     svc.getInbox.mockResolvedValue([])
     rerenderWith({ enabled: true, accountKey: 't:b' })
     await waitFor(() => expect(getByText('0')).toBeTruthy())

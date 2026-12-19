@@ -48,7 +48,10 @@ afterEach(() => {
 describe('useChatThread polling', () => {
   it('polls after the newest message every 3 s, pauses while hidden, and catches up on return', async () => {
     fetchMessages.mockResolvedValueOnce([row])
-    const { result } = renderHook(() => useChatThread(100), { wrapper })
+    const { result } = renderHook(
+      () => useChatThread({ entityType: 'shipment', entityId: '100' }),
+      { wrapper },
+    )
     await act(async () => {
       await Promise.resolve()
     })
@@ -59,7 +62,10 @@ describe('useChatThread polling', () => {
       await vi.advanceTimersByTimeAsync(THREAD_POLL_MS)
     })
     expect(fetchMessages).toHaveBeenCalledTimes(2)
-    expect(fetchMessages).toHaveBeenLastCalledWith(100, { after: 'm-1', limit: 100 })
+    expect(fetchMessages).toHaveBeenLastCalledWith(
+      { entityType: 'shipment', entityId: '100' },
+      { after: 'm-1', limit: 100 },
+    )
 
     hidden = true
     await act(async () => {

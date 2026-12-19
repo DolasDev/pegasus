@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Bell, BellOff, Star } from 'lucide-react'
 import { ApiError } from '@pegasus/api-http'
 import {
+  chatDriverSummariesQueryOptions,
   chatMentionableQueryOptions,
   chatRoomQueryOptions,
   chatSummariesQueryOptions,
   useUpdateChatMembership,
+  type ChatDriver,
+  type ChatRoomKey,
 } from '@/api/queries/chat'
 import { cn } from '@/lib/utils'
 import { displayShipper, formatShortDate, routeLine } from '../format'
@@ -15,37 +18,62 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 
 // ---------------------------------------------------------------------------
-// One move's conversation: header (order, shipper, route, dates, drivers,
-// follow/mute), the thread and the composer. Mount it keyed by order number.
+// One conversation: header, the thread and the composer. A move's header shows
+// the order, shipper, route, dates and drivers; a driver room's header shows the
+// driver and their legacy driver numbers. Mount it keyed by room.
 // ---------------------------------------------------------------------------
 
 type Props = {
-  orderNum: number
+  room: ChatRoomKey
   myUserId: string | null
   isAdmin: boolean
   /** Shown below the list/thread breakpoint to go back to the list. */
   onBack: () => void
 }
 
-function accessMessage(err: unknown): string {
+function accessMessage(err: unknown, isDriverRoom: boolean): string {
   if (err instanceof ApiError) {
-    if (err.status === 403) return 'You don’t have access to this move’s chat.'
-    if (err.status === 404) return 'That order wasn’t found.'
+    if (err.status === 403) {
+      return isDriverRoom
+        ? 'Driver chats are for Operations and the driver.'
+        : 'You don’t have access to this move’s chat.'
+    }
+    if (err.status === 404) {
+      return isDriverRoom
+        ? 'That driver isn’t mapped to a driver login.'
+        : 'That order wasn’t found.'
+    }
     if (err.status === 422)
       return 'Chat needs the legacy database, which isn’t configured for this company.'
   }
   return 'Couldn’t load this conversation. Try again in a moment.'
 }
 
-export function ConversationPane({ orderNum, myUserId, isAdmin, onBack }: Props) {
-  const room = useQuery(chatRoomQueryOptions(orderNum))
+/** "Longhaul #12 · Local #9" for a driver room's header. */
+export function driverNumbers(d: ChatDriver | undefined): string {
+  if (!d) return ''
+  return [
+    d.longhaulDriverId ? `Longhaul #${d.longhaulDriverId}` : null,
+    d.localDriverEmployeeId ? `Local #${d.localDriverEmployeeId}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+export function ConversationPane({ room: key, myUserId, isAdmin, onBack }: Props) {
+  const isDriverRoom = key.entityType === 'driver'
+  const orderNum = isDriverRoom ? null : Number(key.entityId)
+  const room = useQuery(chatRoomQueryOptions(key))
   const mentionable = useQuery({
-    ...chatMentionableQueryOptions(orderNum),
+    ...chatMentionableQueryOptions(key),
     enabled: room.isSuccess,
   })
-  const summary = useQuery(chatSummariesQueryOptions([orderNum]))
-  const thread = useChatThread(orderNum)
-  const membership = useUpdateChatMembership(orderNum)
+  const summary = useQuery(chatSummariesQueryOptions(orderNum == null ? [] : [orderNum]))
+  const driverSummary = useQuery(
+    chatDriverSummariesQueryOptions(isDriverRoom ? [key.entityId] : []),
+  )
+  const thread = useChatThread(key)
+  const membership = useUpdateChatMembership(key)
 
   // Where this visit's "New" line goes: the read cursor as it was on arrival,
   // before this visit advanced it.
@@ -55,6 +83,7 @@ export function ConversationPane({ orderNum, myUserId, isAdmin, onBack }: Props)
   }
 
   const s = summary.data?.find((x) => x.orderNum === orderNum)
+  const driver = driverSummary.data?.find((d) => d.userId === key.entityId)
   const drivers = (mentionable.data ?? []).filter((m) => m.kind === 'driver')
   const following = room.data?.membership?.following ?? false
   const muted = room.data?.membership?.muted ?? false
@@ -66,7 +95,12 @@ export function ConversationPane({ orderNum, myUserId, isAdmin, onBack }: Props)
   ].filter((d): d is [string, string] => d[1] != null)
 
   return (
-    <section className="flex h-full min-w-0 flex-col" aria-label={`Chat for order ${orderNum}`}>
+    <section
+      className="flex h-full min-w-0 flex-col"
+      aria-label={
+        isDriverRoom ? `Driver chat with ${driver?.name ?? 'driver'}` : `Chat for order ${orderNum}`
+      }
+    >
       <header className="flex items-start gap-3 border-b px-4 py-3">
         <button
           type="button"
@@ -76,24 +110,37 @@ export function ConversationPane({ orderNum, myUserId, isAdmin, onBack }: Props)
         >
           <ArrowLeft size={18} />
         </button>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">
-            #{orderNum}
-            {s?.shipperName && (
-              <span className="font-normal"> · {displayShipper(s.shipperName)}</span>
-            )}
-          </h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {[routeLine(s), dates.map(([k, v]) => `${k} ${v}`).join(' · ')]
-              .filter(Boolean)
-              .join('  •  ') || (summary.isError ? 'Move details unavailable' : ' ')}
-          </p>
-          {drivers.length > 0 && (
+        {isDriverRoom ? (
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold">
+              Driver chat
+              {driver && <span className="font-normal"> · {driver.name}</span>}
+            </h2>
+            <p className="truncate text-xs text-muted-foreground">{driverNumbers(driver) || ' '}</p>
             <p className="truncate text-xs text-muted-foreground">
-              Drivers: {drivers.map((d) => d.name).join(', ')}
+              Visible to this driver and Operations only.
             </p>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold">
+              #{orderNum}
+              {s?.shipperName && (
+                <span className="font-normal"> · {displayShipper(s.shipperName)}</span>
+              )}
+            </h2>
+            <p className="truncate text-xs text-muted-foreground">
+              {[routeLine(s), dates.map(([k, v]) => `${k} ${v}`).join(' · ')]
+                .filter(Boolean)
+                .join('  •  ') || (summary.isError ? 'Move details unavailable' : ' ')}
+            </p>
+            {drivers.length > 0 && (
+              <p className="truncate text-xs text-muted-foreground">
+                Drivers: {drivers.map((d) => d.name).join(', ')}
+              </p>
+            )}
+          </div>
+        )}
         {room.isSuccess && (
           <div className="flex shrink-0 gap-1">
             <button
@@ -131,7 +178,7 @@ export function ConversationPane({ orderNum, myUserId, isAdmin, onBack }: Props)
 
       {error ? (
         <p className="p-6 text-sm text-muted-foreground" role="alert">
-          {accessMessage(error)}
+          {accessMessage(error, isDriverRoom)}
         </p>
       ) : !thread.state.loaded ? (
         <p className="p-6 text-sm text-muted-foreground">Loading…</p>

@@ -216,6 +216,14 @@ const messagesRoomRoute = createRoute({
   component: MessagesPage,
 })
 
+// A driver room (plans/completed/eb40b2ae-driver-chat.md): the API admits only that
+// driver and Operations roles, so again no role guard here.
+const messagesDriverRoomRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: '/messages/driver/$userId',
+  component: MessagesPage,
+})
+
 // Help: the support channel. Every signed-in user; the API shows each user only
 // the threads they opened (plans/*/support-channel.md, D9).
 const supportRoute = createRoute({
@@ -661,6 +669,7 @@ const routeTree = rootRoute.addChildren([
     movesDetailRoute,
     messagesRoute,
     messagesRoomRoute,
+    messagesDriverRoomRoute,
     supportRoute,
     supportThreadRoute,
     notificationSettingsRoute,

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import { ChatService, type ChatMessage } from '../services/chatService'
+import { ChatService, type ChatMessage, type RoomKey } from '../services/chatService'
 import {
   addToOutbox,
   deliver,
   isRefusal,
   listOutbox,
   removeFromOutbox,
+  roomFields,
   type OutboxEntry,
 } from './outbox'
 import {
@@ -26,8 +27,8 @@ import {
 // in for document.hidden — RN has no `document`, and a guard written against it
 // would simply never pause.
 //
-// Mount it per room (key the component by order number); it does not reset
-// itself when `orderNum` changes.
+// Mount it per room (key the component by room); it does not reset
+// itself when the room changes.
 // ---------------------------------------------------------------------------
 
 export const THREAD_POLL_MS = 3_000
@@ -51,10 +52,13 @@ function isActive(): boolean {
 }
 
 export function useChatThread(
-  orderNum: number,
+  roomKey: RoomKey,
   myUserId: string | null,
   onChanged?: () => void,
 ): ChatThread {
+  const { entityType, entityId } = roomKey
+  // Stable across renders so the effects below run once per room.
+  const room = useMemo<RoomKey>(() => ({ entityType, entityId }), [entityType, entityId])
   const [state, dispatch] = useReducer(threadReducer, initialThreadState)
   const [error, setError] = useState<unknown>(null)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -69,7 +73,7 @@ export function useChatThread(
   // First page.
   useEffect(() => {
     let cancelled = false
-    ChatService.getMessages(orderNum, { limit: PAGE_SIZE })
+    ChatService.getMessages(room, { limit: PAGE_SIZE })
       .then((rows) => {
         if (!cancelled) dispatch({ type: 'loaded', rows, pageSize: PAGE_SIZE })
       })
@@ -79,21 +83,21 @@ export function useChatThread(
     return () => {
       cancelled = true
     }
-  }, [orderNum])
+  }, [room])
 
   // Sends one pending message and records the outcome. Without a user id
   // (still resolving) it is sent but not persisted.
   const send1 = useCallback(
     (p: PendingMessage) => {
       const entry: OutboxEntry = {
-        orderNum,
+        ...roomFields(room),
         clientMessageId: p.clientMessageId,
         body: p.body,
         createdAt: p.createdAt,
       }
       const attempt = myUserId
         ? deliver(myUserId, entry)
-        : ChatService.postMessage(orderNum, { clientMessageId: p.clientMessageId, body: p.body })
+        : ChatService.postMessage(room, { clientMessageId: p.clientMessageId, body: p.body })
       attempt
         .then((row: ChatMessage) => {
           dispatch({ type: 'sent', row })
@@ -107,14 +111,14 @@ export function useChatThread(
           }),
         )
     },
-    [orderNum, myUserId, changed],
+    [room, myUserId, changed],
   )
 
   // Sends left in the outbox from an earlier visit go out again on open.
   useEffect(() => {
     if (!myUserId) return
     let cancelled = false
-    listOutbox(myUserId, orderNum)
+    listOutbox(myUserId, room)
       .then((entries) => {
         if (cancelled || entries.length === 0) return
         const restored: PendingMessage[] = entries.map((e) => ({
@@ -130,7 +134,7 @@ export function useChatThread(
     return () => {
       cancelled = true
     }
-  }, [orderNum, myUserId, send1])
+  }, [room, myUserId, send1])
 
   const poll = useCallback(async () => {
     const s = stateRef.current
@@ -139,7 +143,7 @@ export function useChatThread(
     try {
       const newest = newestMessage(s)
       const rows = await ChatService.getMessages(
-        orderNum,
+        room,
         newest ? { after: newest.id, limit: POLL_LIMIT } : { limit: PAGE_SIZE },
       )
       if (rows.length > 0) dispatch({ type: 'newer', rows })
@@ -148,7 +152,7 @@ export function useChatThread(
     } finally {
       polling.current = false
     }
-  }, [orderNum])
+  }, [room])
 
   // Poll in the foreground; on return, catch up and resend what was queued.
   useEffect(() => {
@@ -178,7 +182,7 @@ export function useChatThread(
     const mark = () => {
       if (!isActive() || lastMarked.current === newest.id) return
       lastMarked.current = newest.id
-      ChatService.markRead(orderNum, newest.createdAt)
+      ChatService.markRead(room, newest.createdAt)
         .then(() => changed())
         .catch(() => {
           lastMarked.current = null
@@ -189,7 +193,7 @@ export function useChatThread(
       if (next === 'active') mark()
     })
     return () => sub.remove()
-  }, [newest, orderNum, changed])
+  }, [newest, room, changed])
 
   const send = useCallback(
     (body: string) => {
@@ -203,7 +207,7 @@ export function useChatThread(
       // Into the outbox BEFORE the POST, so a kill mid-request loses nothing.
       const queued = myUserId
         ? addToOutbox(myUserId, {
-            orderNum,
+            ...roomFields(room),
             clientMessageId: p.clientMessageId,
             body,
             createdAt: p.createdAt,
@@ -211,7 +215,7 @@ export function useChatThread(
         : Promise.resolve()
       void queued.then(() => send1(p))
     },
-    [orderNum, myUserId, send1],
+    [room, myUserId, send1],
   )
 
   const retry = useCallback(
@@ -237,12 +241,12 @@ export function useChatThread(
     if (!oldest) return
     setLoadingOlder(true)
     try {
-      const rows = await ChatService.getMessages(orderNum, { before: oldest.id, limit: PAGE_SIZE })
+      const rows = await ChatService.getMessages(room, { before: oldest.id, limit: PAGE_SIZE })
       dispatch({ type: 'older', rows, pageSize: PAGE_SIZE })
     } finally {
       setLoadingOlder(false)
     }
-  }, [orderNum])
+  }, [room])
 
   const remove = useCallback(
     async (messageId: string) => {

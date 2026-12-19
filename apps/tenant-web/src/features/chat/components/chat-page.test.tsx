@@ -35,7 +35,7 @@ import {
   searchedOrderNum,
 } from './ConversationList'
 import { ConversationPane } from './ConversationPane'
-import { parseOrderParam } from '@/routes/messages'
+import { parseOrderParam, parseRoomParams } from '@/routes/messages'
 
 function wrap(ui: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -163,7 +163,9 @@ describe('ConversationList', () => {
     expect(await screen.findByText(/Smith, John/)).toBeInTheDocument()
     expect(screen.getByText('Austin, TX → Denver, CO')).toBeInTheDocument()
     expect(screen.getByLabelText('3 unread')).toBeInTheDocument()
-    expect(calls.map((c) => c.path)).toContain('/api/v1/chat/inbox?filter=all')
+    expect(calls.map((c) => c.path)).toContain(
+      '/api/v1/chat/inbox?filter=all&types=shipment,driver',
+    )
     expect(calls.filter((c) => c.path.startsWith('/api/v1/chat/summaries'))).toHaveLength(1)
     expect(calls.find((c) => c.path.startsWith('/api/v1/chat/summaries'))?.path).toBe(
       '/api/v1/chat/summaries?entityType=shipment&ids=100,200',
@@ -174,8 +176,12 @@ describe('ConversationList', () => {
     handler = (path) => (path.startsWith('/api/v1/chat/inbox') ? [entry(100)] : [])
     wrap(<ConversationList isEmployee={false} selected={null} onOpen={() => {}} />)
     await screen.findByText('#100')
-    expect(calls.some((c) => c.path === '/api/v1/chat/inbox?filter=following')).toBe(true)
-    expect(calls.some((c) => c.path === '/api/v1/chat/inbox?filter=all')).toBe(false)
+    expect(
+      calls.some((c) => c.path === '/api/v1/chat/inbox?filter=following&types=shipment,driver'),
+    ).toBe(true)
+    expect(
+      calls.some((c) => c.path === '/api/v1/chat/inbox?filter=all&types=shipment,driver'),
+    ).toBe(false)
   })
 
   it('opens a typed order number that has no conversation yet', async () => {
@@ -186,7 +192,7 @@ describe('ConversationList', () => {
       target: { value: '#777' },
     })
     fireEvent.click(await screen.findByText('Open chat for order #777'))
-    expect(onOpen).toHaveBeenCalledWith(777)
+    expect(onOpen).toHaveBeenCalledWith({ entityType: 'shipment', entityId: '777' })
   })
 
   it('opens a listed conversation when clicked', async () => {
@@ -194,7 +200,7 @@ describe('ConversationList', () => {
     const onOpen = vi.fn()
     wrap(<ConversationList isEmployee selected={null} onOpen={onOpen} />)
     fireEvent.click(await screen.findByText('#100'))
-    expect(onOpen).toHaveBeenCalledWith(100)
+    expect(onOpen).toHaveBeenCalledWith({ entityType: 'shipment', entityId: '100' })
   })
 })
 
@@ -253,7 +259,14 @@ describe('ConversationPane', () => {
   }
 
   const renderPane = () =>
-    wrap(<ConversationPane orderNum={100} myUserId="me" isAdmin={false} onBack={() => {}} />)
+    wrap(
+      <ConversationPane
+        room={{ entityType: 'shipment', entityId: '100' }}
+        myUserId="me"
+        isAdmin={false}
+        onBack={() => {}}
+      />,
+    )
 
   it('shows the header, my messages as mine, mentions of me, and the New line', async () => {
     handler = api()
@@ -361,5 +374,113 @@ describe('ConversationPane', () => {
       expect(put?.init?.method).toBe('PUT')
       expect(JSON.parse(String(put?.init?.body))).toEqual({ following: false })
     })
+  })
+})
+
+// ── driver rooms (plans/completed/eb40b2ae-driver-chat.md) ────────────────────────
+
+const DRV = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+const driverRow = {
+  userId: DRV,
+  name: 'Dan Driver',
+  longhaulDriverId: 12,
+  localDriverEmployeeId: null,
+}
+
+function driverEntry(extra: Partial<ChatInboxEntry> = {}): ChatInboxEntry {
+  const e = entry(1, extra)
+  return { ...e, room: { ...e.room, id: 'r-drv', entityType: 'driver', entityId: DRV } }
+}
+
+describe('driver rooms', () => {
+  it('parses driver and shipment room URLs', () => {
+    expect(parseRoomParams({ userId: DRV.toUpperCase() })).toEqual({
+      entityType: 'driver',
+      entityId: DRV,
+    })
+    expect(parseRoomParams({ userId: 'nope' })).toBeNull()
+    expect(parseRoomParams({ orderNum: '100' })).toEqual({
+      entityType: 'shipment',
+      entityId: '100',
+    })
+    expect(parseRoomParams({})).toBeNull()
+  })
+
+  it('matches driver rooms by driver name in search', () => {
+    const names = new Map([[DRV, 'Dan Driver']])
+    expect(filterEntries([driverEntry(), entry(100)], 'all', 'dan', new Map(), names)).toHaveLength(
+      1,
+    )
+  })
+
+  it('lists a driver room by driver name, and opens it', async () => {
+    handler = (path) => {
+      if (path.startsWith('/api/v1/chat/inbox')) return [driverEntry(), entry(100)]
+      if (path.startsWith('/api/v1/chat/summaries?entityType=driver')) return [driverRow]
+      return []
+    }
+    const onOpen = vi.fn()
+    wrap(<ConversationList isEmployee isOperations selected={null} onOpen={onOpen} />)
+    fireEvent.click(await screen.findByText('Dan Driver'))
+    expect(onOpen).toHaveBeenCalledWith({ entityType: 'driver', entityId: DRV })
+    // driver ids never go to the order summaries (a legacy read)
+    expect(
+      calls.find((c) => c.path.startsWith('/api/v1/chat/summaries?entityType=shipment'))?.path,
+    ).toBe('/api/v1/chat/summaries?entityType=shipment&ids=100')
+  })
+
+  it('shows a driver their own room as "Dispatch"', async () => {
+    handler = (path) => (path.startsWith('/api/v1/chat/inbox') ? [driverEntry()] : [])
+    wrap(<ConversationList isEmployee={false} selected={null} onOpen={() => {}} />)
+    expect(await screen.findByText('Dispatch')).toBeInTheDocument()
+  })
+
+  it('lets Operations start a driver chat from the picker; others see no picker', async () => {
+    handler = (path) => {
+      if (path === '/api/v1/chat/drivers') return [driverRow]
+      return []
+    }
+    const onOpen = vi.fn()
+    const { unmount } = wrap(
+      <ConversationList isEmployee isOperations selected={null} onOpen={onOpen} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /New driver chat/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Dan Driver' }))
+    expect(onOpen).toHaveBeenCalledWith({ entityType: 'driver', entityId: DRV })
+    unmount()
+
+    wrap(<ConversationList isEmployee selected={null} onOpen={() => {}} />)
+    expect(screen.queryByRole('button', { name: /New driver chat/ })).toBeNull()
+  })
+
+  it('heads a driver room with the driver, and explains a 403', async () => {
+    handler = (path) => {
+      if (path === `/api/v1/chat/rooms/driver/${DRV}`) {
+        return {
+          room: { id: 'r-drv', entityType: 'driver', entityId: DRV, lastMessageAt: null },
+          membership: null,
+          unreadCount: 0,
+        }
+      }
+      if (path.startsWith('/api/v1/chat/summaries?entityType=driver')) return [driverRow]
+      return []
+    }
+    const room = { entityType: 'driver' as const, entityId: DRV }
+    const { unmount } = wrap(
+      <ConversationPane room={room} myUserId="me" isAdmin={false} onBack={() => {}} />,
+    )
+    expect(await screen.findByText(/Dan Driver/)).toBeInTheDocument()
+    expect(screen.getByText('Longhaul #12')).toBeInTheDocument()
+    expect(calls.some((c) => c.path.includes('entityType=shipment'))).toBe(false)
+    unmount()
+
+    handler = (path) => {
+      if (path.startsWith('/api/v1/chat/rooms/')) throw new ApiError('no', 'CHAT_FORBIDDEN', 403)
+      return []
+    }
+    wrap(<ConversationPane room={room} myUserId="me" isAdmin={false} onBack={() => {}} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Driver chats are for Operations and the driver.',
+    )
   })
 })

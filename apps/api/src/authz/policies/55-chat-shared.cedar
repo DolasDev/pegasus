@@ -1,7 +1,8 @@
 // move chat (shared): every authenticated tenant user may read and post in move
 // chat rooms, regardless of role. Which rooms is NOT decided here: the handler
-// (handlers/chat.ts, lib/chat-access.ts) lets employees into every room and
-// driver-scoped logins only into the moves they are assigned to.
+// (handlers/chat.ts, lib/chat-access.ts) lets employees into every move room and
+// driver-scoped logins only into the moves they are assigned to; a driver room
+// admits only that driver and Operations roles.
 //
 // Chat is mounted on the Cognito-only tenant router, so the API clients and
 // service accounts this unconstrained principal also matches can't reach it.

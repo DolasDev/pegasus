@@ -1,6 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { ApiError } from '@pegasus/api-http'
-import { ChatService, type ChatMessage } from '../services/chatService'
+import {
+  ChatService,
+  sameRoom,
+  shipmentRoom,
+  type ChatMessage,
+  type RoomKey,
+} from '../services/chatService'
 import { logger } from '../utils/logger'
 
 // ---------------------------------------------------------------------------
@@ -20,7 +26,10 @@ import { logger } from '../utils/logger'
 // ---------------------------------------------------------------------------
 
 export type OutboxEntry = {
-  orderNum: number
+  /** The room. Entries queued by builds before driver rooms have only `orderNum`. */
+  room?: RoomKey
+  /** Legacy: a shipment room's order number (see entryRoom). */
+  orderNum?: number
   clientMessageId: string
   body: string
   createdAt: string
@@ -68,10 +77,28 @@ function update(userId: string, fn: (entries: OutboxEntry[]) => OutboxEntry[]): 
   })
 }
 
-export function listOutbox(userId: string, orderNum?: number): Promise<OutboxEntry[]> {
+/**
+ * The room fields to store on a new entry. A shipment room also keeps the
+ * legacy `orderNum`, so a downgraded build can still send what was queued.
+ */
+export function roomFields(room: RoomKey): Pick<OutboxEntry, 'room' | 'orderNum'> {
+  return room.entityType === 'shipment' ? { room, orderNum: Number(room.entityId) } : { room }
+}
+
+/** The room an entry belongs to, including entries written by older builds. */
+export function entryRoom(e: OutboxEntry): RoomKey | null {
+  if (e.room) return e.room
+  return typeof e.orderNum === 'number' ? shipmentRoom(e.orderNum) : null
+}
+
+export function listOutbox(userId: string, room?: RoomKey): Promise<OutboxEntry[]> {
   return serial(async () => {
     const all = await read(userId)
-    return orderNum == null ? all : all.filter((e) => e.orderNum === orderNum)
+    if (!room) return all
+    return all.filter((e) => {
+      const r = entryRoom(e)
+      return r != null && sameRoom(r, room)
+    })
   })
 }
 
@@ -110,8 +137,14 @@ export function isRefusal(error: unknown): boolean {
  * its view.
  */
 export async function deliver(userId: string, entry: OutboxEntry): Promise<ChatMessage> {
+  const room = entryRoom(entry)
+  if (!room) {
+    // Unreadable record: drop it rather than retrying forever.
+    await removeFromOutbox(userId, entry.clientMessageId)
+    throw new Error('Chat outbox entry has no room')
+  }
   try {
-    const row = await ChatService.postMessage(entry.orderNum, {
+    const row = await ChatService.postMessage(room, {
       clientMessageId: entry.clientMessageId,
       body: entry.body,
     })

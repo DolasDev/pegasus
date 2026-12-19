@@ -7,6 +7,8 @@ and post to it. It works from a standalone Teams/Slack-style page in tenant-web 
 it in a later phase.
 **Status:** Phases 0–2 DONE and in prod (#866 `034053c6` 2026-10-19; #867 `79047c01` 2026-10-20). Phase 3 (driver app) built 2026-10-20 on `feat/move-chat-app`. Next is Phase 4 (movemanager desktop), which needs its own approved plan.
 
+**Driver rooms (2026-12-19):** a second room kind, one per mapped driver (that driver + Operations roles only), was added on top of this design. See `plans/*/driver-chat.md`.
+
 ---
 
 ## Resume here

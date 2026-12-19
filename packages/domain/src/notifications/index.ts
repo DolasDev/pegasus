@@ -22,6 +22,7 @@ export const NOTIFICATION_TYPES = [
   'trip.assigned',
   'move.assigned',
   'chat.mention',
+  'chat.driver_message',
   'staff.message',
   'task.blocked',
   'workflow.message',
@@ -39,6 +40,12 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
   'trip.assigned': { label: 'A trip is assigned to you', defaultChannel: 'push' },
   'move.assigned': { label: 'A move is assigned to you', defaultChannel: 'push' },
   'chat.mention': { label: 'Someone @mentions you in a move chat', defaultChannel: 'push' },
+  // A driver wrote in their driver room and no Operations user follows it yet
+  // (plans/*/driver-chat.md D4). Listed for Operations roles only.
+  'chat.driver_message': {
+    label: 'A driver writes to dispatch and nobody has picked it up',
+    defaultChannel: 'push',
+  },
   'staff.message': { label: 'The office sends you a message', defaultChannel: 'push' },
   // Andon: a stopped task should be heard, so this pushes by default. A driver's
   // To Do task, or (task queue 3c) any cloud task a Workflow or user blocks.

@@ -330,6 +330,20 @@ describe('setupNotificationTapHandler', () => {
     expect(navigate).toHaveBeenCalledWith('/chat/4242')
   })
 
+  it("opens a Dispatch-room chat.message tap on the driver's own room", () => {
+    const navigate = jest.fn()
+    setupNotificationTapHandler(navigate)
+    lastListener()(
+      responseWith({
+        type: 'chat.message',
+        roomType: 'driver',
+        driverUserId: 'u-1',
+        messageId: 'm',
+      }),
+    )
+    expect(navigate).toHaveBeenCalledWith('/chat/driver/u-1')
+  })
+
   it('falls back to Messages for a chat.message tap with no orderNum', () => {
     const navigate = jest.fn()
     setupNotificationTapHandler(navigate)

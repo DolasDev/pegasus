@@ -26,10 +26,12 @@ const SUMMARY_TTL_MS = 10 * 60_000
 type ChatContextValue = {
   /** The caller's TenantUser id; null until /me/driver answers. */
   myUserId: string | null
+  /** A longhaul or local driver id is set on my login: I have a Dispatch room. */
+  mappedDriver: boolean
   inbox: ChatInboxEntry[]
   inboxLoaded: boolean
   inboxError: boolean
-  /** Unread messages across followed rooms — the drawer badge. */
+  /** Unread messages across followed rooms and my Dispatch room — the drawer badge. */
   unreadTotal: number
   refreshInbox: () => Promise<void>
   summaries: Record<number, ChatSummary>
@@ -53,6 +55,7 @@ export function ChatProvider({
   children: React.ReactNode
 }) {
   const [myUserId, setMyUserId] = useState<string | null>(null)
+  const [mappedDriver, setMappedDriver] = useState(false)
   const [inbox, setInbox] = useState<ChatInboxEntry[]>([])
   const [inboxLoaded, setInboxLoaded] = useState(false)
   const [inboxError, setInboxError] = useState(false)
@@ -66,6 +69,7 @@ export function ChatProvider({
 
   useEffect(() => {
     setMyUserId(null)
+    setMappedDriver(false)
     setInbox([])
     setInboxLoaded(false)
     setInboxError(false)
@@ -76,9 +80,11 @@ export function ChatProvider({
   useEffect(() => {
     if (account == null) return
     let cancelled = false
-    ChatService.getMyUserId()
-      .then((id) => {
-        if (!cancelled) setMyUserId(id)
+    ChatService.getMe()
+      .then((me) => {
+        if (cancelled) return
+        setMyUserId(me.userId)
+        setMappedDriver(me.mappedDriver)
       })
       .catch((error: unknown) => logger.warn('Chat: could not resolve my user id', error))
     return () => {
@@ -165,12 +171,19 @@ export function ChatProvider({
     [account],
   )
 
-  const unreadTotal = inbox.reduce((sum, e) => sum + (e.following ? e.unreadCount : 0), 0)
+  // Followed move rooms, plus MY Dispatch room even before I follow it (the
+  // office wrote first). Other drivers' rooms aren't listed here, so they
+  // don't count.
+  const unreadTotal = inbox.reduce((sum, e) => {
+    const counts = e.room.entityType === 'driver' ? e.room.entityId === myUserId : e.following
+    return sum + (counts ? e.unreadCount : 0)
+  }, 0)
 
   return (
     <ChatContext.Provider
       value={{
         myUserId,
+        mappedDriver,
         inbox,
         inboxLoaded,
         inboxError,

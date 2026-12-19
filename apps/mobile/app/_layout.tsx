@@ -98,6 +98,10 @@ function RootLayoutNav() {
               options={{ ...detailHeader, title: 'Shipment' }}
             />
             <Stack.Screen name="chat/[orderNum]" options={{ ...detailHeader, title: 'Chat' }} />
+            <Stack.Screen
+              name="chat/driver/[userId]"
+              options={{ ...detailHeader, title: 'Chat' }}
+            />
             <Stack.Screen name="settings" options={{ ...detailHeader, title: 'Settings' }} />
             <Stack.Screen
               name="notification-settings"

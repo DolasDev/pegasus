@@ -1,8 +1,11 @@
 // ---------------------------------------------------------------------------
 // Chat bounded context
 //
-// Internal, per-move chat: every tenant employee and the drivers assigned to a
-// move can read and post in that move's room. These are the pure rules — which
+// Internal chat. Two room kinds:
+//   • shipment — per move: every tenant employee and the drivers assigned to
+//     the move can read and post (plans/in-progress/move-chat-api.md);
+//   • driver — per mapped driver: that driver and the Operations roles only
+//     (plans/completed/eb40b2ae-driver-chat.md). These are the pure rules — which
 // rooms exist, what a valid message is, who counts as an employee, and who gets
 // a push when someone posts. Persistence, access checks against the legacy
 // database, and delivery live in the API layer.
@@ -18,10 +21,11 @@ import { DomainError } from '../shared/errors'
 // ---------------------------------------------------------------------------
 
 /**
- * What a room can be attached to. v1 is legacy orders only (D3); the storage is
- * polymorphic so cloud `move` rooms can be added without a migration.
+ * What a room can be attached to: a legacy order (`shipment`, keyed by
+ * `order_num`) or a driver (`driver`, keyed by the driver's TenantUser id).
+ * The storage is polymorphic, so new kinds need no migration.
  */
-export const CHAT_ENTITY_TYPES = ['shipment'] as const
+export const CHAT_ENTITY_TYPES = ['shipment', 'driver'] as const
 export type ChatEntityType = (typeof CHAT_ENTITY_TYPES)[number]
 
 export interface ChatRoomRef {
@@ -32,14 +36,23 @@ export interface ChatRoomRef {
 /** Largest value a SQL Server `int` order number can hold. */
 const MAX_ORDER_NUM = 2_147_483_647
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /**
  * Validates a room reference from a URL. A shipment is keyed by its legacy
- * `order_num`: a positive int with no leading zeros, so one order has exactly
- * one spelling and therefore exactly one room.
+ * `order_num`: a positive int with no leading zeros. A driver room is keyed by
+ * the driver's TenantUser id, a UUID, lower-cased. Either way one subject has
+ * exactly one spelling and therefore exactly one room.
  */
 export function parseChatRoomRef(entityType: string, entityId: string): ChatRoomRef {
   if (!(CHAT_ENTITY_TYPES as readonly string[]).includes(entityType)) {
     throw new DomainError(`Chat is not available for "${entityType}"`, 'CHAT_UNSUPPORTED_ENTITY')
+  }
+  if (entityType === 'driver') {
+    if (!UUID.test(entityId)) {
+      throw new DomainError(`"${entityId}" is not a valid driver id`, 'CHAT_INVALID_ENTITY_ID')
+    }
+    return { entityType: 'driver', entityId: entityId.toLowerCase() }
   }
   if (!/^[1-9]\d{0,9}$/.test(entityId) || Number(entityId) > MAX_ORDER_NUM) {
     throw new DomainError(`"${entityId}" is not a valid order number`, 'CHAT_INVALID_ENTITY_ID')
@@ -145,6 +158,32 @@ export function resolveChatScope(roleNames: readonly string[]): ChatScope {
   return roleNames.some((r) => r !== DRIVER_ROLE) ? 'employee' : 'driver'
 }
 
+/**
+ * A login is a mapped driver when an admin has set either legacy driver id on
+ * it. 0 is the legacy "unassigned" id and does not count. Only mapped drivers
+ * have a driver room.
+ */
+export function isMappedDriver(ids: {
+  longhaulDriverId: number | null
+  localDriverEmployeeId: number | null
+}): boolean {
+  return !!ids.longhaulDriverId || !!ids.localDriverEmployeeId
+}
+
+/**
+ * Who may use a driver's room: Operations users (any driver room, `ops`) and
+ * the driver themself (`self`). Every other caller — other drivers and
+ * non-Operations employees alike — gets null. Unlike shipment rooms, being an
+ * employee is not enough.
+ */
+export function driverRoomAccess(
+  caller: { userId: string; isOperations: boolean },
+  subjectUserId: string,
+): 'ops' | 'self' | null {
+  if (caller.isOperations) return 'ops'
+  return caller.userId === subjectUserId ? 'self' : null
+}
+
 // ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------
@@ -188,6 +227,24 @@ export function chatPushContent(input: {
   const author = input.authorName.trim() || 'a teammate'
   return {
     title: `#${input.orderNum}`,
+    body: input.mentioned ? `${author} mentioned you` : `New message from ${author}`,
+  }
+}
+
+/**
+ * Push copy for a driver-room message. The driver sees it as coming from
+ * "Dispatch"; the office sees which driver's room it is. Never the text.
+ */
+export function driverChatPushContent(input: {
+  driverName: string
+  authorName: string
+  mentioned: boolean
+  recipientIsDriver: boolean
+}): { title: string; body: string } {
+  const author = input.authorName.trim() || 'a teammate'
+  const driver = input.driverName.trim() || 'a driver'
+  return {
+    title: input.recipientIsDriver ? 'Dispatch' : `Driver chat · ${driver}`,
     body: input.mentioned ? `${author} mentioned you` : `New message from ${author}`,
   }
 }

@@ -27,6 +27,7 @@ import {
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import { supportEnabled } from '../lib/support-alert'
+import { hasOperationsRole } from '../lib/longhaul-read-scope'
 import { getAppSettings, isDriverPaperworkEnabled } from '../lib/app-settings'
 import { AUTHOR_SELECT, displayName } from '../repositories/chat.repository'
 
@@ -210,9 +211,13 @@ async function preferenceList(c: Context<AppEnv>, userId: string) {
   const paperworkOn = await getAppSettings(c.get('db'), c.get('tenantId'))
     .then(isDriverPaperworkEnabled)
     .catch(() => false)
+  const isOperations = hasOperationsRole(c.get('principal')?.roleNames ?? [])
   const listed = NOTIFICATION_TYPES.filter(
     (t) =>
-      (t !== 'support.reply' || supportEnabled()) && (t !== 'paperwork.received' || paperworkOn),
+      (t !== 'support.reply' || supportEnabled()) &&
+      (t !== 'paperwork.received' || paperworkOn) &&
+      // Only Operations users ever get it (driver rooms' office side).
+      (t !== 'chat.driver_message' || isOperations),
   )
   return listed.map((type: NotificationType) => {
     const own = chosen.get(type)

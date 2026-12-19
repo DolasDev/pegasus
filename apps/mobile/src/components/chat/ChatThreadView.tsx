@@ -17,14 +17,15 @@ import { useChat } from '../../chat/ChatContext'
 import { useChatThread } from '../../chat/useChatThread'
 import type { PendingMessage } from '../../chat/thread-state'
 import { dayKey, dayLabel, formatClock, initials } from '../../chat/format'
-import type { ChatMessage } from '../../services/chatService'
+import type { ChatMessage, RoomKey } from '../../services/chatService'
 import { borderRadius, colors, fontSize, spacing } from '../../theme/colors'
 
 // ---------------------------------------------------------------------------
-// One move's conversation, laid out like a phone's texting app: bubbles (mine
-// on the right), day dividers, older history on scroll-up, and a composer
-// pinned above the keyboard. Used full-screen (app/chat/[orderNum].tsx) and as
-// the shipment screen's Chat tab — never inside a ScrollView, because the
+// One conversation (a move's, or the driver's Dispatch room), laid out like a
+// phone's texting app: bubbles (mine on the right), day dividers, older history
+// on scroll-up, and a composer pinned above the keyboard. Used full-screen
+// (app/chat/[orderNum].tsx, app/chat/driver/[userId].tsx) and as the shipment
+// screen's Chat tab — never inside a ScrollView, because the
 // inverted FlatList owns scrolling.
 //
 // Mentions in received messages render as "@Name"; this composer has no @
@@ -66,16 +67,20 @@ export function buildRows(
   return out
 }
 
-function errorText(error: unknown): string {
+function errorText(error: unknown, room: RoomKey): string {
+  const isDriverRoom = room.entityType === 'driver'
   if (error instanceof ApiError && error.status === 403)
-    return 'This move’s chat isn’t open to you.'
-  if (error instanceof ApiError && error.status === 404) return 'Order not found.'
+    return isDriverRoom
+      ? 'Dispatch chat needs your login linked to a driver number. Ask the office.'
+      : 'This move’s chat isn’t open to you.'
+  if (error instanceof ApiError && error.status === 404)
+    return isDriverRoom ? 'Chat not found.' : 'Order not found.'
   return 'Couldn’t load messages. Check your connection and try again.'
 }
 
-export function ChatThreadView({ orderNum }: { orderNum: number }) {
+export function ChatThreadView({ room }: { room: RoomKey }) {
   const { myUserId, refreshInbox } = useChat()
-  const thread = useChatThread(orderNum, myUserId, () => void refreshInbox())
+  const thread = useChatThread(room, myUserId, () => void refreshInbox())
   const { state } = thread
   const [draft, setDraft] = useState('')
 
@@ -107,7 +112,7 @@ export function ChatThreadView({ orderNum }: { orderNum: number }) {
   if (thread.error) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.emptyText}>{errorText(thread.error)}</Text>
+        <Text style={styles.emptyText}>{errorText(thread.error, room)}</Text>
       </View>
     )
   }

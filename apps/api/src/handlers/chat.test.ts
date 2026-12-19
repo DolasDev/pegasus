@@ -646,6 +646,204 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
     expect(await codeOf(down)).toBe('LEGACY_UNAVAILABLE')
   })
 
+  // ── driver rooms (plans/completed/eb40b2ae-driver-chat.md) ───────────────────────
+
+  const droom = (who: string) => `/chat/rooms/driver/${U[who]!.id}`
+  async function dpost(who: string, subject: string, body: string, clientMessageId = cid()) {
+    return appAs(who).request(`${droom(subject)}/messages`, json({ clientMessageId, body }))
+  }
+
+  it('Operations and the driver use the driver room; nobody else does', async () => {
+    expect((await dpost('ops', 'driver', 'Call me when you are loaded')).status).toBe(201)
+    expect((await dpost('driver', 'driver', 'Will do')).status).toBe(201)
+    expect((await dpost('admin', 'driver', 'Thanks')).status).toBe(201)
+
+    const msgs = await data<Msg[]>(await appAs('driver').request(`${droom('driver')}/messages`))
+    expect(msgs.map((m) => m.body)).toEqual(['Call me when you are loaded', 'Will do', 'Thanks'])
+
+    // a non-Operations employee and another driver are refused on every route
+    for (const who of ['sales', 'otherDriver']) {
+      const app = appAs(who)
+      expect((await app.request(droom('driver'))).status).toBe(403)
+      expect((await app.request(`${droom('driver')}/messages`)).status).toBe(403)
+      expect((await app.request(`${droom('driver')}/mentionable`)).status).toBe(403)
+      expect((await app.request(`${droom('driver')}/read`, json({}))).status).toBe(403)
+      expect(
+        (await app.request(`${droom('driver')}/membership`, json({ muted: true }, 'PUT'))).status,
+      ).toBe(403)
+      expect((await dpost(who, 'driver', 'let me in')).status).toBe(403)
+    }
+    // another tenant can't even see the room exists
+    const other = await appAs('outsider').request(`${droom('driver')}/messages`)
+    expect(other.status).toBe(404)
+    expect((await dpost('outsider', 'driver', 'hi')).status).toBe(404)
+  })
+
+  it('refuses outsiders before a driver room exists, too', async () => {
+    for (const who of ['sales', 'otherDriver']) {
+      expect((await appAs(who).request(`${droom('localDriver')}/messages`)).status).toBe(403)
+      expect((await appAs(who).request(droom('localDriver'))).status).toBe(403)
+    }
+    // the driver themself polls their room before anyone wrote: empty, not an error
+    const own = await appAs('localDriver').request(`${droom('localDriver')}/messages`)
+    expect(await data<Msg[]>(own)).toEqual([])
+  })
+
+  it("alerts Operations users without the app through the Activity feed on a driver's first message", async () => {
+    await db.deviceToken.deleteMany({ where: { userId: U['admin']!.id } })
+    await dpost('driver', 'driver', 'Need a lumper at the dock')
+    const rows = await db.notification.findMany({
+      where: { tenantId: tenantA, type: 'chat.driver_message' },
+    })
+    const byId = new Map(Object.entries(U).map(([k, u]) => [u.id, k]))
+    expect(rows.map((r) => byId.get(r.recipientUserId)).sort()).toEqual(['admin', 'ops'])
+    expect(JSON.stringify(rows)).not.toContain('lumper')
+
+    // once Operations follows, a driver message is an ordinary follower push
+    await dpost('ops', 'driver', 'On it')
+    await dpost('driver', 'driver', 'Thanks')
+    expect(
+      await db.notification.count({ where: { tenantId: tenantA, type: 'chat.driver_message' } }),
+    ).toBe(2)
+  })
+
+  it('never touches the legacy database on a driver room', async () => {
+    await dpost('ops', 'localDriver', 'hello')
+    await appAs('localDriver').request(`${droom('localDriver')}/messages`)
+    await appAs('localDriver').request(`/chat/inbox?types=shipment,driver`)
+    expect(exec).not.toHaveBeenCalled()
+  })
+
+  it('has no room for an unmapped login, an employee, or a junk id', async () => {
+    expect(await codeOf(await dpost('ops', 'unmapped', 'hi'))).toBe('CHAT_DRIVER_NOT_FOUND')
+    expect((await dpost('ops', 'sales', 'hi')).status).toBe(404)
+    expect((await dpost('unmapped', 'unmapped', 'hi')).status).toBe(403)
+    const junk = await appAs('ops').request(
+      '/chat/rooms/driver/12345/messages',
+      json({ clientMessageId: cid(), body: 'x' }),
+    )
+    expect(await codeOf(junk)).toBe('CHAT_INVALID_ENTITY_ID')
+  })
+
+  it('pushes the driver as "Dispatch", without the text or an order number', async () => {
+    await dpost('ops', 'driver', 'Gate code 4411')
+    expect(await pushedTo()).toEqual(['driver'])
+    const p = (await pushes()).get('driver')!
+    expect(p.title).toBe('Dispatch')
+    expect(p.body).toBe('New message from ops@chat.test')
+    expect(JSON.stringify(p)).not.toContain('4411')
+    expect(p.data).toMatchObject({
+      type: 'chat.message',
+      roomType: 'driver',
+      driverUserId: U['driver']!.id,
+    })
+    expect(p.data['orderNum']).toBeUndefined()
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
+
+  it("a driver's first message reaches every Operations user; later only followers", async () => {
+    await dpost('driver', 'driver', 'Truck broke down')
+    expect(await pushedTo()).toEqual(['admin', 'ops'])
+    expect((await pushes()).get('ops')!.title).toBe('Driver chat · driver@chat.test')
+
+    await dpost('ops', 'driver', 'On it') // ops now follows
+    await clearPushes()
+    await dpost('driver', 'driver', 'Thanks')
+    expect(await pushedTo()).toEqual(['ops'])
+  })
+
+  it('mentions are limited to the room audience', async () => {
+    const salesId = U['sales']!.id
+    const adminId = U['admin']!.id
+    const res = await dpost('ops', 'driver', `@[S](${salesId}) @[A](${adminId}) look`)
+    expect((await data<Msg>(res)).mentionedUserIds).toEqual([adminId])
+    expect(await pushedTo()).toEqual(['admin', 'driver'])
+
+    const cands = await data<Array<{ userId: string; kind: string }>>(
+      await appAs('ops').request(`${droom('driver')}/mentionable`),
+    )
+    expect(cands.map((c) => c.userId).sort()).toEqual(
+      [U['ops']!.id, adminId, U['driver']!.id].sort(),
+    )
+    expect(cands.find((c) => c.userId === U['driver']!.id)!.kind).toBe('driver')
+  })
+
+  it('the inbox hides driver rooms unless asked, and from non-Operations employees', async () => {
+    await dpost('ops', 'driver', 'hello driver')
+    await post('ops', 100, 'hello move')
+    // reading their move's room makes the assigned driver follow it
+    await appAs('driver').request('/chat/rooms/shipment/100/read', json({}))
+
+    // default (shipped app builds): shipment rooms only
+    type Entry = { room: { entityType: string; entityId: string }; unreadCount: number }
+    const def = await data<Entry[]>(await appAs('driver').request('/chat/inbox'))
+    expect(def.map((e) => e.room.entityType)).toEqual(['shipment'])
+
+    // the driver sees their own room even though they never followed it
+    const both = await data<Entry[]>(
+      await appAs('driver').request('/chat/inbox?types=shipment,driver'),
+    )
+    const own = both.find((e) => e.room.entityType === 'driver')!
+    expect(own.room.entityId).toBe(U['driver']!.id)
+    expect(own.unreadCount).toBe(1)
+    expect(
+      await data<Entry[]>(await appAs('otherDriver').request('/chat/inbox?types=driver')),
+    ).toEqual([])
+
+    // all: Operations sees the driver room, sales does not
+    const opsAll = await data<Entry[]>(
+      await appAs('admin').request('/chat/inbox?filter=all&types=shipment,driver'),
+    )
+    expect(opsAll.map((e) => e.room.entityType).sort()).toEqual(['driver', 'shipment'])
+    const salesAll = await data<Entry[]>(
+      await appAs('sales').request('/chat/inbox?filter=all&types=shipment,driver'),
+    )
+    expect(salesAll.map((e) => e.room.entityType)).toEqual(['shipment'])
+
+    expect((await appAs('ops').request('/chat/inbox?types=move')).status).toBe(400)
+  })
+
+  it('drops a followed driver room once the follower loses their Operations role', async () => {
+    await dpost('ops', 'driver', 'hello')
+    U['ops']!.roles = ['sales']
+    await db.tenantUser.update({ where: { id: U['ops']!.id }, data: { roleNames: ['sales'] } })
+    const res = await appAs('ops').request('/chat/inbox?types=shipment,driver')
+    expect(await data<unknown[]>(res)).toEqual([])
+    expect((await appAs('ops').request(droom('driver'))).status).toBe(403)
+  })
+
+  it('Operations keeps the history of a driver who was later unmapped; the driver does not', async () => {
+    await dpost('ops', 'driver', 'before unmapping')
+    await db.tenantUser.update({ where: { id: U['driver']!.id }, data: { longhaulDriverId: null } })
+    const msgs = await data<Msg[]>(await appAs('ops').request(`${droom('driver')}/messages`))
+    expect(msgs).toHaveLength(1)
+    expect((await appAs('driver').request(`${droom('driver')}/messages`)).status).toBe(403)
+  })
+
+  it('lists mapped drivers for the picker (Operations only) and their summaries', async () => {
+    const res = await appAs('ops').request('/chat/drivers')
+    expect(res.status).toBe(200)
+    const list = await data<Array<{ userId: string }>>(res)
+    expect(list.map((d) => d.userId).sort()).toEqual(
+      [U['driver']!.id, U['localDriver']!.id, U['otherDriver']!.id].sort(),
+    )
+    expect((await appAs('sales').request('/chat/drivers')).status).toBe(403)
+    expect((await appAs('driver').request('/chat/drivers')).status).toBe(403)
+
+    const ids = `${U['driver']!.id},${U['otherDriver']!.id}`
+    const opsSum = await data<Array<{ userId: string; name: string }>>(
+      await appAs('ops').request(`/chat/summaries?entityType=driver&ids=${ids}`),
+    )
+    expect(opsSum).toHaveLength(2)
+    const drvSum = await data<Array<{ userId: string; name: string }>>(
+      await appAs('driver').request(`/chat/summaries?entityType=driver&ids=${ids}`),
+    )
+    expect(drvSum).toEqual([
+      expect.objectContaining({ userId: U['driver']!.id, name: 'driver@chat.test' }),
+    ])
+    expect(exec).not.toHaveBeenCalled()
+  })
+
   // ── local-drivers picker ──────────────────────────────────────────────────
 
   it('lists local drivers for the admin picker, and refuses non-admins', async () => {

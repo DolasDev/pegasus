@@ -6,6 +6,7 @@ import { addToOutbox, listOutbox } from './outbox'
 import { THREAD_POLL_MS, useChatThread } from './useChatThread'
 
 jest.mock('../services/chatService', () => ({
+  ...jest.requireActual('../services/chatService'),
   ChatService: {
     getMessages: jest.fn(),
     postMessage: jest.fn(),
@@ -87,14 +88,22 @@ afterEach(() => {
 describe('useChatThread', () => {
   it('polls every 3 s in the foreground, pauses in the background, and catches up on return', async () => {
     svc.getMessages.mockResolvedValueOnce([msg('a')])
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
-    expect(svc.markRead).toHaveBeenCalledWith(4242, msg('a').createdAt)
+    expect(svc.markRead).toHaveBeenCalledWith(
+      { entityType: 'shipment', entityId: '4242' },
+      msg('a').createdAt,
+    )
 
     await act(async () => {
       jest.advanceTimersByTime(THREAD_POLL_MS)
     })
-    expect(svc.getMessages).toHaveBeenLastCalledWith(4242, { after: 'a', limit: 100 })
+    expect(svc.getMessages).toHaveBeenLastCalledWith(
+      { entityType: 'shipment', entityId: '4242' },
+      { after: 'a', limit: 100 },
+    )
     const afterForeground = svc.getMessages.mock.calls.length
 
     act(() => setAppState('background'))
@@ -111,14 +120,16 @@ describe('useChatThread', () => {
   it('writes a send to the outbox before posting and clears it once confirmed', async () => {
     let resolvePost: (m: ChatMessage) => void = () => undefined
     svc.postMessage.mockReturnValue(new Promise((r) => (resolvePost = r)))
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
 
     act(() => result.current.send('On my way'))
     expect(result.current.state.pending[0]?.status).toBe('sending')
     await waitFor(() => expect(svc.postMessage).toHaveBeenCalled())
     const { clientMessageId } = svc.postMessage.mock.calls[0]?.[1] as { clientMessageId: string }
-    expect(await listOutbox('u-1', 4242)).toHaveLength(1)
+    expect(await listOutbox('u-1', { entityType: 'shipment', entityId: '4242' })).toHaveLength(1)
 
     await act(async () =>
       resolvePost(msg('x', { clientMessageId, author: { id: 'u-1', name: 'Me' } })),
@@ -129,7 +140,9 @@ describe('useChatThread', () => {
 
   it('queues a send that fails for want of signal and resends it, same id, on foreground', async () => {
     svc.postMessage.mockRejectedValueOnce(new TypeError('Network request failed'))
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
 
     act(() => result.current.send('Running late'))
@@ -147,7 +160,9 @@ describe('useChatThread', () => {
 
   it('marks a refused send failed and leaves it for the user', async () => {
     svc.postMessage.mockRejectedValueOnce(new ApiError('Forbidden', 'FORBIDDEN', 403))
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
     act(() => result.current.send('hello'))
     await waitFor(() => expect(result.current.state.pending[0]?.status).toBe('failed'))
@@ -175,12 +190,17 @@ describe('useChatThread', () => {
     })
     svc.postMessage.mockResolvedValue(msg('z', { clientMessageId: 'cid-left-behind' }))
 
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() =>
-      expect(svc.postMessage).toHaveBeenCalledWith(4242, {
-        clientMessageId: 'cid-left-behind',
-        body: 'sent offline',
-      }),
+      expect(svc.postMessage).toHaveBeenCalledWith(
+        { entityType: 'shipment', entityId: '4242' },
+        {
+          clientMessageId: 'cid-left-behind',
+          body: 'sent offline',
+        },
+      ),
     )
     expect(svc.postMessage).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(result.current.state.pending).toHaveLength(0))
@@ -189,7 +209,9 @@ describe('useChatThread', () => {
 
   it('reports a first-page failure (e.g. not your move)', async () => {
     svc.getMessages.mockRejectedValueOnce(new ApiError('Forbidden', 'FORBIDDEN', 403))
-    const { result } = renderHook(() => useChatThread(4242, 'u-1'))
+    const { result } = renderHook(() =>
+      useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
+    )
     await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError))
   })
 })
