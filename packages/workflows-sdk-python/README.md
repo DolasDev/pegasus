@@ -93,6 +93,9 @@ pegasus-workflows setup --print-mcp-config      # emit the stanza to stdout, wri
 pegasus-workflows setup --skip-mcp              # only seed the credential profile
 ```
 
+The key needs the **SDK Admin** (`sdk_admin`) role to publish everything the SDK
+offers; see [CLI](#cli) for the narrower roles.
+
 Then start authoring (see [Quick start](#quick-start)). For other agent hosts or
 manual wiring, see [Using the SDK with an AI coding agent](#using-the-sdk-with-an-ai-coding-agent).
 
@@ -2536,7 +2539,18 @@ published_at = "2026-06-29T21:05:48Z"
 Credentials resolve via `--token`/`--base-url`, `--profile`, the
 `PEGASUS_WORKFLOW_TOKEN`/`PEGASUS_BASE_URL` env vars, or the `[default]` profile
 (see [Credentials & profiles](#credentials--profiles)). The token is a `vnd_*`
-Pegasus API key whose service account holds the `workflow_developer` role.
+Pegasus API key whose service account holds the **`sdk_admin`** role ("SDK Admin"
+in Settings → Developer), the one role for everything this SDK publishes: Automations
+and Workflows, integration configs, feedback forms, task definitions, event types,
+ingress, and secrets and config.
+
+- Two narrower roles still work: `workflow_developer` (all of the above except
+  integration configs, and reading forms back with `feedback-form pull` / `versions`) and `integration_publisher`
+  (integration configs only).
+- `sdk_admin` can't call runtime-only methods such as `send_sms`, `update_order` or
+  `get_secret`. Those run inside an Automation, on the key the platform gives it.
+- It is a powerful key: code it uploads runs with the Automation runtime's access.
+  Give it only to people you trust with all SDK work.
 
 ### Authoring an integration-validator config
 

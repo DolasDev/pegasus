@@ -522,6 +522,24 @@ describe('AppShell — Help (support) nav', () => {
   })
 })
 
+describe('AppShell — read-only Integrations nav', () => {
+  it.each([
+    ['viewer', true],
+    ['integration_publisher', true],
+    ['sdk_admin', true],
+    ['sales', false],
+  ])('%s sees it: %s', (role, visible) => {
+    currentPathname = '/dashboard'
+    mockPermissions = { isLoading: false, roles: [role] }
+    render(
+      <AppShell>
+        <div />
+      </AppShell>,
+    )
+    expect(document.querySelector('a[href="/integrations"]') !== null).toBe(visible)
+  })
+})
+
 describe('AppShell — read-only Automations nav', () => {
   beforeEach(() => {
     currentPathname = '/dashboard'
@@ -536,13 +554,16 @@ describe('AppShell — read-only Automations nav', () => {
   const mainNavLink = () => document.querySelector('a[href="/automations"]')
   const settingsLink = () => document.querySelector('a[href="/settings/automations"]')
 
-  // The roles holding ReadWorkflow: the viewer baseline, workflow_developer,
+  // The roles holding ReadWorkflow: the viewer baseline, workflow_developer, sdk_admin,
   // and tenant_admin via permit-all. Must match the /automations route guards.
-  it.each(['viewer', 'workflow_developer', 'tenant_admin'])('shows it to %s', (role) => {
-    mockPermissions = { isLoading: false, roles: [role] }
-    renderShell()
-    expect(mainNavLink()).not.toBeNull()
-  })
+  it.each(['viewer', 'workflow_developer', 'sdk_admin', 'tenant_admin'])(
+    'shows it to %s',
+    (role) => {
+      mockPermissions = { isLoading: false, roles: [role] }
+      renderShell()
+      expect(mainNavLink()).not.toBeNull()
+    },
+  )
 
   it('shows it to a persona user who also holds viewer, without the admin Settings entry', () => {
     mockPermissions = { isLoading: false, roles: ['sales', 'viewer'] }

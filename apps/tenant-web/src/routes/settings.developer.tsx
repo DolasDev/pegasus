@@ -553,10 +553,12 @@ function WorkflowsSdkCard() {
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
           <strong>Token:</strong> <code className="font-mono">setup</code> (and{' '}
           <code className="font-mono">push</code>) need a <code className="font-mono">vnd_…</code>{' '}
-          API key whose service account holds the{' '}
-          <code className="font-mono">workflow_developer</code> role. Create one above, then paste
-          it when <code className="font-mono">setup</code> prompts. To skip the profile, commands
-          still accept <code className="font-mono">--token</code> or the{' '}
+          API key with the <strong>SDK Admin</strong> (<code className="font-mono">sdk_admin</code>)
+          role, which covers everything the SDK can publish. It can also upload code that runs in
+          your tenant, so give it only to people you trust with that. Create a key above, then paste
+          it when <code className="font-mono">setup</code> prompts. A key with only{' '}
+          <code className="font-mono">workflow_developer</code> still works for automations. To skip
+          the profile, commands still accept <code className="font-mono">--token</code> or the{' '}
           <code className="font-mono">PEGASUS_WORKFLOW_TOKEN</code> environment variable.
         </div>
       </CardContent>

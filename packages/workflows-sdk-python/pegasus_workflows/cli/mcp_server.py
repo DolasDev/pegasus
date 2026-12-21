@@ -232,6 +232,16 @@ To read per-tenant secrets or config at runtime, declare ``ReadWorkflowSecret``
 ``client.get_secret(...)`` / ``client.get_config(...)`` inside an activity. See
 ``pegasus://guide/secrets-config`` for publishing and usage.
 
+## Which API key role to publish with
+
+``sdk_admin`` ("SDK Admin" in Settings -> Developer) is the one role for everything the
+CLI publishes: Automations and Workflows, integration configs, feedback forms, task
+definitions, event types, ingress, secrets and config. ``workflow_developer`` and
+``integration_publisher`` are narrower and still work. No publishing key can call
+runtime-only methods (``send_sms``, ``update_order``, ``get_secret``, ...); those run
+inside an Automation. Code pushed with an ``sdk_admin`` key runs with the Automation
+runtime's access, so treat it as a powerful key.
+
 ## Texting: opt-outs, dedup, reading replies
 
 ``send_sms`` enforces opt-outs for you: a number whose inbound text starts with
@@ -830,7 +840,7 @@ version declared are not reported as missing. ``--all-versions`` shows them all.
 
 Values are NOT part of the Automation artifact — publish them out of band with a
 token holding ``ManageWorkflowSecrets`` / ``ManageWorkflowConfigs`` (the
-``workflow_developer`` or ``tenant_admin`` role), via the CLI:
+``sdk_admin``, ``workflow_developer`` or ``tenant_admin`` role), via the CLI:
 
     pegasus-workflows secrets set STRIPE_API_KEY "sk_live_..." --token vnd_... --base-url https://api...
     pegasus-workflows config  set DEFAULT_REGION us-east-1   --token vnd_... --base-url https://api...
@@ -1143,7 +1153,8 @@ def resource_reference_integration_config() -> str:
         "config-only id disappears entirely (get/map/fork all 404).\n\n"
         "## Publishing gate\n\n"
         "Publishing GLOBAL needs the **platform tenant** + a ``vnd_`` key with the "
-        "``PublishIntegrationConfig`` action — the same gate covers ``delete`` "
+        "``PublishIntegrationConfig`` action (``sdk_admin`` or ``integration_publisher``) — "
+        "the same gate covers ``delete`` "
         "and ``fork``, though ``fork`` writes a TENANT overlay and so is the one verb the "
         "platform tenant cannot call. ``validate``/``pull`` are read-level.\n\n"
         "## Inspect the whole API\n\n"

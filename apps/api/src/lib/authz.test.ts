@@ -41,6 +41,40 @@ beforeEach(() => {
 })
 
 describe('authorize — offline (cedar-wasm)', () => {
+  // sdk_admin is the one role for everything the SDK publishes. Both checks
+  // derive their lists from the policies, so granting a new SDK action to
+  // workflow_developer or integration_publisher fails here until sdk_admin
+  // gets it too.
+  describe('sdk_admin', () => {
+    it('holds every action workflow_developer and integration_publisher hold', async () => {
+      const held = await allowedActionIds(principal(['sdk_admin']))
+      const narrower = await allowedActionIds(
+        principal(['workflow_developer', 'integration_publisher']),
+      )
+      expect(narrower).toContain('UploadWorkflow')
+      expect(narrower).toContain('PublishIntegrationConfig')
+      expect(narrower.filter((id) => !held.includes(id))).toEqual([])
+    })
+
+    it('can read back the feedback forms it publishes', async () => {
+      expect(await isAllowed(principal(['sdk_admin']), Actions.ReadFeedbackForms)).toBe(true)
+    })
+
+    it('is refused every runtime-only action', async () => {
+      const held = await allowedActionIds(principal(['sdk_admin']))
+      const narrower = await allowedActionIds(
+        principal(['workflow_developer', 'integration_publisher']),
+      )
+      const runtimeOnly = (await allowedActionIds(principal(['workflow_runtime']))).filter(
+        (id) => !narrower.includes(id),
+      )
+      expect(runtimeOnly).toEqual(
+        expect.arrayContaining(['ReadWorkflowSecret', 'SendSms', 'SendEmail', 'WriteOrder']),
+      )
+      expect(runtimeOnly.filter((id) => held.includes(id))).toEqual([])
+    })
+  })
+
   it('tenant_admin is allowed every action in ALL_ACTIONS (invariant a)', async () => {
     const allowed = await allowedActionIds(principal(['tenant_admin']))
     expect(allowed.length).toBe(ALL_ACTIONS.length)

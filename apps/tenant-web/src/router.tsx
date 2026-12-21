@@ -16,6 +16,7 @@ import {
 import {
   requireRole,
   AUTOMATION_VIEW_ROLES,
+  INTEGRATION_VIEW_ROLES,
   LOCAL_DISPATCH_ROLES,
   OPERATIONS_ROLES,
 } from '@/auth/role-guard'
@@ -332,11 +333,9 @@ const assistantLabRoute = createRoute({
 
 // Integrations — read-only mapping/ruleset visualization. Hangs off authLayout
 // (NOT settingsLayout, so it's not admin-only) but guarded to the roles that
-// hold ReadIntegrationConfig (viewer baseline + integration_publisher; admin via
-// permit-all), mirroring 20-viewer.cedar. Non-granted users redirect to the
+// hold ReadIntegrationConfig (INTEGRATION_VIEW_ROLES, shared with the AppShell
+// nav). Non-granted users redirect to the
 // dashboard instead of loading a page that 403s on its first fetch.
-const INTEGRATION_VIEW_ROLES = ['tenant_admin', 'integration_publisher', 'viewer'] as const
-
 const integrationsIndexRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/integrations',
