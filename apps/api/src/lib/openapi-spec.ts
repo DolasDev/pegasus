@@ -4897,7 +4897,7 @@ export function getOpenApiSpec() {
         LaborCrew: {
           type: 'object',
           description:
-            'A crew as the caller sees it — from their own list, their company list, or both. name/email/serviceAreas/packers are shared by every driver who added the number; nickname and myRating are private (null unless inMyList). companyAverageRating and averageRating give the average stars and the number of reviews, never who rated; each is null until someone has rated.',
+            'A crew as the caller sees it — from their own list, their company list, or both. name/email/serviceAreas/packers are shared by every driver who added the number; nickname and myRating are the caller’s own (null unless inMyList); the rating comment is never shown to anyone else, while the stars count toward the averages. companyAverageRating and averageRating give the average stars and the number of reviews, never who rated; each is null until someone has rated.',
           required: ['phone', 'name', 'displayName', 'serviceAreas', 'packerCount'],
           properties: {
             phone: { type: 'string', description: 'E.164 — the crew’s identity' },

@@ -74,6 +74,7 @@ describe('CrewScreen', () => {
     expect(getByText('(404) 555-0101')).toBeTruthy()
     expect(getByText('Macon, GA')).toBeTruthy()
     expect(getByText('My rating')).toBeTruthy()
+    expect(getByText(/Your stars count toward the averages others see/)).toBeTruthy()
     expect(getByText('Company average')).toBeTruthy()
     expect(getByText('4.5 ★ · 2 reviews')).toBeTruthy()
     expect(getByText('All companies')).toBeTruthy()

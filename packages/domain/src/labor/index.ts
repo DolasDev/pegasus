@@ -5,10 +5,11 @@
 // hire at a stop. A crew is identified by its phone number (E.164) and is a
 // platform-wide record: every driver who has added that phone number to their
 // list sees and can edit the same crew (name, service areas, packers), while
-// ratings, comments and nicknames stay private to each driver.
+// comments and nicknames stay private to each driver; stars show to others only
+// inside an average.
 //
 // These are the pure rules — phone normalisation, packer validation and
-// identity, location-query parsing, nearest-first ranking, the anonymous rating
+// identity, location-query parsing, nearest-first ranking, the rating
 // aggregate, and the contacts export formats. Persistence, the per-driver link
 // and geocoding live in the API layer. Plan: plans/in-progress/labor-crews.md.
 // ---------------------------------------------------------------------------

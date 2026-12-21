@@ -367,6 +367,9 @@ export default function CrewScreen() {
               maxLength={1000}
               accessibilityLabel="Rating comment"
             />
+            <Text style={styles.fieldLabel}>
+              Your stars count toward the averages others see. Your name and comment are not shown.
+            </Text>
             {ratingDirty ? (
               <View style={styles.row}>
                 <Button

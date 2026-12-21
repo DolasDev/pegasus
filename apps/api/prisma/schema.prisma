@@ -4265,7 +4265,7 @@ model SupportWorkItemDraft {
 // own link (`tenantUserId`), and a crew with no link of yours is a 404.
 // Comments and nicknames hang off the link, so they stay private; a rating's
 // stars show to others only inside an average.
-// Mirrors the domain `labor` bounded context. Plan: plans/in-progress/labor-crews.md.
+// Mirrors the domain `labor` bounded context. Plan: plans/completed/e57eb0c4-labor-crews.md.
 // ===========================================================================
 
 /// A cash-labor crew, identified by its phone number. Shared fields are
@@ -4291,8 +4291,9 @@ model Crew {
   @@schema("public")
 }
 
-/// A driver's membership of a crew — the access grant. `tenantId` is recorded
-/// for audit and tenant offboarding only; scoping is by `tenantUserId`.
+/// A driver's membership of a crew — the access grant, scoped by `tenantUserId`.
+/// `tenantId` grants nothing, but it decides whose company average a rating
+/// counts toward (and serves audit and tenant offboarding).
 model CrewLink {
   id           String   @id @default(uuid())
   tenantUserId String   @map("tenant_user_id")
