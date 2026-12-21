@@ -11,6 +11,7 @@ import {
   Scale,
   Trash2,
 } from 'lucide-react'
+import { packLoadActivities } from '@pegasus/domain'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -41,7 +42,9 @@ import {
 //   2. Enter the code — the API returns a session, kept in sessionStorage.
 //   3. The job: address, days, arrival window, weight, and the activities the
 //      driver gave this crew, each with the crew's packers to tick. Below it,
-//      the crew's packer list (add, edit, remove).
+//      the crew's packer list (add, edit, remove). When the driver gave the
+//      crew both Pack and Load, "Pack + Load" ticks someone on both at once —
+//      a one-shot: afterwards each activity is ticked and unticked on its own.
 //
 // Built for a phone first. Plan: plans/completed/*-crew-leader-link.md.
 // ---------------------------------------------------------------------------
@@ -243,18 +246,29 @@ function ActivityCard({
   packers,
   formerPackers,
   saving,
+  locked,
+  packLoad,
   onToggle,
+  onPackLoad,
 }: {
   activity: CrewJobActivity
   packers: CrewPacker[]
   formerPackers: CrewJob['formerPackers']
   saving: boolean
+  /** A save is in flight somewhere on the page. */
+  locked: boolean
+  /** The job's Pack and Load activities; empty when it doesn't have both. */
+  packLoad: CrewJobActivity[]
   onToggle: (packerId: string, on: boolean) => void
+  onPackLoad: (packerId: string) => void
 }) {
   const day = activityDay(activity)
   const lines = addressLines(activity)
   const selected = new Set(activity.packerIds)
   const former = formerPackers.filter((p) => selected.has(p.id))
+  const pairs = packLoad.some((a) => a.id === activity.id)
+  const several = packLoad.length > 2
+  const pairLabel = several ? 'All packs + loads' : 'Pack + Load'
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -295,17 +309,33 @@ function ActivityCard({
         ) : (
           <ul className="space-y-1">
             {packers.map((p) => (
-              <li key={p.id}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-muted">
+              <li key={p.id} className="flex items-center gap-2">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-muted">
                   <input
                     type="checkbox"
                     className="h-5 w-5"
                     checked={selected.has(p.id)}
-                    disabled={saving}
+                    disabled={locked}
                     onChange={(e) => onToggle(p.id, e.target.checked)}
                   />
                   <span className="text-sm">{packerName(p)}</span>
                 </label>
+                {pairs &&
+                  (packLoad.every((a) => a.packerIds.includes(p.id)) ? (
+                    <span className="shrink-0 px-2 text-xs text-muted-foreground">
+                      {several ? 'On all' : 'On both'}
+                    </span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      className="min-h-11 shrink-0 text-xs"
+                      disabled={locked}
+                      aria-label={`${pairLabel}: ${packerName(p)}`}
+                      onClick={() => onPackLoad(p.id)}
+                    >
+                      {pairLabel}
+                    </Button>
+                  ))}
               </li>
             ))}
             {former.map((p) => (
@@ -550,6 +580,9 @@ function CrewList({
   )
 }
 
+type Selection =
+  { both?: false; activityId: number; packerIds: string[] } | { both: true; packerId: string }
+
 function JobView({
   token,
   session,
@@ -580,22 +613,54 @@ function JobView({
     if (job.error) handle(job.error)
   }, [job.error])
 
+  // One activity's selection, or — `both` — one person onto every Pack and Load.
   const select = useMutation({
-    mutationFn: (v: { activityId: number; packerIds: string[] }) =>
-      setActivityPackers(token, session, v.activityId, v.packerIds),
+    mutationFn: async (v: Selection) => {
+      if (!v.both) {
+        await setActivityPackers(token, session, v.activityId, v.packerIds)
+        return
+      }
+      // Each save replaces that activity's whole list, so build it from what the
+      // server holds now: the driver may have changed it since this page loaded.
+      const targets = packLoadActivities((await getCrewJob(token, session)).activities)
+      if (targets.length === 0) {
+        throw new CrewLinkError(
+          'Your crew is no longer on both Pack and Load.',
+          'LABOR_CHANGED',
+          409,
+        )
+      }
+      const failed: string[] = []
+      for (const a of targets) {
+        if (a.packerIds.includes(v.packerId)) continue
+        try {
+          await setActivityPackers(token, session, a.id, [...a.packerIds, v.packerId])
+        } catch (err) {
+          // The page is about to leave this view — nothing more can be saved.
+          if (isCode(err, 'SESSION_EXPIRED') || isCode(err, 'LINK_INACTIVE')) throw err
+          const day = activityDay(a)
+          const name = targets.length > 2 && day ? `${a.typeName}, ${day}` : a.typeName
+          failed.push(`Couldn't save ${name}: ${errorText(err)}`)
+        }
+      }
+      if (failed.length > 0) throw new CrewLinkError(failed.join(' '), 'PARTIAL_SAVE', 0)
+    },
     onMutate: (v) => {
       setError(null)
       const before = qc.getQueryData<CrewJob>(key)
-      qc.setQueryData<CrewJob>(
-        key,
-        (j) =>
-          j && {
-            ...j,
-            activities: j.activities.map((a) =>
-              a.id === v.activityId ? { ...a, packerIds: v.packerIds } : a,
-            ),
-          },
-      )
+      // "Both" waits for the server: showing it early could show a save that failed.
+      if (!v.both) {
+        qc.setQueryData<CrewJob>(
+          key,
+          (j) =>
+            j && {
+              ...j,
+              activities: j.activities.map((a) =>
+                a.id === v.activityId ? { ...a, packerIds: v.packerIds } : a,
+              ),
+            },
+        )
+      }
       return { before }
     },
     // Re-read after every save so the boxes show what the server kept.
@@ -637,6 +702,8 @@ function JobView({
   }
 
   const data = job.data
+  const packLoad = packLoadActivities(data.activities)
+  const saving = select.isPending ? select.variables : null
   const lbs = (n: number) => `${n.toLocaleString()} lbs`
   return (
     <Shell>
@@ -665,7 +732,13 @@ function JobView({
           activity={a}
           packers={data.packers}
           formerPackers={data.formerPackers}
-          saving={select.isPending && select.variables?.activityId === a.id}
+          saving={
+            saving != null &&
+            (saving.both ? packLoad.some((x) => x.id === a.id) : saving.activityId === a.id)
+          }
+          locked={select.isPending}
+          packLoad={packLoad}
+          onPackLoad={(packerId) => select.mutate({ both: true, packerId })}
           onToggle={(packerId, on) =>
             select.mutate({
               activityId: a.id,

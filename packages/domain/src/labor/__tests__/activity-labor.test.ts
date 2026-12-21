@@ -6,6 +6,7 @@ import {
   MAX_CREW_MEMBERS,
   isLaborActivityType,
   isTripConfirmTransition,
+  packLoadActivities,
   validateActivityMembers,
 } from '../index'
 
@@ -107,5 +108,28 @@ describe('validateActivityMembers', () => {
   it(`rejects more than ${MAX_CREW_MEMBERS}`, () => {
     const ids = Array.from({ length: MAX_CREW_MEMBERS + 1 }, (_, i) => `m${i}`)
     expect(codeOf(() => validateActivityMembers(ids))).toBe('TOO_MANY_ACTIVITY_MEMBERS')
+  })
+})
+
+describe('packLoadActivities', () => {
+  const act = (id: number, typeCode: string | null) => ({ id, typeCode })
+  const ids = (list: Array<{ id: number }>) => list.map((a) => a.id)
+
+  it('returns the Pack and Load activities, in order, whatever the code padding or case', () => {
+    expect(
+      ids(packLoadActivities([act(1, 'pack '), act(2, 'RDEL'), act(3, 'LOAD'), act(4, null)])),
+    ).toEqual([1, 3])
+  })
+
+  it('includes every Pack and Load when there are several', () => {
+    expect(ids(packLoadActivities([act(1, 'PACK'), act(2, 'PACK'), act(3, 'LOAD')]))).toEqual([
+      1, 2, 3,
+    ])
+  })
+
+  it('is empty unless there is at least one of each', () => {
+    expect(packLoadActivities([act(1, 'PACK'), act(2, 'PACK'), act(3, 'UNPK')])).toEqual([])
+    expect(packLoadActivities([act(1, 'LOAD')])).toEqual([])
+    expect(packLoadActivities([])).toEqual([])
   })
 })

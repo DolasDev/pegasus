@@ -347,6 +347,7 @@ export {
   LABOR_ACTIVITY_TYPE_CODES,
   isLaborActivityType,
   isTripConfirmTransition,
+  packLoadActivities,
   validateActivityMembers,
   parseLocationQuery,
   rankCrewsByDistance,

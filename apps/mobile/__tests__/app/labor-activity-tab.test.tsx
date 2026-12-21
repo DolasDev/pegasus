@@ -13,6 +13,7 @@ jest.mock('../../src/services/laborService', () => {
     LaborService: {
       getOrderActivities: jest.fn(),
       setActivityLabor: jest.fn(),
+      updateActivityLabor: jest.fn(),
       updateActivityMembers: jest.fn(),
       getSharing: jest.fn(),
       shareCrewLink: jest.fn(),
@@ -343,5 +344,132 @@ describe('ActivityLaborTab — crew links', () => {
     const { findByLabelText } = render(<ActivityLaborTab orderNum={100} />)
     fireEvent.press(await findByLabelText('Share link with Ace'))
     await waitFor(() => expect(alert).toHaveBeenCalledWith('Couldn’t share the link', 'no texting'))
+  })
+})
+
+describe('ActivityLaborTab — Pack + Load', () => {
+  const load = (over: Partial<LaborActivity> = {}) =>
+    pack({ id: 12, typeCode: 'LOAD', typeName: 'Load', crews: [], ...over })
+  const member = (selected: boolean, mine = true) => ({
+    id: 'm1',
+    firstName: 'M',
+    lastName: 'Diaz',
+    phoneDisplay: null,
+    everyJob: false,
+    mine,
+    selected,
+  })
+  const show = (...rows: LaborActivity[]) => {
+    svc.getOrderActivities.mockResolvedValue(rows)
+    return render(<ActivityLaborTab orderNum={100} />)
+  }
+
+  it('ticks a packer on both, putting the crew on the Load', async () => {
+    svc.updateActivityLabor.mockImplementation(async (_o, id) => (id === 11 ? pack() : load()))
+    const { findByLabelText } = show(pack(), load())
+    fireEvent.press(await findByLabelText('Pack + Load: Bo Ruiz'))
+    await waitFor(() => expect(svc.updateActivityLabor).toHaveBeenCalledTimes(2))
+    const [first, second] = svc.updateActivityLabor.mock.calls
+    expect([first![1], second![1]]).toEqual([11, 12])
+    // Applied to what the server holds now, so nobody already there is dropped.
+    expect(first![2]([{ phone: A, packerIds: ['p1'] }])).toEqual([
+      { phone: A, packerIds: ['p1', 'p2'] },
+    ])
+    expect(second![2]([{ phone: '+1999', packerIds: ['x'] }])).toEqual([
+      { phone: '+1999', packerIds: ['x'] },
+      { phone: A, packerIds: ['p2'] },
+    ])
+  })
+
+  it('puts the crew and its ticked packers on the Load, leaving the Pack alone', async () => {
+    svc.updateActivityLabor.mockResolvedValue(load({ crews: pack().crews }))
+    const { findByLabelText, queryByLabelText, getAllByText } = show(pack(), load())
+    fireEvent.press(await findByLabelText('Also use for Load: Ace'))
+    await waitFor(() => expect(svc.updateActivityLabor).toHaveBeenCalledTimes(1))
+    const call = svc.updateActivityLabor.mock.calls[0]!
+    expect(call[1]).toBe(12)
+    expect(call[2]([])).toEqual([{ phone: A, packerIds: ['p1'] }])
+    await waitFor(() => expect(getAllByText('On both')).toHaveLength(2))
+    expect(queryByLabelText('Also use for Load: Ace')).toBeNull()
+  })
+
+  it('works from the Load too', async () => {
+    const { findByLabelText } = show(pack({ crews: [] }), load({ crews: pack().crews }))
+    expect(await findByLabelText('Also use for Pack: Ace')).toBeTruthy()
+  })
+
+  it('ticks a My Crew member only where they are missing', async () => {
+    svc.updateActivityMembers.mockResolvedValue(load({ myCrew: [member(true)] }))
+    const { findAllByLabelText } = show(
+      pack({ crews: [], myCrew: [member(true)] }),
+      load({ myCrew: [member(false)] }),
+    )
+    fireEvent.press((await findAllByLabelText('Pack + Load: M Diaz'))[0]!)
+    await waitFor(() => expect(svc.updateActivityMembers).toHaveBeenCalledTimes(1))
+    const call = svc.updateActivityMembers.mock.calls[0]!
+    expect(call[1]).toBe(12)
+    expect(call[2](['auto'])).toEqual(['auto', 'm1'])
+  })
+
+  it('names the activity that failed and re-reads what was saved', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+    const saved = pack()
+    saved.crews[0]!.packers[1]!.selected = true
+    svc.updateActivityLabor.mockImplementation(async (_o, id) => {
+      if (id === 12) throw new Error('nope')
+      return saved
+    })
+    const { findByLabelText, getByLabelText } = show(pack(), load())
+    const button = await findByLabelText('Pack + Load: Bo Ruiz')
+    svc.getOrderActivities.mockResolvedValue([saved, load()])
+    fireEvent.press(button)
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        'Couldn’t save labor',
+        expect.stringMatching(/^Load .*nope$/),
+      ),
+    )
+    await waitFor(() => expect(svc.getOrderActivities).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(getByLabelText('Bo Ruiz').props.accessibilityState).toEqual({
+        checked: true,
+        disabled: false,
+      }),
+    )
+  })
+
+  it.each([
+    ['there is no Load', [pack()]],
+    ['the Load is another driver’s', [pack(), load({ editable: false })]],
+  ])('is hidden when %s', async (_name, rows) => {
+    const { findByText, queryByLabelText } = show(...rows)
+    expect(await findByText('Pack')).toBeTruthy()
+    expect(queryByLabelText(/Pack \+ Load/)).toBeNull()
+    expect(queryByLabelText(/Also use for/)).toBeNull()
+  })
+
+  it('is hidden for a removed packer, and for a crew no longer on any list', async () => {
+    const gone = pack()
+    gone.crews[0]!.packers[0]!.removed = true
+    const first = show(gone, load())
+    expect(await first.findByLabelText('Pack + Load: Bo Ruiz')).toBeTruthy()
+    expect(first.queryByLabelText('Pack + Load: Ana Diaz')).toBeNull()
+    first.unmount()
+
+    const unlisted = pack()
+    unlisted.crews[0]!.inMyBook = false
+    const second = show(unlisted, load())
+    expect(await second.findByText('Pack')).toBeTruthy()
+    expect(second.queryByLabelText(/Pack \+ Load/)).toBeNull()
+    expect(second.queryByLabelText(/Also use for/)).toBeNull()
+  })
+
+  it('covers every Pack and Load when there are several', async () => {
+    svc.updateActivityLabor.mockImplementation(async (_o, id) => load({ id }))
+    const { findByLabelText } = show(pack(), load(), load({ id: 13 }))
+    fireEvent.press(await findByLabelText('Use for all packs + loads: Ace'))
+    await waitFor(() =>
+      expect(svc.updateActivityLabor.mock.calls.map((c) => c[1])).toEqual([12, 13]),
+    )
   })
 })

@@ -622,6 +622,29 @@ describe.skipIf(!hasDb)('crew links (integration)', () => {
     expect(await jobIds('ops')).toEqual([901, 903, 904])
   })
 
+  it('shows both Pack and Load, including a Load given after the link was shared', async () => {
+    const { token, session } = await signIn()
+    const ids = async () =>
+      (
+        await data<{ activities: Array<{ id: number; typeCode: string }> }>(
+          await getJob(token, session),
+        )
+      ).activities
+        .filter((a) => ['PACK', 'LOAD'].includes(a.typeCode))
+        .map((a) => a.id)
+    expect(await ids()).toEqual([901])
+    // The driver adds the crew to the Load from the app; the leader's link is unchanged.
+    await db.crewLink.create({
+      data: { tenantId: tenantA, tenantUserId: U['driver']!.id, crewPhone: CREW },
+    })
+    const put = await appAs('driver').request(
+      '/labor/activities/902',
+      send({ crews: [{ phone: CREW, packerIds: [] }] }, 'PUT'),
+    )
+    expect(put.status).toBe(200)
+    expect(await ids()).toEqual([901, 902])
+  })
+
   it("re-sharing replaces only the caller's own link", async () => {
     const mine = await mint('driver')
     const theirs = await mint('other')
