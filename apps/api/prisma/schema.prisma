@@ -3645,9 +3645,10 @@ model Company {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
-  tenant      Tenant              @relation(fields: [tenantId], references: [id])
-  site        Site                @relation(fields: [siteId], references: [id])
-  memberships CompanyMembership[]
+  tenant           Tenant              @relation(fields: [tenantId], references: [id])
+  site             Site                @relation(fields: [siteId], references: [id])
+  memberships      CompanyMembership[]
+  warehouseLayouts WarehouseLayout[]
 
   @@unique([tenantId, code])
   @@unique([siteId, dataSourceKey])
@@ -5283,5 +5284,60 @@ model DriverMemo {
   /// The shipment screen's memo list.
   @@index([tenantId, orderNum, createdAt])
   @@map("driver_memos")
+  @@schema("public")
+}
+
+// Warehouse map (plans/in-progress/warehouse-map.md) ---------------------------
+
+/// Lifecycle status of a WarehouseLayout version. A publish or rollback
+/// supersedes the prior PUBLISHED row for its (tenantId, layoutKey).
+enum WarehouseLayoutStatus {
+  /// The live version for its (tenantId, layoutKey).
+  PUBLISHED
+  /// Replaced by a newer published version.
+  SUPERSEDED
+
+  @@schema("public")
+}
+
+/// WarehouseLayout — one immutable, published version of a warehouse map. Append-only like
+/// FeedbackForm: each publish or rollback inserts a new (tenantId, layoutKey, version) row and
+/// supersedes the prior PUBLISHED one. A key keeps the company of its first version.
+model WarehouseLayout {
+  id       String @id @default(uuid())
+  tenantId String @map("tenant_id")
+
+  /// Tenant-chosen warehouse key (a slug, e.g. "main").
+  layoutKey String @map("layout_key")
+
+  /// The company whose MoveManager locations the map shows. Fixed per key.
+  companyId String  @map("company_id")
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  /// Monotonic per (tenantId, layoutKey).
+  version Int
+
+  status WarehouseLayoutStatus @default(PUBLISHED)
+
+  title String
+
+  /// The authored layout file, as published. formatVersion inside it.
+  definition Json
+
+  /// Position name -> { code, locationId } of the MoveManager location it matched at publish.
+  /// Copied unchanged by rollback, so rollback works while the site is down.
+  bindings Json
+
+  /// The publish report: counts, warnings and unmatched names.
+  report Json
+
+  /// TenantUser.id (or service-account id) of the publisher. Denormalized; not an FK.
+  publishedBy String @map("published_by")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, layoutKey, version])
+  @@index([tenantId, layoutKey, status])
+  @@map("warehouse_layouts")
   @@schema("public")
 }

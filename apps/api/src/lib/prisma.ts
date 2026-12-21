@@ -98,6 +98,7 @@ export const TENANT_SCOPED_MODELS = new Set([
   // tenant FROM the presented token), which bypasses this extension — same
   // cross-tenant precedent as the DomainEvent outbox / ingress endpoint above.
   'FeedbackForm',
+  'WarehouseLayout',
   'FeedbackRequest',
   // Messaging — tenant-owned entities a tenant/admin handler reads via the
   // scoped client. The background capture/forward/purge jobs use the base
