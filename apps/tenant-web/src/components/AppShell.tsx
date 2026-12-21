@@ -41,6 +41,7 @@ import {
   LOCAL_DISPATCH_ROLES,
   OPERATIONS_ROLES,
 } from '@/auth/role-guard'
+import { ChatAlerts } from '@/features/chat/alerts/ChatAlerts'
 import { ChatUnreadBadge } from '@/features/chat/components/ChatUnreadBadge'
 import { SupportUnreadBadge } from '@/features/support/components/SupportUnreadBadge'
 import { ActivityBell } from '@/features/activity/ActivityBell'
@@ -682,6 +683,9 @@ export function AppShell({ children }: AppShellProps) {
         </header>
         <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
+      {perms.userId && visibleNavItems.some((i) => i.to === '/messages') && (
+        <ChatAlerts userId={perms.userId} />
+      )}
     </div>
   )
 }
