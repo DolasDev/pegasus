@@ -154,6 +154,8 @@ import { paymentsSetupHandler } from './handlers/payments-setup'
 import { ringcentralAttachmentsHandler } from './handlers/integrations/ringcentral-attachments'
 import { ingressHandler, ingressManagementHandler } from './handlers/ingress'
 import { feedbackFormsHandler } from './handlers/feedback-forms'
+import { warehouseLayoutsHandler } from './handlers/warehouse-layouts'
+import { warehouseLayoutSchemaHandler } from './handlers/warehouse-layout-schema'
 import { feedbackRequestsHandler } from './handlers/feedback-requests'
 import { feedbackPublicHandler } from './handlers/feedback-public'
 import { crewLinkPublicHandler } from './handlers/crew-link-public'
@@ -382,6 +384,9 @@ m2mV1.route('/internal', workflowInternalHandler)
 // handlers whose `use('*', dualAuthMiddleware)` would demand a token.
 // See handlers/event-catalog.ts.
 m2mV1.route('/event-catalog', eventCatalogHandler)
+// Public (no auth): the warehouse layout format as JSON Schema. Same placement rule as
+// /event-catalog, and ahead of /warehouse-layouts, whose GET /:key would read "schema" as a key.
+m2mV1.route('/warehouse-layouts/schema', warehouseLayoutSchemaHandler)
 // Public (no auth): the platform document kinds — each template's data contract
 // as JSON Schema plus a sample. Same placement rule as /event-catalog.
 // See handlers/document-kinds.ts.
@@ -487,6 +492,9 @@ m2mV1.route('/integrations/ringcentral', ringcentralAttachmentsHandler)
 // The public respond endpoint is mounted pre-tenant above. See handlers/feedback-*.ts.
 m2mV1.route('/feedback-forms', feedbackFormsHandler)
 m2mV1.route('/feedback-requests', feedbackRequestsHandler)
+// Warehouse maps: publish a layout through the SDK (PublishWarehouseLayout) and view it with
+// live MoveManager stock (ReadWarehouseMap). Dual-auth + RBAC inside. See handlers/warehouse-layouts.ts.
+m2mV1.route('/warehouse-layouts', warehouseLayoutsHandler)
 // Customer portal links: a workflow ensures an order's link (ManagePortalLink,
 // workflow_runtime) and delivers the url itself; staff read the link, tasks and
 // audit trail (ReadPortalLink). Dual-auth + RBAC inside; CUSTOMER_PORTAL_ENABLED.
