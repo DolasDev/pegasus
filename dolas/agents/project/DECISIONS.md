@@ -521,3 +521,19 @@ The customer portal signs a generated document without a third-party signing ser
   `lib/site-capability` (the /version probe). New driver features use these, not another copy.
 - **No SDK surface or OpenAPI entry**, as for the other driver longhaul routes.
   Plan: `plans/completed/*-driver-approvals-tab.md`.
+
+## `sdk_admin`: one role for everything the SDK publishes (Steve, 2026-12-21)
+
+- **`sdk_admin` holds every action `workflow_developer` and `integration_publisher` hold, plus
+  `ReadFeedbackForms`** (`feedback-form pull` / `versions` need it). New SDK features get no role of
+  their own; grant their publish action here. `authz.test.ts` derives both sets from the policies and
+  fails if a narrower role gains an action `sdk_admin` lacks.
+- **The two narrower roles stay**, so existing keys keep working.
+- **It holds no runtime-only action** (also derived in the test): it writes workflow secrets but can't
+  read them back, and can't text, email or edit orders directly.
+- **It is still a powerful key**, because code it uploads runs with `workflow_runtime`'s access. The
+  Developer settings page and the SDK docs say so.
+- **`documents signed` is outside it** (Claude's call while building, not yet confirmed by Steve).
+  `ReadSigningRecord` reads a customer's signed document, which isn't publishing. The command still
+  needs `tenant_admin` or the runtime key.
+  Plan: `plans/in-progress/warehouse-map.md` (Slice 0).

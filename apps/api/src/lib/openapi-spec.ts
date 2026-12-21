@@ -4834,7 +4834,7 @@ export function getOpenApiSpec() {
           type: 'http',
           scheme: 'bearer',
           description:
-            'A Pegasus vendor API key (vnd_…) in `Authorization: Bearer <key>`. The key’s service account holds the required Cedar action (e.g. workflow_developer / integration_publisher).',
+            'A Pegasus vendor API key (vnd_…) in `Authorization: Bearer <key>`. The key’s service account holds the required Cedar action (sdk_admin covers everything the SDK publishes; workflow_developer and integration_publisher are narrower).',
         },
       },
       parameters: {

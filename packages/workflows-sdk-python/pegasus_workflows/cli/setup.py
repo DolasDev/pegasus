@@ -169,7 +169,10 @@ def setup_command(
         "default", "--profile", help="Credential profile to seed or update."
     ),
     api_key: str = typer.Option(
-        None, "--api-key", help="The vnd_ API key. Prompted for (hidden) when omitted."
+        None,
+        "--api-key",
+        help="The vnd_ API key (the sdk_admin role covers all publishing). "
+        "Prompted for (hidden) when omitted.",
     ),
     api_root: str = typer.Option(
         None,

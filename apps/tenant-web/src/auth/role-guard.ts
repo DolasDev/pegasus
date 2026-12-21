@@ -46,11 +46,29 @@ export { LOCAL_DISPATCH_ROLES, hasOperationsRole } from '@pegasus/auth'
 /**
  * Roles that can reach the read-only Automations view (`/automations` and
  * `/automations/$workflowId`) — the holders of Cedar `ReadWorkflow`: the viewer
- * baseline (20-viewer.cedar), the workflow_developer persona, and tenant_admin
- * via permit-all. Shared by the route guards in router.tsx and the nav entry in
+ * baseline (20-viewer.cedar), the workflow_developer and sdk_admin personas, and
+ * tenant_admin via permit-all. Shared by the route guards in router.tsx and the nav entry in
  * AppShell.tsx so the two cannot drift.
  */
-export const AUTOMATION_VIEW_ROLES = ['tenant_admin', 'viewer', 'workflow_developer'] as const
+export const AUTOMATION_VIEW_ROLES = [
+  'tenant_admin',
+  'viewer',
+  'workflow_developer',
+  'sdk_admin',
+] as const
+
+/**
+ * Roles that can reach the read-only Integrations view (`/integrations`) — the
+ * holders of Cedar `ReadIntegrationConfig`: the viewer baseline, the
+ * integration_publisher and sdk_admin personas, and tenant_admin via permit-all.
+ * Shared by the route guards and the nav entry, like AUTOMATION_VIEW_ROLES.
+ */
+export const INTEGRATION_VIEW_ROLES = [
+  'tenant_admin',
+  'viewer',
+  'integration_publisher',
+  'sdk_admin',
+] as const
 
 export function requireRole(...allowedRoles: string[]): () => void {
   return () => {

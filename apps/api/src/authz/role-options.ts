@@ -135,4 +135,10 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     label: 'Integration Pub',
     description: 'Publish and read integration-validator config (mapping + rules) via the SDK/CLI.',
   },
+  {
+    name: 'sdk_admin',
+    label: 'SDK Admin',
+    description:
+      'Publish everything the SDK offers: workflows, integrations, feedback forms, secrets. Can upload code that runs with workflow access.',
+  },
 ] as const

@@ -35,7 +35,12 @@ import { cn } from '@/lib/utils'
 import { getSession, clearSession } from '@/auth/session'
 import { getCognitoConfig, buildLogoutUrl } from '@/auth/cognito'
 import { usePermissions } from '@/auth/permissions'
-import { AUTOMATION_VIEW_ROLES, LOCAL_DISPATCH_ROLES, OPERATIONS_ROLES } from '@/auth/role-guard'
+import {
+  AUTOMATION_VIEW_ROLES,
+  INTEGRATION_VIEW_ROLES,
+  LOCAL_DISPATCH_ROLES,
+  OPERATIONS_ROLES,
+} from '@/auth/role-guard'
 import { ChatAlerts } from '@/features/chat/alerts/ChatAlerts'
 import { ChatUnreadBadge } from '@/features/chat/components/ChatUnreadBadge'
 import { SupportUnreadBadge } from '@/features/support/components/SupportUnreadBadge'
@@ -47,9 +52,6 @@ const ADMIN_ONLY = ['tenant_admin'] as const
 // Drivers get the Moves nav alongside admins — the list and detail screens are
 // read-only and the API scopes a driver to their own assigned trips.
 const MOVES_VIEW_ROLES = ['tenant_admin', 'driver'] as const
-// Roles that may read published integration configs — mirrors the Cedar grant
-// (viewer baseline + integration_publisher; tenant_admin via permit-all).
-const INTEGRATION_VIEW_ROLES = ['tenant_admin', 'viewer', 'integration_publisher'] as const
 // The section is shown to LOCAL_DISPATCH_ROLES (the Operations roles plus
 // `local_dispatch`), and every child except Local Dispatch narrows itself back
 // to OPERATIONS_ROLES (auth/role-guard.ts). The route `beforeLoad` guards in
