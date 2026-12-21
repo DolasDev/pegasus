@@ -457,6 +457,49 @@ const OPERATIONAL_READ_PATHS: Record<string, { get: Record<string, unknown> }> =
     'Version history for a feedback form key, newest first',
     { tags: ['Feedback'], path: ['formKey'] },
   ),
+  '/api/v1/warehouse-layouts': apiKeyGet(
+    'listWarehouseLayouts',
+    'List the tenant’s published warehouse maps (ReadWarehouseMap)',
+    { tags: ['Warehouse'], responseDescription: '{data: [{key, version, title, companyId, ...}]}' },
+  ),
+  '/api/v1/warehouse-layouts/locations': apiKeyGet(
+    'listWarehouseLocations',
+    'A company’s MoveManager warehouse locations with on-hand unit counts, read live from its site (ReadWarehouseMap). Use the names in a layout.',
+    {
+      tags: ['Warehouse'],
+      query: [{ name: 'company', description: 'Company code; the tenant default when omitted' }],
+      responseDescription: '{data: [{id, code, name, onHandUnits}], meta: {count, company}}',
+    },
+  ),
+  '/api/v1/warehouse-layouts/{key}/versions': apiKeyGet(
+    'listWarehouseLayoutVersions',
+    'Version history of a warehouse map, newest first (ReadWarehouseMap)',
+    { tags: ['Warehouse'], path: ['key'] },
+  ),
+  '/api/v1/warehouse-layouts/{key}/stock': apiKeyGet(
+    'getWarehouseStock',
+    'Live on-hand unit count per linked position, plus units with no location (ReadWarehouseMap). 502/503 when the site is unreachable or too old.',
+    {
+      tags: ['Warehouse'],
+      path: ['key'],
+      responseDescription: '{data: {version, units: {position: count}, unlocated}}',
+    },
+  ),
+  '/api/v1/warehouse-layouts/{key}/stock/{code}': apiKeyGet(
+    'getWarehouseLocationUnits',
+    'The units at one linked location, by its LOC- code, with e-ticket, project and pieces (ReadWarehouseMap). Needs site capability pegii.warehouse.map.v1, else 503 PEGII_CAPABILITY_MISSING.',
+    { tags: ['Warehouse'], path: ['key', 'code'] },
+  ),
+  '/api/v1/warehouse-layouts/{key}/find': apiKeyGet(
+    'findInWarehouse',
+    'Search a warehouse map (ReadWarehouseMap). q = an e-ticket number or an HU-/LOT- code (units still in the building, Staged included, each placed on the map; needs pegii.warehouse.map.v1), or text matched against position names on the map.',
+    {
+      tags: ['Warehouse'],
+      path: ['key'],
+      query: [{ name: 'q', description: 'E-ticket, HU-/LOT- code, or location name' }],
+      responseDescription: '{data: {kind: "eticket"|"code"|"location", units, positions}}',
+    },
+  ),
   '/api/v1/feedback-requests/{id}': apiKeyGet(
     'getFeedbackRequest',
     'Status of a minted feedback request (poll for the response)',
@@ -4033,6 +4076,100 @@ export function getOpenApiSpec() {
           ],
           responses: {
             '201': { description: 'The re-published form version' },
+            '404': { description: 'Version not found' },
+          },
+        },
+      },
+      '/api/v1/warehouse-layouts/schema': {
+        get: {
+          operationId: 'getWarehouseLayoutSchema',
+          summary: 'The warehouse layout format as JSON Schema, with its limits (public)',
+          description:
+            'Generated from the validator publish uses, so it cannot drift from it. Rules a schema cannot express are checked at validate/publish: unique position names (case and outer spaces ignored), at most 5,000 rack positions and 20 levels per bay, and holds that name a real rack or position. SDK: pegasus-workflows warehouse-layout; MCP: pegasus://reference/warehouse-layout.',
+          tags: ['Warehouse'],
+          responses: { '200': { description: '{data: {schema, limits}}' } },
+        },
+      },
+      '/api/v1/warehouse-layouts/preview': {
+        post: {
+          operationId: 'previewWarehouseLayout',
+          summary:
+            'Draw a warehouse layout as SVG, with its errors and warnings; no site call, no write (PublishWarehouseLayout)',
+          description:
+            'Body: { layout }. Returns {data: {svg, positions, zones, errors, warnings}}. All layout text is escaped in the SVG.',
+          tags: ['Warehouse'],
+          security: [{ ApiKeyAuth: [] }],
+          responses: {
+            '200': { description: 'The preview' },
+            '400': { description: 'INVALID_LAYOUT with errors[]' },
+          },
+        },
+      },
+      '/api/v1/warehouse-layouts/{key}/validate': {
+        post: {
+          operationId: 'validateWarehouseLayout',
+          summary:
+            'Check a layout and its match to MoveManager locations; no write (PublishWarehouseLayout)',
+          description:
+            'Body: { layout, company? }. layout is the warehouse layout file (formatVersion 1; GET /warehouse-layouts/schema has its JSON Schema); company is a Company code, the tenant default when omitted. A key keeps the company of its first version (409 COMPANY_MISMATCH otherwise). Keys are lowercase slugs; schema, preview and locations are reserved. Bodies over 512 KB are 413 LAYOUT_TOO_LARGE. Returns {data: {valid, company, report}}; report lists positions with no location, locations not on the map, and names matching more than one location.',
+          tags: ['Warehouse'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'The report' },
+            '400': { description: 'INVALID_LAYOUT with errors[] and warnings[]' },
+            '404': { description: 'COMPANY_NOT_FOUND' },
+            '502': { description: 'The site is unreachable' },
+            '503': { description: 'The site is not configured or its build is too old' },
+          },
+        },
+      },
+      '/api/v1/warehouse-layouts/{key}': {
+        get: {
+          operationId: 'getWarehouseLayout',
+          summary:
+            'The live version of a warehouse map: the authored layout, its saved location links, positions, zones and drawing (ReadWarehouseMap)',
+          tags: ['Warehouse'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'The live version' },
+            '404': { description: 'No such key' },
+          },
+        },
+        post: {
+          operationId: 'publishWarehouseLayout',
+          summary:
+            'Publish a new version of a warehouse map; live at once (PublishWarehouseLayout)',
+          description:
+            "Body: { layout, company? }. layout is the warehouse layout file (formatVersion 1; GET /warehouse-layouts/schema has its JSON Schema); company is a Company code, the tenant default when omitted. A key keeps the company of its first version (409 COMPANY_MISMATCH otherwise). Keys are lowercase slugs; schema, preview and locations are reserved. Bodies over 512 KB are 413 LAYOUT_TOO_LARGE. Positions are linked to the company's MoveManager locations by name, ignoring case and outer spaces; publish never creates or renames a location, and an unlinked position is drawn as not in MoveManager. If the site cannot be reached nothing is saved.",
+          tags: ['Warehouse'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '201': { description: 'The published version with its report' },
+            '400': { description: 'INVALID_LAYOUT with errors[]' },
+            '404': { description: 'COMPANY_NOT_FOUND' },
+            '409': { description: 'COMPANY_MISMATCH: the key belongs to another company' },
+            '413': { description: 'LAYOUT_TOO_LARGE' },
+            '502': { description: 'The site is unreachable; nothing saved' },
+            '503': { description: 'The site is not configured or too old; nothing saved' },
+          },
+        },
+      },
+      '/api/v1/warehouse-layouts/{key}/rollback/{version}': {
+        post: {
+          operationId: 'rollbackWarehouseLayout',
+          summary:
+            'Re-publish an older version, with its saved location links; needs no site (PublishWarehouseLayout)',
+          tags: ['Warehouse'],
+          security: [{ ApiKeyAuth: [] }],
+          parameters: [
+            { name: 'key', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'version', in: 'path', required: true, schema: { type: 'integer' } },
+          ],
+          responses: {
+            '201': { description: 'The new live version' },
             '404': { description: 'Version not found' },
           },
         },
