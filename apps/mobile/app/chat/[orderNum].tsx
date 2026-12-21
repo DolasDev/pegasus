@@ -6,6 +6,7 @@ import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
 import { useChat } from '../../src/chat/ChatContext'
 import { searchedOrderNum } from '../../src/chat/inbox'
 import { displayShipper, routeLine } from '../../src/chat/format'
+import { shipmentRoom } from '../../src/services/chatService'
 import { colors, fontSize, spacing } from '../../src/theme/colors'
 
 // A move's conversation, full screen — opened from the Messages list. Pushed
@@ -44,7 +45,7 @@ export default function ChatScreen() {
           </Text>
         </View>
       ) : null}
-      <ChatThreadView key={orderNum} orderNum={orderNum} />
+      <ChatThreadView key={orderNum} room={shipmentRoom(orderNum)} />
     </SafeAreaView>
   )
 }

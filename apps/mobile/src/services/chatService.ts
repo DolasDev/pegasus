@@ -2,14 +2,29 @@ import { getApiClient } from '../api/client'
 import type { DriverMapping } from '../types/longhaul'
 
 // ---------------------------------------------------------------------------
-// Move chat — /api/v1/chat. A room per move (v1: a legacy order, keyed by
-// `order_num`). The API scopes everything: a driver login only sees the moves
-// it is assigned to, so this app never filters for access itself. Plan:
-// plans/in-progress/move-chat-api.md. Mirrors tenant-web's
-// src/api/queries/chat.ts, without TanStack Query (this app has none).
+// Chat — /api/v1/chat. Two room kinds, addressed by a RoomKey:
+//   • shipment — a room per move (a legacy order, keyed by `order_num`); a
+//     driver login only sees the moves it is assigned to
+//     (plans/in-progress/move-chat-api.md);
+//   • driver — the driver's own room with the office ("Dispatch"), keyed by
+//     their TenantUser id (plans/completed/eb40b2ae-driver-chat.md).
+// The API scopes everything, so this app never filters for access itself.
+// Mirrors tenant-web's src/api/queries/chat.ts, without TanStack Query.
 // ---------------------------------------------------------------------------
 
 export const CHAT_ENTITY = 'shipment' as const
+/** Room kinds this build renders. The API's default is shipment only. */
+const INBOX_TYPES = 'shipment,driver'
+
+export type RoomKey = { entityType: 'shipment' | 'driver'; entityId: string }
+
+export const shipmentRoom = (orderNum: number): RoomKey => ({
+  entityType: 'shipment',
+  entityId: String(orderNum),
+})
+export const driverRoom = (userId: string): RoomKey => ({ entityType: 'driver', entityId: userId })
+export const sameRoom = (a: RoomKey, b: RoomKey): boolean =>
+  a.entityType === b.entityType && a.entityId === b.entityId
 
 export type ChatMessage = {
   id: string
@@ -60,28 +75,34 @@ export type ChatSummary = {
   deliveryDate: string | null
 }
 
-const roomPath = (orderNum: number) => `/api/v1/chat/rooms/${CHAT_ENTITY}/${orderNum}`
+const roomPath = (r: RoomKey) =>
+  `/api/v1/chat/rooms/${r.entityType}/${encodeURIComponent(r.entityId)}`
+
+/** Who "I" am for chat: my TenantUser id, and whether I have a Dispatch room. */
+export type ChatMe = { userId: string | null; mappedDriver: boolean }
 
 /** The API caps a summaries batch at 100 ids. */
 const SUMMARY_BATCH = 100
 
 export class ChatService {
   /**
-   * Rooms the driver follows plus rooms with an unread mention, newest first.
-   * `filter=all` is employee-only, so the driver app always asks for
-   * `following`.
+   * Rooms the driver follows plus rooms with an unread mention, newest first,
+   * and their own Dispatch room once it exists. `filter=all` is employee-only,
+   * so the driver app always asks for `following`.
    */
   static async getInbox(): Promise<ChatInboxEntry[]> {
-    const rows = await getApiClient().fetch<ChatInboxEntry[]>('/api/v1/chat/inbox?filter=following')
+    const rows = await getApiClient().fetch<ChatInboxEntry[]>(
+      `/api/v1/chat/inbox?filter=following&types=${INBOX_TYPES}`,
+    )
     return rows ?? []
   }
 
-  static getRoom(orderNum: number): Promise<ChatRoomInfo> {
-    return getApiClient().fetch<ChatRoomInfo>(roomPath(orderNum))
+  static getRoom(room: RoomKey): Promise<ChatRoomInfo> {
+    return getApiClient().fetch<ChatRoomInfo>(roomPath(room))
   }
 
   static async getMessages(
-    orderNum: number,
+    room: RoomKey,
     cursor: { after?: string; before?: string; limit?: number } = {},
   ): Promise<ChatMessage[]> {
     const q: string[] = []
@@ -89,23 +110,23 @@ export class ChatService {
     if (cursor.before) q.push(`before=${encodeURIComponent(cursor.before)}`)
     if (cursor.limit) q.push(`limit=${cursor.limit}`)
     const qs = q.length > 0 ? `?${q.join('&')}` : ''
-    const rows = await getApiClient().fetch<ChatMessage[]>(`${roomPath(orderNum)}/messages${qs}`)
+    const rows = await getApiClient().fetch<ChatMessage[]>(`${roomPath(room)}/messages${qs}`)
     return rows ?? []
   }
 
   /** Idempotent on `clientMessageId`: a replay returns the row already stored. */
   static postMessage(
-    orderNum: number,
+    room: RoomKey,
     input: { clientMessageId: string; body: string },
   ): Promise<ChatMessage> {
-    return getApiClient().fetch<ChatMessage>(`${roomPath(orderNum)}/messages`, {
+    return getApiClient().fetch<ChatMessage>(`${roomPath(room)}/messages`, {
       method: 'POST',
       body: JSON.stringify(input),
     })
   }
 
-  static markRead(orderNum: number, at: string): Promise<{ lastReadAt: string | null }> {
-    return getApiClient().fetch(`${roomPath(orderNum)}/read`, {
+  static markRead(room: RoomKey, at: string): Promise<{ lastReadAt: string | null }> {
+    return getApiClient().fetch(`${roomPath(room)}/read`, {
       method: 'POST',
       body: JSON.stringify({ at }),
     })
@@ -119,10 +140,10 @@ export class ChatService {
   }
 
   static setMembership(
-    orderNum: number,
+    room: RoomKey,
     input: { following?: boolean; muted?: boolean },
   ): Promise<{ following: boolean; muted: boolean }> {
-    return getApiClient().fetch(`${roomPath(orderNum)}/membership`, {
+    return getApiClient().fetch(`${roomPath(room)}/membership`, {
       method: 'PUT',
       body: JSON.stringify(input),
     })
@@ -143,7 +164,18 @@ export class ChatService {
 
   /** The caller's TenantUser id — tells the thread which messages are "mine". */
   static async getMyUserId(): Promise<string | null> {
+    return (await ChatService.getMe()).userId
+  }
+
+  /**
+   * My TenantUser id, and whether I'm a mapped driver (a longhaul or local
+   * driver id is set) — only a mapped driver has a Dispatch room.
+   */
+  static async getMe(): Promise<ChatMe> {
     const res = await getApiClient().fetch<DriverMapping>('/api/v1/me/driver')
-    return res?.userId ?? null
+    return {
+      userId: res?.userId ?? null,
+      mappedDriver: !!res?.longhaulDriverId || !!res?.localDriverEmployeeId,
+    }
   }
 }

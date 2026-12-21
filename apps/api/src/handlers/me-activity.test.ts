@@ -230,6 +230,15 @@ describe.skipIf(!hasDb)('Activity feed (integration)', () => {
     }
   })
 
+  it('lists the chat.driver_message preference for Operations roles only', async () => {
+    const types = async (who: string) =>
+      (
+        await call<{ data: Array<{ type: string }> }>(who, '/me/notification-preferences')
+      ).body.data.map((p) => p.type)
+    expect(await types('dispatcher')).toContain('chat.driver_message')
+    expect(await types('driver')).not.toContain('chat.driver_message')
+  })
+
   it('lists the paperwork.received preference only where driver paperwork is on', async () => {
     const types = async () =>
       (

@@ -24,13 +24,17 @@ const mockChat = jest.fn()
 jest.mock('../../src/chat/ChatContext', () => ({
   useChat: () => mockChat(),
 }))
+const mockSession = jest.fn((): { email: string; roleNames?: string[] } => ({
+  email: 'driver@x.test',
+}))
 jest.mock('../../src/context/AuthContext', () => ({
-  useAuth: () => ({ session: { email: 'driver@x.test' } }),
+  useAuth: () => ({ session: mockSession() }),
 }))
 jest.mock('../../src/context/TripsContext', () => ({
   useTrips: () => ({ offeredCount: 0 }),
 }))
 jest.mock('../../src/services/chatService', () => ({
+  ...jest.requireActual('../../src/services/chatService'),
   ChatService: {
     getMessages: jest.fn(),
     postMessage: jest.fn(),
@@ -60,6 +64,7 @@ const svc = ChatService as jest.Mocked<typeof ChatService>
 function chatValue(extra: Record<string, unknown> = {}) {
   return {
     myUserId: 'u-me',
+    mappedDriver: false,
     inbox: [] as ChatInboxEntry[],
     inboxLoaded: true,
     inboxError: false,
@@ -86,6 +91,7 @@ function msg(id: string, author: string, body: string | null, at: string): ChatM
 beforeEach(() => {
   mockPush.mockReset()
   mockParams.mockReturnValue({})
+  mockSession.mockReturnValue({ email: 'driver@x.test' })
   mockChat.mockReturnValue(chatValue())
   svc.getMessages.mockReset().mockResolvedValue([])
   svc.markRead.mockReset().mockResolvedValue({ lastReadAt: null })
@@ -142,6 +148,46 @@ describe('MessagesScreen', () => {
     expect(getByText(/tap its Chat tab/)).toBeTruthy()
   })
 
+  it('pins a Dispatch row for a mapped driver, even before anyone wrote', () => {
+    mockChat.mockReturnValue(chatValue({ mappedDriver: true }))
+    const { getByLabelText, getByText } = render(<MessagesScreen />)
+    expect(getByText('Message the office about anything')).toBeTruthy()
+    fireEvent.press(getByLabelText('Dispatch'))
+    expect(mockPush).toHaveBeenCalledWith('/chat/driver/u-me')
+  })
+
+  it('shows the Dispatch room once, on top, with its unread count', () => {
+    const dispatch: ChatInboxEntry = {
+      ...entry,
+      room: { id: 'r-d', entityType: 'driver', entityId: 'u-me', lastMessageAt: null },
+      unreadCount: 2,
+      unreadMentionCount: 0,
+      following: false,
+    }
+    mockChat.mockReturnValue(chatValue({ mappedDriver: true, inbox: [dispatch, entry] }))
+    const { getByLabelText, queryByLabelText } = render(<MessagesScreen />)
+    expect(getByLabelText('Dispatch, 2 unread')).toBeTruthy()
+    expect(getByLabelText('Order 4242, 3 unread')).toBeTruthy()
+    expect(queryByLabelText(/Order u-me/)).toBeNull()
+  })
+
+  it("has no Dispatch row for an Operations login, and never lists another driver's room", () => {
+    mockSession.mockReturnValue({ email: 'ops@x.test', roleNames: ['operations_admin'] })
+    const other: ChatInboxEntry = {
+      ...entry,
+      room: { id: 'r-o', entityType: 'driver', entityId: 'u-other', lastMessageAt: null },
+    }
+    mockChat.mockReturnValue(chatValue({ mappedDriver: true, inbox: [other] }))
+    const { queryByLabelText } = render(<MessagesScreen />)
+    expect(queryByLabelText(/Dispatch/)).toBeNull()
+    expect(queryByLabelText(/Order u-other/)).toBeNull()
+  })
+
+  it('has no Dispatch row for a login without a driver number', () => {
+    const { queryByLabelText } = render(<MessagesScreen />)
+    expect(queryByLabelText('Dispatch')).toBeNull()
+  })
+
   it('offers to open a typed order number that is not in the list', () => {
     const { getByLabelText, getByText } = render(<MessagesScreen />)
     fireEvent.changeText(getByLabelText('Search conversations'), '#5150')
@@ -158,7 +204,7 @@ describe('ChatThreadView', () => {
       msg('c', 'u-office', null, '2026-10-20T10:02:00.000Z'),
     ])
     const { findByText, getByText, getAllByText, queryByText } = render(
-      <ChatThreadView orderNum={4242} />,
+      <ChatThreadView room={{ entityType: 'shipment', entityId: '4242' }} />,
     )
     expect(await findByText('About 2pm')).toBeTruthy()
     // Their name heads each run of their messages; my reply splits the two.
@@ -170,7 +216,9 @@ describe('ChatThreadView', () => {
 
   it('sends from the composer and clears it', async () => {
     svc.postMessage.mockReturnValue(new Promise(() => undefined))
-    const { getByLabelText, findByText } = render(<ChatThreadView orderNum={4242} />)
+    const { getByLabelText, findByText } = render(
+      <ChatThreadView room={{ entityType: 'shipment', entityId: '4242' }} />,
+    )
     await findByText(/No messages yet/)
     fireEvent.changeText(getByLabelText('Message'), '  On my way  ')
     fireEvent.press(getByLabelText('Send'))
@@ -178,7 +226,7 @@ describe('ChatThreadView', () => {
     expect(getByLabelText('Message').props.value).toBe('')
     await waitFor(() =>
       expect(svc.postMessage).toHaveBeenCalledWith(
-        4242,
+        { entityType: 'shipment', entityId: '4242' },
         expect.objectContaining({ body: 'On my way' }),
       ),
     )
@@ -187,8 +235,19 @@ describe('ChatThreadView', () => {
   it('explains a move the driver is not on', async () => {
     const { ApiError } = jest.requireActual('@pegasus/api-http')
     svc.getMessages.mockRejectedValue(new ApiError('Forbidden', 'FORBIDDEN', 403))
-    const { findByText } = render(<ChatThreadView orderNum={4242} />)
+    const { findByText } = render(
+      <ChatThreadView room={{ entityType: 'shipment', entityId: '4242' }} />,
+    )
     expect(await findByText('This move’s chat isn’t open to you.')).toBeTruthy()
+  })
+
+  it('reads and posts in the Dispatch room by its key', async () => {
+    const { ApiError } = jest.requireActual('@pegasus/api-http')
+    svc.getMessages.mockRejectedValue(new ApiError('Forbidden', 'FORBIDDEN', 403))
+    const room = { entityType: 'driver' as const, entityId: 'u-me' }
+    const { findByText } = render(<ChatThreadView room={room} />)
+    expect(await findByText(/linked to a driver number/)).toBeTruthy()
+    expect(svc.getMessages).toHaveBeenCalledWith(room, expect.anything())
   })
 })
 
@@ -240,7 +299,12 @@ describe('shipment Chat tab', () => {
     expect(getByRole('tab', { name: 'Chat' }).props.accessibilityState).toMatchObject({
       selected: true,
     })
-    await waitFor(() => expect(svc.getMessages).toHaveBeenCalledWith(4242, { limit: 50 }))
+    await waitFor(() =>
+      expect(svc.getMessages).toHaveBeenCalledWith(
+        { entityType: 'shipment', entityId: '4242' },
+        { limit: 50 },
+      ),
+    )
   })
 })
 

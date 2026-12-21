@@ -253,6 +253,9 @@ export {
   resolveChatScope,
   resolveRecipients,
   chatPushContent,
+  driverChatPushContent,
+  driverRoomAccess,
+  isMappedDriver,
   splitMentions,
   formatMentionToken,
 } from './chat/index'

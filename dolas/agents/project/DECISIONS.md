@@ -474,3 +474,24 @@ The customer portal signs a generated document without a third-party signing ser
   can't tell a driver caller apart, so older app builds ignore the setting.
 - **Independent of `driverPaperworkSubmit`.** The trip Deliveries tab's "paperwork submitted"
   card follows only that setting. Plan: `plans/completed/driver-documents-toggle.md`.
+
+## Driver chat rooms: one per mapped driver, Operations + that driver only (Steve, 2026-12-19)
+
+- **A second chat room kind, `driver/<TenantUser id>`**, beside `shipment/<order_num>`, in the
+  same `chat_rooms` tables (no migration). Keyed by the login, not a legacy driver number:
+  longhaul and local numbers collide on different people at some tenants.
+- **Access is NOT "any employee"** as it is for move rooms: only the subject driver and
+  `OPERATIONS_ROLES` (tenant_admin, operations_admin, long_distance_dispatch,
+  central_planning_dispatch). `local_dispatch` is deliberately excluded. Every handler path that
+  assumed "employee ⇒ every room" branches on the room kind (`assertDriverRoomAccess`,
+  `canListDriverRoom`, inbox `all`, mentionable, mentions on post, summaries). Cedar is unchanged
+  (`55-chat-shared.cedar` permits all; the handler decides). No legacy-DB call on this path.
+- **Only mapped drivers have a room** (driver scope + `longhaulDriverId` or `localDriverEmployeeId`
+  non-zero). Operations keeps an existing room's history after its driver is unmapped or
+  deactivated; the driver loses access.
+- **`GET /inbox` returns driver rooms only when asked (`types=shipment,driver`).** Shipped app
+  builds read every inbox `entityId` as an order number. The driver push is `chat.message` with
+  `roomType: 'driver'` and no `orderNum`, so old builds fall back to Messages.
+- **A driver's message with no Operations follower yet notifies every Operations user** through the Activity feed (type `chat.driver_message`, push by preference, listed for Operations only), so it
+  isn't silently unread; after that, normal followers + @mentions. The driver sees the room as
+  "Dispatch". Plan: `plans/*/driver-chat.md`.

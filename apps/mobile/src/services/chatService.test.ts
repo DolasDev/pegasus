@@ -11,22 +11,30 @@ describe('ChatService', () => {
   it('reads the inbox as the rooms the driver follows', async () => {
     mockFetch.mockResolvedValue(null)
     expect(await ChatService.getInbox()).toEqual([])
-    expect(mockFetch).toHaveBeenCalledWith('/api/v1/chat/inbox?filter=following')
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/v1/chat/inbox?filter=following&types=shipment,driver',
+    )
   })
 
   it('pages messages forward and back with the cursor in the query', async () => {
     mockFetch.mockResolvedValue([])
-    await ChatService.getMessages(4242, { after: 'm-9', limit: 100 })
+    await ChatService.getMessages(
+      { entityType: 'shipment', entityId: '4242' },
+      { after: 'm-9', limit: 100 },
+    )
     expect(mockFetch).toHaveBeenLastCalledWith(
       '/api/v1/chat/rooms/shipment/4242/messages?after=m-9&limit=100',
     )
-    await ChatService.getMessages(4242)
+    await ChatService.getMessages({ entityType: 'shipment', entityId: '4242' })
     expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/rooms/shipment/4242/messages')
   })
 
   it('posts with the clientMessageId the API dedupes on', async () => {
     mockFetch.mockResolvedValue({ id: 'm-1' })
-    await ChatService.postMessage(4242, { clientMessageId: 'cid-12345', body: 'On my way' })
+    await ChatService.postMessage(
+      { entityType: 'shipment', entityId: '4242' },
+      { clientMessageId: 'cid-12345', body: 'On my way' },
+    )
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/chat/rooms/shipment/4242/messages', {
       method: 'POST',
       body: JSON.stringify({ clientMessageId: 'cid-12345', body: 'On my way' }),
@@ -35,14 +43,17 @@ describe('ChatService', () => {
 
   it('marks read, deletes and sets membership on the right routes', async () => {
     mockFetch.mockResolvedValue({})
-    await ChatService.markRead(7, '2026-10-20T10:00:00.000Z')
+    await ChatService.markRead(
+      { entityType: 'shipment', entityId: '7' },
+      '2026-10-20T10:00:00.000Z',
+    )
     expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/rooms/shipment/7/read', {
       method: 'POST',
       body: JSON.stringify({ at: '2026-10-20T10:00:00.000Z' }),
     })
     await ChatService.deleteMessage('m/1')
     expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/messages/m%2F1', { method: 'DELETE' })
-    await ChatService.setMembership(7, { muted: true })
+    await ChatService.setMembership({ entityType: 'shipment', entityId: '7' }, { muted: true })
     expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/rooms/shipment/7/membership', {
       method: 'PUT',
       body: JSON.stringify({ muted: true }),
@@ -68,5 +79,24 @@ describe('ChatService', () => {
     mockFetch.mockResolvedValueOnce({ longhaulDriverId: 5 })
     expect(await ChatService.getMyUserId()).toBeNull()
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/me/driver')
+  })
+
+  it('addresses a driver room by the login id', async () => {
+    mockFetch.mockResolvedValue([])
+    await ChatService.getMessages({ entityType: 'driver', entityId: 'u-1' })
+    expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/rooms/driver/u-1/messages')
+  })
+
+  it('knows whether I am a mapped driver (I have a Dispatch room)', async () => {
+    mockFetch.mockResolvedValueOnce({ longhaulDriverId: 5, userId: 'u-1' })
+    expect(await ChatService.getMe()).toEqual({ userId: 'u-1', mappedDriver: true })
+    mockFetch.mockResolvedValueOnce({
+      longhaulDriverId: null,
+      localDriverEmployeeId: 9,
+      userId: 'u-1',
+    })
+    expect(await ChatService.getMe()).toEqual({ userId: 'u-1', mappedDriver: true })
+    mockFetch.mockResolvedValueOnce({ longhaulDriverId: 0, userId: 'u-2' })
+    expect(await ChatService.getMe()).toEqual({ userId: 'u-2', mappedDriver: false })
   })
 })

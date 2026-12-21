@@ -339,6 +339,13 @@ export function notificationRoute(data: Record<string, unknown> | undefined | nu
     // screen's Chat tab: that screen loads through the longhaul view, which
     // has no local-only orders, so a local driver's tap would dead-end.
     case 'chat.message': {
+      // The driver's Dispatch room (no order) — plans/completed/eb40b2ae-driver-chat.md.
+      if (data['roomType'] === 'driver') {
+        const userId = data['driverUserId']
+        return typeof userId === 'string' && userId
+          ? `/chat/driver/${userId}`
+          : '/(drawer)/messages'
+      }
       const orderNum = data['orderNum']
       if (typeof orderNum !== 'number' && typeof orderNum !== 'string') return '/(drawer)/messages'
       return `/chat/${orderNum}`

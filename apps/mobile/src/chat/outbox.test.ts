@@ -4,14 +4,17 @@ import { ChatService } from '../services/chatService'
 import {
   addToOutbox,
   deliver,
+  entryRoom,
   flushOutbox,
   isRefusal,
   listOutbox,
   removeFromOutbox,
+  roomFields,
   type OutboxEntry,
 } from './outbox'
 
 jest.mock('../services/chatService', () => ({
+  ...jest.requireActual('../services/chatService'),
   ChatService: { postMessage: jest.fn() },
 }))
 
@@ -59,7 +62,11 @@ describe('outbox storage', () => {
       addToOutbox('u-1', entry('b', 2)),
     ])
     expect(await listOutbox('u-1')).toHaveLength(2)
-    expect((await listOutbox('u-1', 2)).map((e) => e.clientMessageId)).toEqual(['b'])
+    expect(
+      (await listOutbox('u-1', { entityType: 'shipment', entityId: '2' })).map(
+        (e) => e.clientMessageId,
+      ),
+    ).toEqual(['b'])
   })
 
   it('drops the key when the last entry goes', async () => {
@@ -79,8 +86,32 @@ describe('deliver', () => {
     await addToOutbox('u-1', entry('a'))
     post.mockResolvedValue(row('a'))
     await deliver('u-1', entry('a'))
-    expect(post).toHaveBeenCalledWith(4242, { clientMessageId: 'a', body: 'body a' })
+    // `entry` is the shape older builds queued (orderNum only)
+    expect(post).toHaveBeenCalledWith(
+      { entityType: 'shipment', entityId: '4242' },
+      { clientMessageId: 'a', body: 'body a' },
+    )
     expect(await listOutbox('u-1')).toEqual([])
+  })
+
+  it('sends a Dispatch-room entry to its room, and keeps rooms apart', async () => {
+    const room = { entityType: 'driver' as const, entityId: 'u-1' }
+    const d: OutboxEntry = { ...roomFields(room), clientMessageId: 'd', body: 'hi', createdAt: 'x' }
+    expect(d.orderNum).toBeUndefined()
+    await addToOutbox('u-1', d)
+    await addToOutbox('u-1', entry('s'))
+    expect((await listOutbox('u-1', room)).map((e) => e.clientMessageId)).toEqual(['d'])
+    expect(entryRoom(entry('s'))).toEqual({ entityType: 'shipment', entityId: '4242' })
+    post.mockResolvedValue(row('d'))
+    await deliver('u-1', d)
+    expect(post).toHaveBeenLastCalledWith(room, { clientMessageId: 'd', body: 'hi' })
+  })
+
+  it('stores the legacy orderNum on a shipment entry, so a downgrade can still send it', () => {
+    expect(roomFields({ entityType: 'shipment', entityId: '7' })).toEqual({
+      room: { entityType: 'shipment', entityId: '7' },
+      orderNum: 7,
+    })
   })
 
   it('marks a 4xx refused and keeps a network failure queued', async () => {

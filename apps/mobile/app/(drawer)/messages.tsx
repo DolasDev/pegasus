@@ -10,12 +10,17 @@ import {
   View,
 } from 'react-native'
 import { useRouter } from 'expo-router'
+import { resolveChatScope } from '@pegasus/domain'
 import { useChat } from '../../src/chat/ChatContext'
+import { useAuth } from '../../src/context/AuthContext'
 import {
+  dispatchEntry,
   filterEntries,
   inboxOrderNums,
+  moveEntries,
   previewText,
   searchedOrderNum,
+  showDispatchRow,
   type InboxFilter,
 } from '../../src/chat/inbox'
 import { displayShipper, formatListTime, routeLine } from '../../src/chat/format'
@@ -26,7 +31,9 @@ import { borderRadius, colors, fontSize, spacing } from '../../src/theme/colors'
 // Messages — the driver's move conversations, laid out like a phone's texting
 // app. Each row opens the full-screen thread (app/chat/[orderNum].tsx). The
 // list is the rooms the driver follows; they follow a move's chat by opening
-// it (the shipment's Chat tab) or by being @-mentioned in it.
+// it (the shipment's Chat tab) or by being @-mentioned in it. A mapped driver
+// also gets a pinned "Dispatch" row on top: their own room with the office
+// (app/chat/driver/[userId].tsx), there even before anyone has written.
 // ---------------------------------------------------------------------------
 
 const FILTERS: Array<{ id: InboxFilter; label: string }> = [
@@ -37,7 +44,16 @@ const FILTERS: Array<{ id: InboxFilter; label: string }> = [
 
 export default function MessagesScreen() {
   const router = useRouter()
-  const { inbox, inboxLoaded, inboxError, refreshInbox, summaries, ensureSummaries } = useChat()
+  const {
+    myUserId,
+    mappedDriver,
+    inbox,
+    inboxLoaded,
+    inboxError,
+    refreshInbox,
+    summaries,
+    ensureSummaries,
+  } = useChat()
   const [filter, setFilter] = useState<InboxFilter>('all')
   const [search, setSearch] = useState('')
   const [refreshing, setRefreshing] = useState(false)
@@ -46,9 +62,15 @@ export default function MessagesScreen() {
   useEffect(() => ensureSummaries(orderNums), [orderNums, ensureSummaries])
 
   const rows = useMemo(
-    () => filterEntries(inbox, filter, search, summaries),
+    () => filterEntries(moveEntries(inbox), filter, search, summaries),
     [inbox, filter, search, summaries],
   )
+  const { session } = useAuth()
+  // Only a driver-scoped, mapped login has a Dispatch room (the API's rule).
+  const hasDispatchRoom =
+    mappedDriver && myUserId != null && resolveChatScope(session?.roleNames ?? []) === 'driver'
+  const dispatch = dispatchEntry(inbox, myUserId)
+  const showDispatch = hasDispatchRoom && showDispatchRow(dispatch, filter, search)
   const typedOrder = searchedOrderNum(search)
   const typedIsListed =
     typedOrder != null && rows.some((e) => Number(e.room.entityId) === typedOrder)
@@ -110,10 +132,22 @@ export default function MessagesScreen() {
           keyExtractor={(e) => `${e.room.entityType}:${e.room.entityId}`}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           contentContainerStyle={rows.length === 0 ? styles.emptyContainer : undefined}
+          ListHeaderComponent={
+            showDispatch && myUserId ? (
+              <DispatchRow
+                entry={dispatch}
+                onPress={() => router.push(`/chat/driver/${myUserId}`)}
+              />
+            ) : null
+          }
           ListEmptyComponent={
             <View style={styles.centered}>
               <Text style={styles.emptyTitle}>
-                {inboxError && inbox.length === 0 ? 'Couldn’t load messages' : 'No conversations'}
+                {inboxError && inbox.length === 0
+                  ? 'Couldn’t load messages'
+                  : showDispatch
+                    ? 'No move chats yet'
+                    : 'No conversations'}
               </Text>
               <Text style={styles.emptyText}>
                 {inboxError && inbox.length === 0
@@ -135,6 +169,42 @@ export default function MessagesScreen() {
         />
       )}
     </View>
+  )
+}
+
+/** The pinned row for the driver's own room with the office. */
+function DispatchRow({ entry, onPress }: { entry?: ChatInboxEntry; onPress: () => void }) {
+  const unread = (entry?.unreadCount ?? 0) > 0
+  const last = entry?.lastMessage
+  return (
+    <Pressable
+      style={[styles.row, styles.dispatchRow]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Dispatch${unread ? `, ${entry!.unreadCount} unread` : ''}`}
+    >
+      <View style={styles.rowMain}>
+        <View style={styles.rowTop}>
+          <Text style={[styles.title, unread && styles.bold]} numberOfLines={1}>
+            Dispatch
+          </Text>
+          {last ? <Text style={styles.time}>{formatListTime(last.createdAt)}</Text> : null}
+        </View>
+        <View style={styles.rowBottom}>
+          <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
+            {last
+              ? `${last.authorName}: ${previewText(last.preview)}`
+              : 'Message the office about anything'}
+          </Text>
+          {entry && entry.unreadMentionCount > 0 ? <Text style={styles.at}>@</Text> : null}
+          {unread ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{entry!.unreadCount}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
   )
 }
 
@@ -241,6 +311,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     minHeight: 72,
   },
+  dispatchRow: { backgroundColor: colors.backgroundLight },
   rowMain: { flex: 1, gap: 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { flex: 1, fontSize: fontSize.large, color: colors.textPrimary },

@@ -1,11 +1,20 @@
 // ---------------------------------------------------------------------------
 // Move chat — /api/v1/chat
 //
-// A chat room per move (v1: a legacy order, `shipment/:orderNum`). Every tenant
-// employee can read and post in every room; a driver-scoped login (a login
-// whose only role is `driver`, employee or contractor alike) only in the moves
-// they are assigned to — longhaul trips or local dispatch driver slots. Plan:
-// plans/in-progress/move-chat-api.md (D1–D6).
+// Two room kinds:
+//   • `shipment/:orderNum` — a chat room per move (a legacy order). Every tenant
+//     employee can read and post in every room; a driver-scoped login (a login
+//     whose only role is `driver`, employee or contractor alike) only in the
+//     moves they are assigned to — longhaul trips or local dispatch driver
+//     slots. Plan: plans/in-progress/move-chat-api.md (D1–D6).
+//   • `driver/:userId` — a chat room per mapped driver (keyed by the driver's
+//     TenantUser id). Only that driver and Operations-role users
+//     (OPERATIONS_ROLES) may use it — being an employee is NOT enough, so every
+//     "employees see everything" path below branches on the room kind. No
+//     legacy database on this path. Plan: plans/completed/eb40b2ae-driver-chat.md.
+//
+// GET /inbox returns driver rooms only to clients that ask (`types=…,driver`):
+// shipped app builds read every inbox entry's id as an order number.
 //
 // Mounted on the Cognito-only tenant router, so API clients and service
 // accounts can't reach it; the handler also refuses an `apiClient` caller.
@@ -34,6 +43,10 @@ import {
   parseMentions,
   resolveChatScope,
   resolveRecipients,
+  driverRoomAccess,
+  isMappedDriver,
+  CHAT_ENTITY_TYPES,
+  type ChatEntityType,
   type ChatRoomRef,
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
@@ -49,7 +62,8 @@ import {
   type DriverIds,
 } from '../lib/chat-access'
 import { logger } from '../lib/logger'
-import { enqueueChatMessagePush } from '../lib/push-triggers'
+import { enqueueChatMessagePush, enqueueDriverChatMessagePush } from '../lib/push-triggers'
+import { hasOperationsRole } from '../lib/longhaul-read-scope'
 import { kickPushForwarder } from '../lib/push-forward-invoke'
 import {
   AUTHOR_SELECT,
@@ -81,7 +95,8 @@ type C = Context<AppEnv>
 // ---------------------------------------------------------------------------
 
 type Caller =
-  { scope: 'employee'; userId: string } | ({ scope: 'driver'; userId: string } & DriverIds)
+  | { scope: 'employee'; userId: string; isOperations: boolean }
+  | ({ scope: 'driver'; userId: string; isOperations: false } & DriverIds)
 
 class ChatHttpError extends Error {
   constructor(
@@ -100,7 +115,9 @@ async function resolveCaller(c: C): Promise<Caller> {
   const userId = c.get('userId')
   if (!userId) throw new ChatHttpError(403, 'USER_NOT_FOUND', 'No user record for this login')
   const roleNames = c.get('principal')?.roleNames ?? []
-  if (resolveChatScope(roleNames) === 'employee') return { scope: 'employee', userId }
+  if (resolveChatScope(roleNames) === 'employee') {
+    return { scope: 'employee', userId, isOperations: hasOperationsRole(roleNames) }
+  }
   // TenantUser is not auto-scoped by the tenant client — name the tenant.
   const user = await c.get('db').tenantUser.findFirst({
     where: { id: userId, tenantId: c.get('tenantId') },
@@ -109,6 +126,7 @@ async function resolveCaller(c: C): Promise<Caller> {
   return {
     scope: 'driver',
     userId,
+    isOperations: false,
     longhaulDriverId: user?.longhaulDriverId ?? null,
     localDriverEmployeeId: user?.localDriverEmployeeId ?? null,
   }
@@ -125,19 +143,90 @@ function parseRef(c: C): ChatRoomRef {
 
 const orderNumOf = (ref: ChatRoomRef): number => Number(ref.entityId)
 
+const SUBJECT_SELECT = {
+  id: true,
+  email: true,
+  roleNames: true,
+  longhaulDriverId: true,
+  localDriverEmployeeId: true,
+  crewMember: { select: { name: true } },
+} as const
+
+type DriverSubject = {
+  id: string
+  email: string
+  roleNames: string[]
+  longhaulDriverId: number | null
+  localDriverEmployeeId: number | null
+  crewMember: { name: string } | null
+}
+
 /**
- * Throws 403 unless `caller` may use the room. A driver's check is served from
- * their member row when it is fresh; otherwise it goes to the legacy database
- * and, when the room exists, stamps the row (creating it as a follow — assigned
- * drivers follow their moves' rooms).
+ * The driver a driver room is about, when they still qualify for one: same
+ * tenant (TenantUser is not auto-scoped — name it), active, human, driver
+ * scope, and mapped to a legacy driver id. Null otherwise.
+ */
+async function findDriverSubject(c: C, userId: string): Promise<DriverSubject | null> {
+  const u = await c.get('db').tenantUser.findFirst({
+    where: {
+      id: userId,
+      tenantId: c.get('tenantId'),
+      isServiceAccount: false,
+      status: { not: 'DEACTIVATED' },
+    },
+    select: SUBJECT_SELECT,
+  })
+  if (!u || resolveChatScope(u.roleNames) !== 'driver' || !isMappedDriver(u)) return null
+  return u
+}
+
+/**
+ * Driver-room access (plan D2): Operations users and the subject driver only.
+ * An Operations user may open an existing room even after its driver stopped
+ * qualifying (history stays readable); creating a room, and the driver's own
+ * access, need the subject to qualify now. Returns the subject when it does.
+ */
+async function assertDriverRoomAccess(
+  c: C,
+  caller: Caller,
+  ref: ChatRoomRef,
+  room: { id: string } | null,
+): Promise<DriverSubject | null> {
+  const access = driverRoomAccess(caller, ref.entityId)
+  if (!access) {
+    throw new ChatHttpError(403, 'CHAT_FORBIDDEN', 'You do not have access to this driver chat')
+  }
+  const subject = await findDriverSubject(c, ref.entityId)
+  if (subject) return subject
+  if (access === 'self') {
+    throw new ChatHttpError(403, 'CHAT_FORBIDDEN', 'Your login is not mapped to a driver')
+  }
+  if (!room) throw new ChatHttpError(404, 'CHAT_DRIVER_NOT_FOUND', 'No such mapped driver')
+  return null
+}
+
+/** Whether `caller` may see the driver room about `subjectUserId` in a list. */
+function canListDriverRoom(caller: Caller, subjectUserId: string): boolean {
+  const access = driverRoomAccess(caller, subjectUserId)
+  if (access === 'ops') return true
+  return access === 'self' && caller.scope === 'driver' && isMappedDriver(caller)
+}
+
+/**
+ * Throws 403 unless `caller` may use the room. Driver rooms: see
+ * assertDriverRoomAccess (returns the subject). Shipment rooms: employees pass;
+ * a driver's check is served from their member row when it is fresh; otherwise
+ * it goes to the legacy database and, when the room exists, stamps the row
+ * (creating it as a follow — assigned drivers follow their moves' rooms).
  */
 async function assertAccess(
   c: C,
   caller: Caller,
   ref: ChatRoomRef,
   room: { id: string } | null,
-): Promise<void> {
-  if (caller.scope === 'employee') return
+): Promise<DriverSubject | null> {
+  if (ref.entityType === 'driver') return assertDriverRoomAccess(c, caller, ref, room)
+  if (caller.scope === 'employee') return null
   const db = c.get('db')
   if (room) {
     const member = await findMember(db, room.id, caller.userId)
@@ -145,7 +234,7 @@ async function assertAccess(
       member?.accessCheckedAt &&
       Date.now() - member.accessCheckedAt.getTime() < ACCESS_CACHE_MS
     ) {
-      return
+      return null
     }
   }
   const cs = await legacyConnectionString(c.get('tenantId'))
@@ -158,6 +247,7 @@ async function assertAccess(
       set: { accessCheckedAt: new Date() },
     })
   }
+  return null
 }
 
 /** Runs a route body, mapping ChatHttpError to its JSON response. */
@@ -258,8 +348,10 @@ chatHandler.get(`${ROOM}/messages`, requirePermission(Actions.ReadChat), (c) =>
     // no member row to stamp), so checking first would send every 3-second
     // poll to the legacy database. The room summary still 403s an unassigned
     // driver; all this reveals is that nobody has posted on the order yet.
-    if (!room) return c.json({ data: [] })
+    // Driver rooms never touch the legacy database, so they check first.
+    if (!room && ref.entityType === 'shipment') return c.json({ data: [] })
     await assertAccess(c, caller, ref, room)
+    if (!room) return c.json({ data: [] })
 
     const cursorOf = async (id: string | undefined) => {
       if (!id) return undefined
@@ -314,7 +406,11 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
     if (replay) return replayResponse(c, replay, ref)
 
     let room = await findRoom(db, ref)
-    await assertAccess(c, caller, ref, room)
+    const subject = await assertAccess(c, caller, ref, room)
+    if (ref.entityType === 'driver') {
+      room ??= await ensureRoom(db, tenantId, ref)
+      return postToDriverRoom(c, caller, ref, room.id, subject, clientMessageId, body)
+    }
 
     const cs = await legacyConnectionString(tenantId)
     if (!room) {
@@ -467,6 +563,141 @@ async function assignedDriverUsers(
   })
 }
 
+/** Active, human tenant users holding an Operations role (driver-room audience). */
+async function activeOperationsUsers(db: PrismaClient, tenantId: string) {
+  const users = await db.tenantUser.findMany({
+    where: { tenantId, isServiceAccount: false, status: { not: 'DEACTIVATED' } },
+    select: { id: true, email: true, roleNames: true, crewMember: { select: { name: true } } },
+  })
+  return users.filter((u) => hasOperationsRole(u.roleNames))
+}
+
+/**
+ * Posts in a driver room (plan D4). Audience = Operations users + the subject.
+ * The subject is always notified (like an assigned driver); Operations users
+ * are notified when they follow or are mentioned. When the DRIVER writes and
+ * no Operations user follows the room yet, every Operations user is notified,
+ * so a driver's first message isn't silently unread.
+ */
+async function postToDriverRoom(
+  c: C,
+  caller: Caller,
+  ref: ChatRoomRef,
+  roomId: string,
+  subject: DriverSubject | null,
+  clientMessageId: string,
+  body: string,
+): Promise<Response> {
+  const db = c.get('db')
+  const tenantId = c.get('tenantId')
+  const ops = await activeOperationsUsers(db, tenantId)
+  const opsIds = new Set(ops.map((u) => u.id))
+  const audience = new Set([...opsIds, ...(subject ? [subject.id] : [])])
+  const mentionedIds = parseMentions(body, audience)
+  const driverName = subject ? displayName(subject) : ''
+
+  let created: ChatMessageRow
+  let pushIds: string[]
+  try {
+    ;({ created, pushIds } = await (db as PrismaClient).$transaction(async (tx) => {
+      const created = await tx.chatMessage.create({
+        data: {
+          tenantId,
+          roomId,
+          authorUserId: caller.userId,
+          clientMessageId,
+          body,
+          mentionedUserIds: mentionedIds,
+        },
+        include: { author: { select: AUTHOR_SELECT } },
+      })
+      await tx.chatRoom.update({
+        where: { id: roomId },
+        data: { lastMessageAt: created.createdAt, lastMessageId: created.id },
+      })
+      await upsertMember(tx, tenantId, roomId, caller.userId, {
+        set: { following: true, lastReadAt: created.createdAt },
+      })
+      for (const id of mentionedIds) {
+        await upsertMember(tx, tenantId, roomId, id, { set: { following: true } })
+      }
+      const members = await tx.chatRoomMember.findMany({
+        where: { roomId },
+        select: { userId: true, following: true, muted: true },
+      })
+      // A follower who has left the audience (lost the role, deactivated) stops getting pushes.
+      const followerIds = members
+        .filter((m) => m.following && audience.has(m.userId))
+        .map((m) => m.userId)
+      const opsFollowing = followerIds.some((id) => opsIds.has(id) && id !== caller.userId)
+      const fallback = subject && caller.userId === subject.id && !opsFollowing ? [...opsIds] : []
+      const recipients = resolveRecipients({
+        authorId: caller.userId,
+        followerIds: [...followerIds, ...fallback],
+        mutedIds: members.filter((m) => m.muted).map((m) => m.userId),
+        mentionedIds,
+        assignedUserIds: subject ? [subject.id] : [],
+      })
+      const authorName = displayName(created.author)
+      const pushIds: string[] = []
+      for (const recipientUserId of recipients) {
+        const pushId = await enqueueDriverChatMessagePush(tx, tenantId, {
+          messageId: created.id,
+          driverUserId: ref.entityId,
+          driverName,
+          authorName,
+          authorUserId: caller.userId,
+          recipientUserId,
+          recipientIsDriver: recipientUserId === subject?.id,
+          mentioned: mentionedIds.includes(recipientUserId),
+          alertOffice: fallback.includes(recipientUserId),
+        })
+        if (pushId) pushIds.push(pushId)
+      }
+      return { created, pushIds }
+    }))
+  } catch (err) {
+    // A concurrent resend of the same clientMessageId lost the race.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      const winner = await findMessageByClientId(db, caller.userId, clientMessageId)
+      if (winner) return replayResponse(c, winner, ref)
+    }
+    throw err
+  }
+  if (pushIds.length > 0) await kickPushForwarder()
+  return c.json({ data: messageDto(created) }, 201)
+}
+
+// GET /drivers — Operations only: the mapped, active driver logins a driver
+// room can be opened for (the web "New driver chat" picker).
+chatHandler.get('/drivers', requirePermission(Actions.ReadChat), (c) =>
+  guarded(c, async () => {
+    const caller = await resolveCaller(c)
+    if (!caller.isOperations) {
+      throw new ChatHttpError(403, 'CHAT_FORBIDDEN', 'Driver chats are for Operations users')
+    }
+    const users = await c.get('db').tenantUser.findMany({
+      where: {
+        tenantId: c.get('tenantId'),
+        isServiceAccount: false,
+        status: { not: 'DEACTIVATED' },
+        OR: [{ longhaulDriverId: { not: null } }, { localDriverEmployeeId: { not: null } }],
+      },
+      select: SUBJECT_SELECT,
+    })
+    const data = users
+      .filter((u) => resolveChatScope(u.roleNames) === 'driver' && isMappedDriver(u))
+      .map((u) => ({
+        userId: u.id,
+        name: displayName(u),
+        longhaulDriverId: u.longhaulDriverId,
+        localDriverEmployeeId: u.localDriverEmployeeId,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return c.json({ data })
+  }),
+)
+
 // DELETE /messages/:id — soft-delete your own message (tenant_admin: any).
 chatHandler.delete('/messages/:id', requirePermission(Actions.PostChat), (c) =>
   guarded(c, async () => {
@@ -537,6 +768,10 @@ chatHandler.put(`${ROOM}/membership`, requirePermission(Actions.ReadChat), (c) =
     const tenantId = c.get('tenantId')
     let room = await findRoom(db, ref)
     await assertAccess(c, caller, ref, room)
+    if (!room && ref.entityType === 'driver') {
+      // assertAccess has checked the driver qualifies.
+      room = await ensureRoom(db, tenantId, ref)
+    }
     if (!room) {
       const cs = await legacyConnectionString(tenantId)
       if (!cs || !(await orderExists(cs, orderNumOf(ref)))) {
@@ -558,8 +793,17 @@ chatHandler.get(`${ROOM}/mentionable`, requirePermission(Actions.ReadChat), (c) 
     const ref = parseRef(c)
     const caller = await resolveCaller(c)
     const db = c.get('db')
-    await assertAccess(c, caller, ref, await findRoom(db, ref))
+    const subject = await assertAccess(c, caller, ref, await findRoom(db, ref))
     const tenantId = c.get('tenantId')
+    if (ref.entityType === 'driver') {
+      const ops = await activeOperationsUsers(db, tenantId)
+      const data: Array<{ userId: string; name: string; kind: 'employee' | 'driver' }> = ops
+        .filter((u) => u.id !== subject?.id)
+        .map((u) => ({ userId: u.id, name: displayName(u), kind: 'employee' as const }))
+      if (subject) data.push({ userId: subject.id, name: displayName(subject), kind: 'driver' })
+      data.sort((a, b) => a.name.localeCompare(b.name))
+      return c.json({ data })
+    }
     const cs = await legacyConnectionString(tenantId)
     const [employees, drivers] = await Promise.all([
       activeEmployees(db, tenantId),
@@ -579,33 +823,68 @@ chatHandler.get(`${ROOM}/mentionable`, requirePermission(Actions.ReadChat), (c) 
   }),
 )
 
-const InboxQuery = z.object({ filter: z.enum(['following', 'all']).optional() })
+/** `?types=shipment,driver` → room kinds; default shipment (see file header). */
+function parseInboxTypes(raw: string | undefined): ChatEntityType[] | null {
+  const list = (raw ?? 'shipment').split(',').map((t) => t.trim())
+  if (list.some((t) => !(CHAT_ENTITY_TYPES as readonly string[]).includes(t))) return null
+  return [...new Set(list)] as ChatEntityType[]
+}
 
-// GET /inbox?filter=following|all — my conversations, newest activity first.
-// `all` (employees only) lists every room with a message; drivers always get
-// the rooms they follow, re-checked against their current assignments.
+const InboxQuery = z.object({
+  filter: z.enum(['following', 'all']).optional(),
+  types: z.string().optional(),
+})
+
+// GET /inbox?filter=following|all&types=shipment,driver — my conversations,
+// newest activity first. `all` (employees only) lists every room with a
+// message that the caller may see — driver rooms only for Operations users.
+// Drivers always get the rooms they follow, re-checked against their current
+// assignments, plus their own driver room once it exists.
 chatHandler.get('/inbox', requirePermission(Actions.ReadChat), (c) =>
   guarded(c, async () => {
     const q = InboxQuery.safeParse(c.req.query())
-    if (!q.success) throw new ChatHttpError(400, 'VALIDATION_ERROR', 'filter is following or all')
+    const requested = q.success ? parseInboxTypes(q.data.types) : null
+    if (!q.success || !requested) {
+      throw new ChatHttpError(
+        400,
+        'VALIDATION_ERROR',
+        'filter is following or all; types is a comma list of shipment, driver',
+      )
+    }
     const caller = await resolveCaller(c)
     const db = c.get('db')
     const all = q.data.filter === 'all' && caller.scope === 'employee'
+    const types = requested.filter(
+      (t) => t !== 'driver' || caller.scope === 'driver' || caller.isOperations,
+    )
+    if (types.length === 0) return c.json({ data: [] })
 
-    const rooms = all
+    let rooms = all
       ? await db.chatRoom.findMany({
-          where: { lastMessageAt: { not: null } },
+          where: { lastMessageAt: { not: null }, entityType: { in: types } },
           orderBy: { lastMessageAt: 'desc' },
           take: INBOX_LIMIT,
         })
       : (
           await db.chatRoomMember.findMany({
-            where: { userId: caller.userId, following: true },
+            where: { userId: caller.userId, following: true, room: { entityType: { in: types } } },
             include: { room: true },
             orderBy: { room: { lastMessageAt: { sort: 'desc', nulls: 'last' } } },
             take: INBOX_LIMIT,
           })
         ).map((m) => m.room)
+
+    // A driver's own room shows even before they follow it (Ops wrote first).
+    if (caller.scope === 'driver' && types.includes('driver')) {
+      const own = await findRoom(db, { entityType: 'driver', entityId: caller.userId })
+      if (own && !rooms.some((r) => r.id === own.id)) {
+        rooms = [...rooms, own].sort(
+          (a, b) => (b.lastMessageAt?.getTime() ?? 0) - (a.lastMessageAt?.getTime() ?? 0),
+        )
+      }
+    }
+    // A follow row outlives a lost Operations role: never list what can't be opened.
+    rooms = rooms.filter((r) => r.entityType !== 'driver' || canListDriverRoom(caller, r.entityId))
 
     const members = new Map(
       (
@@ -687,6 +966,30 @@ chatHandler.get('/summaries', requirePermission(Actions.ReadChat), (c) =>
       }
     })
     const caller = await resolveCaller(c)
+    if (q.data.entityType === 'driver') {
+      // Names only, from our own database. Ids the caller can't see are absent.
+      const ids = [...new Set(refs.map((r) => r.entityId))].filter(
+        (id) => driverRoomAccess(caller, id) !== null,
+      )
+      const users = ids.length
+        ? await c.get('db').tenantUser.findMany({
+            where: { tenantId: c.get('tenantId'), id: { in: ids } },
+            select: SUBJECT_SELECT,
+          })
+        : []
+      return c.json({
+        // Driver logins only: an Operations caller passes any id, and this
+        // must not resolve an employee's name by id.
+        data: users
+          .filter((u) => resolveChatScope(u.roleNames) === 'driver')
+          .map((u) => ({
+            userId: u.id,
+            name: displayName(u),
+            longhaulDriverId: u.longhaulDriverId,
+            localDriverEmployeeId: u.localDriverEmployeeId,
+          })),
+      })
+    }
     const cs = await legacyConnectionString(c.get('tenantId'))
     if (!cs) {
       throw new ChatHttpError(422, 'MSSQL_NOT_CONFIGURED', 'No legacy database is configured')
@@ -717,6 +1020,8 @@ async function driverVisibleRooms<R extends { id: string; entityType: string; en
     const at = members.get(r.id)?.accessCheckedAt
     return !!at && now - at.getTime() < ACCESS_CACHE_MS
   }
+  // Driver rooms were already filtered by canListDriverRoom: no legacy check.
+  const isDriverRoom = (r: R) => r.entityType === 'driver'
   const stale = rooms.filter((r) => !fresh(r) && r.entityType === 'shipment')
   let passed = new Set<number>()
   if (stale.length > 0) {
@@ -736,5 +1041,5 @@ async function driverVisibleRooms<R extends { id: string; entityType: string; en
       })
     }
   }
-  return rooms.filter((r) => fresh(r) || passed.has(Number(r.entityId)))
+  return rooms.filter((r) => isDriverRoom(r) || fresh(r) || passed.has(Number(r.entityId)))
 }

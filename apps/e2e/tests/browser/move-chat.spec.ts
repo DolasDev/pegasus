@@ -200,4 +200,95 @@ test.describe('move chat @local-only', () => {
       timeout: 10_000,
     })
   })
+
+  // Driver rooms (plans/completed/eb40b2ae-driver-chat.md): an Operations user picks a
+  // mapped driver and writes in that driver's room.
+  test('Operations starts a driver chat from the picker and posts in it', async ({ page }) => {
+    const DRIVER = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+    const messages: Msg[] = []
+    const inboxCalls: string[] = []
+
+    await page.route('**/api/v1/me/permissions', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          roles: ['long_distance_dispatch'],
+          permissions: ['chat:read', 'chat:post'],
+          capabilities: { longhaul: true, reporting: false },
+          userId: ME,
+        }),
+      }),
+    )
+
+    await page.route('**/api/v1/chat/**', async (route) => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const path = url.pathname
+      const room = `/api/v1/chat/rooms/driver/${DRIVER}`
+      const driver = {
+        userId: DRIVER,
+        name: 'Dan Driver',
+        longhaulDriverId: 12,
+        localDriverEmployeeId: null,
+      }
+
+      if (path === '/api/v1/chat/inbox') {
+        inboxCalls.push(url.search)
+        return json(route, [])
+      }
+      if (path === '/api/v1/chat/drivers') return json(route, [driver])
+      if (path === '/api/v1/chat/summaries') {
+        return json(route, url.searchParams.get('entityType') === 'driver' ? [driver] : [])
+      }
+      if (path === room) {
+        return json(route, {
+          room: { id: null, entityType: 'driver', entityId: DRIVER, lastMessageAt: null },
+          membership: null,
+          unreadCount: 0,
+        })
+      }
+      if (path === `${room}/mentionable`) {
+        return json(route, [{ userId: DRIVER, name: 'Dan Driver', kind: 'driver' }])
+      }
+      if (path === `${room}/read`) return json(route, { lastReadAt: null })
+      if (path === `${room}/messages` && req.method() === 'POST') {
+        const body = req.postDataJSON() as { clientMessageId: string; body: string }
+        const row: Msg = {
+          id: `m-${messages.length + 1}`,
+          clientMessageId: body.clientMessageId,
+          body: body.body,
+          author: { id: ME, name: 'Me' },
+          mentionedUserIds: [],
+          createdAt: new Date().toISOString(),
+          deletedAt: null,
+        }
+        messages.push(row)
+        return json(route, row, 201)
+      }
+      if (path === `${room}/messages`) {
+        const after = url.searchParams.get('after')
+        const at = after ? messages.findIndex((m) => m.id === after) : -1
+        return json(route, after ? messages.slice(at + 1) : messages)
+      }
+      return route.fulfill({ status: 404, body: '{}' })
+    })
+
+    await page.goto(`${WEB_URL}/messages`)
+    await page.getByRole('button', { name: /New driver chat/ }).click()
+    await page.getByRole('button', { name: 'Dan Driver' }).click()
+    await expect(page).toHaveURL(new RegExp(`/messages/driver/${DRIVER}$`))
+
+    const thread = page.getByRole('region', { name: 'Driver chat with Dan Driver' })
+    await expect(thread.getByRole('heading', { level: 2 })).toHaveText('Driver chat · Dan Driver')
+    await expect(thread.getByText('Longhaul #12')).toBeVisible()
+
+    const box = thread.getByRole('textbox', { name: 'Message' })
+    await box.fill('Call me when you are loaded')
+    await box.press('Enter')
+    await expect(thread.getByText('Call me when you are loaded', { exact: true })).toBeVisible()
+    expect(messages).toHaveLength(1)
+    // The web client asks the inbox for driver rooms too.
+    expect(inboxCalls.some((q) => q.includes('types=shipment,driver'))).toBe(true)
+  })
 })

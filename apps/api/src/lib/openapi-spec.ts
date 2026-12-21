@@ -2136,14 +2136,15 @@ export function getOpenApiSpec() {
               name: 'entityType',
               in: 'path',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'entityId',
               in: 'path',
               required: true,
-              schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-              description: 'The legacy order number.',
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
             },
           ],
           responses: {
@@ -2182,14 +2183,15 @@ export function getOpenApiSpec() {
                 name: 'entityType',
                 in: 'path',
                 required: true,
-                schema: { type: 'string', enum: ['shipment'] },
+                schema: { type: 'string', enum: ['shipment', 'driver'] },
               },
               {
                 name: 'entityId',
                 in: 'path',
                 required: true,
-                schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-                description: 'The legacy order number.',
+                schema: { type: 'string' },
+                description:
+                  'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
               },
             ],
             { name: 'after', in: 'query', required: false, schema: { type: 'string' } },
@@ -2236,14 +2238,15 @@ export function getOpenApiSpec() {
               name: 'entityType',
               in: 'path',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'entityId',
               in: 'path',
               required: true,
-              schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-              description: 'The legacy order number.',
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
             },
           ],
           requestBody: {
@@ -2313,14 +2316,15 @@ export function getOpenApiSpec() {
               name: 'entityType',
               in: 'path',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'entityId',
               in: 'path',
               required: true,
-              schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-              description: 'The legacy order number.',
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
             },
           ],
           requestBody: {
@@ -2366,14 +2370,15 @@ export function getOpenApiSpec() {
               name: 'entityType',
               in: 'path',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'entityId',
               in: 'path',
               required: true,
-              schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-              description: 'The legacy order number.',
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
             },
           ],
           requestBody: {
@@ -2421,14 +2426,15 @@ export function getOpenApiSpec() {
               name: 'entityType',
               in: 'path',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'entityId',
               in: 'path',
               required: true,
-              schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
-              description: 'The legacy order number.',
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
             },
           ],
           responses: {
@@ -2490,13 +2496,21 @@ export function getOpenApiSpec() {
           operationId: 'getChatInbox',
           summary: 'My conversations, newest activity first',
           description:
-            '`all` (employees only) lists every room with a message; otherwise the rooms I follow, with unread and unread-mention counts.',
+            '`all` (employees only) lists every room with a message; otherwise the rooms I follow, with unread and unread-mention counts. Driver rooms are returned only when `types` includes `driver`, and only to Operations roles and to the room’s own driver (who also gets their room before following it).',
           parameters: [
             {
               name: 'filter',
               in: 'query',
               required: false,
               schema: { type: 'string', enum: ['following', 'all'] },
+            },
+            {
+              name: 'types',
+              in: 'query',
+              required: false,
+              description:
+                'Comma-separated room kinds: shipment, driver. Default shipment (older clients expect order rooms only).',
+              schema: { type: 'string' },
             },
           ],
           responses: {
@@ -2516,18 +2530,61 @@ export function getOpenApiSpec() {
           },
         },
       },
+      '/api/v1/chat/drivers': {
+        get: {
+          operationId: 'listChatDrivers',
+          summary: 'Mapped drivers a driver chat can be opened for (Operations roles only)',
+          description:
+            'Active, driver-scoped logins with a longhaul or local driver id set in Settings → Users. 403 CHAT_FORBIDDEN for anyone without an Operations role.',
+          responses: {
+            '200': {
+              description: 'Drivers, by name',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data'],
+                    properties: {
+                      data: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          required: ['userId', 'name'],
+                          properties: {
+                            userId: { type: 'string', format: 'uuid' },
+                            name: { type: 'string' },
+                            longhaulDriverId: { type: 'integer', nullable: true },
+                            localDriverEmployeeId: { type: 'integer', nullable: true },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '403': {
+              description: 'Not an Operations role, or not a signed-in user',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+          },
+        },
+      },
       '/api/v1/chat/summaries': {
         get: {
           operationId: 'getChatSummaries',
-          summary: 'Header details for a batch of moves (shipper, origin → destination, dates)',
+          summary:
+            'Header details for a batch of rooms (moves: shipper, route, dates; drivers: name)',
           description:
-            'One legacy read for up to 100 ids. A driver-scoped caller gets only the moves they can read; others are absent from the result. 503 LEGACY_UNAVAILABLE when the legacy database cannot be reached.',
+            'shipment: one legacy read for up to 100 order numbers; a driver-scoped caller gets only the moves they can read; 503 LEGACY_UNAVAILABLE when the legacy database cannot be reached. driver: { userId, name, longhaulDriverId, localDriverEmployeeId } per driver id the caller may see (Operations: any; a driver: only themself), from Pegasus’s own database. Ids the caller cannot see are absent.',
           parameters: [
             {
               name: 'entityType',
               in: 'query',
               required: true,
-              schema: { type: 'string', enum: ['shipment'] },
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
             },
             {
               name: 'ids',
@@ -2550,7 +2607,8 @@ export function getOpenApiSpec() {
                         type: 'array',
                         items: {
                           type: 'object',
-                          required: ['orderNum'],
+                          description:
+                            'shipment: orderNum, shipperName, origin, destination, packDate, loadDate, deliveryDate. driver: userId, name, longhaulDriverId, localDriverEmployeeId.',
                           properties: {
                             orderNum: { type: 'integer' },
                             shipperName: { type: 'string', nullable: true },
@@ -2559,6 +2617,10 @@ export function getOpenApiSpec() {
                             packDate: { type: 'string', format: 'date', nullable: true },
                             loadDate: { type: 'string', format: 'date', nullable: true },
                             deliveryDate: { type: 'string', format: 'date', nullable: true },
+                            userId: { type: 'string', format: 'uuid' },
+                            name: { type: 'string' },
+                            longhaulDriverId: { type: 'integer', nullable: true },
+                            localDriverEmployeeId: { type: 'integer', nullable: true },
                           },
                         },
                       },

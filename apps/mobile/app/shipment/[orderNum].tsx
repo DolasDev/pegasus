@@ -13,6 +13,7 @@ import { TripStatusBadge } from '../../src/components/TripStatusBadge'
 import { DocumentsTab } from '../../src/components/DocumentsTab'
 import { DocumentsDisabled } from '../../src/components/DocumentsDisabled'
 import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
+import { shipmentRoom } from '../../src/services/chatService'
 import { ActivityLaborTab } from '../../src/components/labor/ActivityLaborTab'
 import { MemosTab } from '../../src/components/memos/MemosTab'
 import { WeightEntryModal } from '../../src/components/WeightEntryModal'
@@ -206,7 +207,7 @@ export default function ShipmentDetailScreen() {
       <SafeAreaView style={styles.container} edges={['bottom']}>
         <Stack.Screen options={{ title: `#${s.order_num}` }} />
         <View style={styles.chatHeader}>{tabs}</View>
-        <ChatThreadView key={chatOrder} orderNum={chatOrder} />
+        <ChatThreadView key={chatOrder} room={shipmentRoom(chatOrder)} />
       </SafeAreaView>
     )
   }

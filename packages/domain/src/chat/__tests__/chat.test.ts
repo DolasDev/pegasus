@@ -12,6 +12,9 @@ import {
   resolveChatScope,
   resolveRecipients,
   chatPushContent,
+  driverChatPushContent,
+  driverRoomAccess,
+  isMappedDriver,
 } from '../index'
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -32,8 +35,8 @@ describe('parseChatRoomRef', () => {
     })
   })
 
-  it('v1 supports shipment rooms only (D3)', () => {
-    expect(CHAT_ENTITY_TYPES).toEqual(['shipment'])
+  it('supports shipment and driver rooms only', () => {
+    expect(CHAT_ENTITY_TYPES).toEqual(['shipment', 'driver'])
     expect(codeOf(() => parseChatRoomRef('move', 'a1b2'))).toBe('CHAT_UNSUPPORTED_ENTITY')
     expect(codeOf(() => parseChatRoomRef('', '1'))).toBe('CHAT_UNSUPPORTED_ENTITY')
   })
@@ -47,6 +50,47 @@ describe('parseChatRoomRef', () => {
 
   it('accepts the largest SQL Server int', () => {
     expect(parseChatRoomRef('shipment', '2147483647').entityId).toBe('2147483647')
+  })
+
+  it('accepts a driver room keyed by the login id, lower-cased to one spelling', () => {
+    expect(parseChatRoomRef('driver', '3F2504E0-4F89-41D3-9A0C-0305E82C3301')).toEqual({
+      entityType: 'driver',
+      entityId: '3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+    })
+  })
+
+  it.each([
+    '',
+    '12345',
+    'not-a-uuid',
+    '3f2504e0-4f89-41d3-9a0c-0305e82c330',
+    ' 3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+  ])('rejects driver id %j', (raw) => {
+    expect(codeOf(() => parseChatRoomRef('driver', raw))).toBe('CHAT_INVALID_ENTITY_ID')
+  })
+})
+
+describe('isMappedDriver', () => {
+  it('needs a non-zero longhaul or local driver id', () => {
+    expect(isMappedDriver({ longhaulDriverId: 12, localDriverEmployeeId: null })).toBe(true)
+    expect(isMappedDriver({ longhaulDriverId: null, localDriverEmployeeId: 7 })).toBe(true)
+    expect(isMappedDriver({ longhaulDriverId: 0, localDriverEmployeeId: 0 })).toBe(false)
+    expect(isMappedDriver({ longhaulDriverId: null, localDriverEmployeeId: null })).toBe(false)
+  })
+})
+
+describe('driverRoomAccess', () => {
+  it('lets Operations users into every driver room', () => {
+    expect(driverRoomAccess({ userId: 'ops', isOperations: true }, 'drv')).toBe('ops')
+  })
+
+  it('lets the driver into their own room only', () => {
+    expect(driverRoomAccess({ userId: 'drv', isOperations: false }, 'drv')).toBe('self')
+    expect(driverRoomAccess({ userId: 'other', isOperations: false }, 'drv')).toBeNull()
+  })
+
+  it('an Operations user who is the subject is treated as Operations', () => {
+    expect(driverRoomAccess({ userId: 'drv', isOperations: true }, 'drv')).toBe('ops')
   })
 })
 
@@ -206,5 +250,37 @@ describe('chatPushContent (D5: never the message text)', () => {
     expect(chatPushContent({ orderNum: '9', authorName: '  ', mentioned: false }).body).toBe(
       'New message from a teammate',
     )
+  })
+})
+
+describe('driverChatPushContent (never the message text)', () => {
+  it('the driver sees "Dispatch"; the office sees the driver', () => {
+    expect(
+      driverChatPushContent({
+        driverName: 'Dan',
+        authorName: 'Ann',
+        mentioned: false,
+        recipientIsDriver: true,
+      }),
+    ).toEqual({ title: 'Dispatch', body: 'New message from Ann' })
+    expect(
+      driverChatPushContent({
+        driverName: 'Dan',
+        authorName: 'Dan',
+        mentioned: true,
+        recipientIsDriver: false,
+      }),
+    ).toEqual({ title: 'Driver chat · Dan', body: 'Dan mentioned you' })
+  })
+
+  it('falls back to generic names', () => {
+    expect(
+      driverChatPushContent({
+        driverName: ' ',
+        authorName: '',
+        mentioned: false,
+        recipientIsDriver: false,
+      }),
+    ).toEqual({ title: 'Driver chat · a driver', body: 'New message from a teammate' })
   })
 })

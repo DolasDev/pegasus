@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Prisma } from '@prisma/client'
-import { chatPushContent } from '@pegasus/domain'
+import { chatPushContent, driverChatPushContent } from '@pegasus/domain'
 import { enqueuePush } from '../repositories/push-outbox.repository'
 import { notify } from './notify'
 
@@ -146,6 +146,67 @@ export async function enqueueChatMessagePush(
       entityType: 'order',
       entityId: input.orderNum,
       groupKey: `order:${input.orderNum}`,
+    })
+    return pushId
+  }
+  return enqueuePush(tx, tenantId, {
+    userId: input.recipientUserId,
+    dedupeKey,
+    payload: { title, body, data },
+  })
+}
+
+export type DriverChatMessagePushInput = {
+  messageId: string
+  /** The driver room's subject (its entityId) — the deep-link target. */
+  driverUserId: string
+  driverName: string
+  authorName: string
+  recipientUserId: string
+  /** The recipient is the room's driver: the copy says "Dispatch". */
+  recipientIsDriver: boolean
+  mentioned: boolean
+  /**
+   * The driver wrote and no Operations user follows the room yet: this
+   * Operations recipient gets an Activity row (`chat.driver_message`, push by
+   * preference) so office users without the app still see it.
+   */
+  alertOffice?: boolean
+  authorUserId?: string
+}
+
+/**
+ * The driver-room counterpart of enqueueChatMessagePush
+ * (plans/completed/eb40b2ae-driver-chat.md D4/D5). Same idempotency and the same
+ * `chat.message` type, but the payload carries `roomType: 'driver'` and NO
+ * `orderNum`: shipped app builds then fall back to their Messages list instead
+ * of opening a bogus order. A mention also goes to the Activity feed.
+ */
+export async function enqueueDriverChatMessagePush(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  input: DriverChatMessagePushInput,
+): Promise<string | null> {
+  const { title, body } = driverChatPushContent(input)
+  const dedupeKey = `chat.message:${input.messageId}:${input.recipientUserId}`
+  const data = {
+    type: 'chat.message',
+    roomType: 'driver',
+    driverUserId: input.driverUserId,
+    messageId: input.messageId,
+  }
+  if (input.mentioned || input.alertOffice) {
+    const { pushId } = await notify(tx, tenantId, {
+      type: input.mentioned ? 'chat.mention' : 'chat.driver_message',
+      recipient: { userId: input.recipientUserId },
+      dedupeKey,
+      title,
+      body,
+      data,
+      actorUserId: input.authorUserId ?? null,
+      entityType: 'driver',
+      entityId: input.driverUserId,
+      groupKey: `driver:${input.driverUserId}`,
     })
     return pushId
   }
