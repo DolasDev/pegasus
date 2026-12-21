@@ -162,6 +162,12 @@ describe('buildOrderApprovals', () => {
     expect(r.otherCrates[0]).not.toHaveProperty('status')
   })
 
+  it('still names a service whose description is blank', () => {
+    expect(build({ services: [service({ description: ' ' })] }).accessorials[0]!.description).toBe(
+      'Service',
+    )
+  })
+
   it('survives a crate or order the site did not send', () => {
     const r = build({ services: [service({ crateId: 99, thirdPartyOrderId: 98 })] })
     expect(r.thirdParty[0]).toMatchObject({ orderId: 98, vendorName: null })
