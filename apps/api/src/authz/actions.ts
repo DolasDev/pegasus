@@ -48,6 +48,7 @@ export type ResourceType =
   | 'PaymentAccount'
   | 'LaborCrew'
   | 'Feedback'
+  | 'WarehouseMap'
   | 'Report'
   | 'Usage'
   | 'Assistant'
