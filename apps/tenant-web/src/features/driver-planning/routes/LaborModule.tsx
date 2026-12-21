@@ -29,10 +29,11 @@ import {
 } from '@/components/ui/table'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
-import { companyCrewsQueryOptions, type LaborCrew } from '@/api/queries/labor'
+import { companyCrewsQueryOptions } from '@/api/queries/labor'
 import { CrewDetailDrawer } from '../labor/CrewDetailDrawer'
 import { laborErrorMessage } from '../labor/labor-errors'
 import { NewCrewDialog } from '../labor/NewCrewDialog'
+import { averageLabel, myRatingLabel } from '../labor/ratings'
 import { useDebounce } from '../utils/hooks/use-debounce'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -40,11 +41,6 @@ const SEARCH_DEBOUNCE_MS = 300
 const HELP =
   'Leave blank for A–Z. Enter a ZIP / postal code or "City, ST" to sort by distance, a state or ' +
   'province code (MO, ON) to filter, or a name, nickname or phone number.'
-
-function averageLabel(crew: LaborCrew): string {
-  const avg = crew.averageRating
-  return avg ? `${avg.average.toFixed(1)} (${avg.count})` : '—'
-}
 
 export function LaborModule() {
   const [search, setSearch] = useState('')
@@ -116,7 +112,9 @@ export function LaborModule() {
                 <TableHead>Phone</TableHead>
                 <TableHead>Service areas</TableHead>
                 <TableHead className="text-right">Packers</TableHead>
-                <TableHead className="text-right">Rating</TableHead>
+                <TableHead className="text-right">My rating</TableHead>
+                <TableHead className="text-right">Company</TableHead>
+                <TableHead className="text-right">All companies</TableHead>
                 {showDistance && <TableHead className="text-right">Distance</TableHead>}
               </TableRow>
             </TableHeader>
@@ -151,7 +149,13 @@ export function LaborModule() {
                   </TableCell>
                   <TableCell className="text-right">{crew.packerCount}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {averageLabel(crew)}
+                    {myRatingLabel(crew)}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {averageLabel(crew.companyAverageRating)}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {averageLabel(crew.averageRating)}
                   </TableCell>
                   {showDistance && (
                     <TableCell className="text-right whitespace-nowrap">

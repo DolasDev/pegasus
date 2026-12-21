@@ -56,6 +56,7 @@ function crew(partial: Partial<LaborCrew>): LaborCrew {
     serviceAreas: [],
     packerCount: 0,
     myRating: null,
+    companyAverageRating: null,
     averageRating: null,
     addedAt: '2026-10-20T00:00:00.000Z',
     inMyList: true,
@@ -69,6 +70,7 @@ const ace = crew({
   serviceAreas: [{ id: 'a1', city: 'Macon', region: 'GA', country: 'US', geocoded: true }],
   packerCount: 2,
   myRating: { stars: 4, comment: null, updatedAt: '2026-10-20T00:00:00.000Z' },
+  companyAverageRating: { average: 4, count: 1 },
   averageRating: { average: 3.7, count: 3 },
 })
 const bob = crew({ phone: '+14045550102', name: 'Bob Crew', displayName: 'Bob Crew' })
@@ -99,15 +101,17 @@ describe('sectionsByInitial', () => {
 })
 
 describe('LaborScreen', () => {
-  it('lists my crews A–Z with my stars, the average and packer count', async () => {
+  it('lists my crews A–Z with my stars, both averages and packer count', async () => {
     searchCrews.mockResolvedValue({ crews: [ace, bob], location: null, locationNotFound: false })
-    const { findByText, getByText, getByLabelText } = render(<LaborScreen />)
+    const { findByText, getByText, getAllByText, getByLabelText } = render(<LaborScreen />)
     expect(await findByText('Ace Movers')).toBeTruthy()
     expect(searchCrews).toHaveBeenCalledWith('')
     expect(getByText('A')).toBeTruthy()
     expect(getByText('B')).toBeTruthy()
     expect(getByText('Macon, GA')).toBeTruthy()
-    expect(getByText('avg 3.7 (3)')).toBeTruthy()
+    expect(getByText('4.0 (1 review)')).toBeTruthy()
+    expect(getByText('3.7 (3 reviews)')).toBeTruthy()
+    expect(getAllByText('No reviews')).toHaveLength(2) // Bob: neither average
     expect(getByText('2 packers')).toBeTruthy()
     expect(getByLabelText('4 out of 5 stars')).toBeTruthy()
     expect(getByLabelText('Not rated')).toBeTruthy()
@@ -229,14 +233,14 @@ describe('LaborScreen', () => {
       expect(searchCompanyCrews).not.toHaveBeenCalled()
     })
 
-    it('switches to the company list: no Export, no Add Crew for a plain driver, no stars', async () => {
+    it('switches to the company list: no Export, no Add Crew for a plain driver, mine unrated', async () => {
       searchCrews.mockResolvedValue({ crews: [ace], location: null, locationNotFound: false })
       searchCompanyCrews.mockResolvedValue({
         crews: [shared],
         location: null,
         locationNotFound: false,
       })
-      const { findByText, getByLabelText, queryByText, queryByLabelText } = render(<LaborScreen />)
+      const { findByText, getByLabelText, queryByText } = render(<LaborScreen />)
       await findByText('Ace Movers')
       expect(queryByText('Export')).toBeTruthy()
 
@@ -246,8 +250,8 @@ describe('LaborScreen', () => {
       expect(queryByText('Ace Movers')).toBeNull()
       expect(queryByText('Export')).toBeNull()
       expect(queryByText('+ Add Crew')).toBeNull()
-      // not in my list: no stars of mine on the card
-      expect(queryByLabelText('Not rated')).toBeNull()
+      // not in my list, so I haven't rated it — and the card says so
+      expect(getByLabelText('Not rated')).toBeTruthy()
     })
 
     it('lets Operations add a crew straight onto the company list', async () => {

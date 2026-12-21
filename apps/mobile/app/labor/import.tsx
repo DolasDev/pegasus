@@ -172,7 +172,8 @@ export default function ImportContactsScreen() {
         <SearchBar value={query} onChangeText={setQuery} placeholder="Search contacts" />
         <Text style={styles.note}>
           A crew’s name, phone and email are shared with other drivers who add the same number. Your
-          nickname and rating stay private.
+          nickname and rating comments stay private. Your stars count toward the averages others
+          see.
         </Text>
         {load.access === 'limited' ? (
           <View style={styles.banner}>

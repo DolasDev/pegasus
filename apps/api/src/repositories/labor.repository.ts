@@ -59,21 +59,34 @@ export function countLinksSince(db: Db, tenantUserId: string, since: Date) {
   return db.crewLinkAdd.count({ where: { tenantUserId, createdAt: { gte: since } } })
 }
 
-/** Every driver's stars for each of `phones` — the input to the anonymous aggregate. */
+export interface CrewStars {
+  /** Stars from every tenant's users. */
+  all: number[]
+  /** The subset given by users of the caller's tenant. */
+  company: number[]
+}
+
+/**
+ * Stars for each of `phones`, platform-wide and from `tenantId` alone — the
+ * input to the two averages. Ratings aren't tenant-scoped by the client, so the
+ * tenant split is made here, on the rater's link.
+ */
 export async function starsByCrew(
   db: Db,
+  tenantId: string,
   phones: readonly string[],
-): Promise<Map<string, number[]>> {
-  const out = new Map<string, number[]>()
+): Promise<Map<string, CrewStars>> {
+  const out = new Map<string, CrewStars>()
   if (phones.length === 0) return out
   const rows = await db.crewRating.findMany({
     where: { link: { crewPhone: { in: [...phones] } } },
-    select: { stars: true, link: { select: { crewPhone: true } } },
+    select: { stars: true, link: { select: { crewPhone: true, tenantId: true } } },
   })
   for (const r of rows) {
-    const list = out.get(r.link.crewPhone) ?? []
-    list.push(r.stars)
-    out.set(r.link.crewPhone, list)
+    const crew = out.get(r.link.crewPhone) ?? { all: [], company: [] }
+    crew.all.push(r.stars)
+    if (r.link.tenantId === tenantId) crew.company.push(r.stars)
+    out.set(r.link.crewPhone, crew)
   }
   return out
 }

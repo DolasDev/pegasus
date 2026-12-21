@@ -224,11 +224,10 @@ describe('ratings', () => {
     )
   })
 
-  it('shows the average only from three raters', () => {
+  it('averages from the first rating, to one decimal, with the count', () => {
     expect(aggregateRating([])).toBeNull()
-    expect(aggregateRating([5, 1])).toBeNull()
+    expect(aggregateRating([5])).toEqual({ average: 5, count: 1 })
     expect(aggregateRating([5, 4, 4])).toEqual({ average: 4.3, count: 3 })
-    expect(aggregateRating([5], 1)).toEqual({ average: 5, count: 1 })
   })
 })
 

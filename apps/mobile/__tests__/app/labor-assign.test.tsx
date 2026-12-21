@@ -40,6 +40,7 @@ const crew = (phone: string, name: string, over: Partial<LaborCrew> = {}): Labor
   serviceAreas: [],
   packerCount: 0,
   myRating: null,
+  companyAverageRating: null,
   averageRating: null,
   addedAt: '2026-10-20T00:00:00.000Z',
   inMyList: true,

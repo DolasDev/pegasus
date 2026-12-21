@@ -78,6 +78,8 @@ type CrewOut = {
   inCompanyList: boolean
   canRemoveFromCompany: boolean
   myRating: { stars: number } | null
+  companyAverageRating: { average: number; count: number } | null
+  averageRating: { average: number; count: number } | null
   serviceAreas: Array<{ city: string; region: string }>
   packers?: Array<{ id: string; lastName: string }>
   distanceMiles?: number | null
@@ -131,6 +133,25 @@ describe.skipIf(!hasDb)('/labor company list (integration)', () => {
     await mk('ops', tenantA, ['long_distance_dispatch'])
     await mk('dee', tenantB, ['driver'])
     await mk('opsB', tenantB, ['operations_admin'])
+  })
+
+  it('shows both averages to an Operations user with no link of their own', async () => {
+    await addMine('ann', 1)
+    await addCompany('ann', { phone: num(1) })
+    await addMine('dee', 1)
+    for (const [who, stars] of [
+      ['ann', 5],
+      ['dee', 2],
+    ] as const)
+      await appAs(who).request(`${crewUrl(1)}/rating`, send({ stars }, 'PUT'))
+
+    const want = {
+      myRating: null,
+      companyAverageRating: { average: 5, count: 1 },
+      averageRating: { average: 3.5, count: 2 },
+    }
+    expect((await listCompany('ops'))[0]).toMatchObject(want)
+    expect(await data<CrewOut>(await appAs('ops').request(crewUrl(1)))).toMatchObject(want)
   })
 
   it('lets a driver add a crew from their own book, once', async () => {

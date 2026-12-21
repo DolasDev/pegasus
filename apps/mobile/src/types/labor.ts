@@ -22,7 +22,7 @@ export interface LaborRating {
   updatedAt: string
 }
 
-/** Anonymous average across every driver's rating; null under 3 raters. */
+/** Average stars and how many reviews; never who rated. Null when nobody has. */
 export interface LaborAverageRating {
   average: number
   count: number
@@ -42,6 +42,9 @@ export interface LaborCrew {
   serviceAreas: LaborServiceArea[]
   packerCount: number
   myRating: LaborRating | null
+  /** Raters at my company. Absent from an older API. */
+  companyAverageRating?: LaborAverageRating | null
+  /** Raters at every company, mine included. */
   averageRating: LaborAverageRating | null
   addedAt: string
   /** The crew is in my own list. */

@@ -5,12 +5,13 @@
 // hire at a stop. A crew is identified by its phone number (E.164) and is a
 // platform-wide record: every driver who has added that phone number to their
 // list sees and can edit the same crew (name, service areas, packers), while
-// ratings, comments and nicknames stay private to each driver.
+// comments and nicknames stay private to each driver; stars show to others only
+// inside an average.
 //
 // These are the pure rules — phone normalisation, packer validation and
-// identity, location-query parsing, nearest-first ranking, the anonymous rating
+// identity, location-query parsing, nearest-first ranking, the rating
 // aggregate, and the contacts export formats. Persistence, the per-driver link
-// and geocoding live in the API layer. Plan: plans/in-progress/labor-crews.md.
+// and geocoding live in the API layer. Plan: plans/completed/e57eb0c4-labor-crews.md.
 // ---------------------------------------------------------------------------
 
 import { DomainError } from '../shared/errors'
@@ -246,9 +247,6 @@ export function validatePacker(input: PackerInput, today: string): NormalizedPac
 
 export const MAX_RATING_COMMENT_LENGTH = 1000
 
-/** Fewest raters before the anonymous average is shown (2 would reveal each other's). */
-export const MIN_RATERS_FOR_AVERAGE = 3
-
 export interface NormalizedRating {
   stars: number
   comment: string | null
@@ -273,14 +271,13 @@ export function validateRating(input: {
 }
 
 /**
- * The anonymous average across every driver's rating of a crew, rounded to one
- * decimal — or null below `minCount` raters.
+ * The average of a set of ratings, rounded to one decimal, with how many there
+ * were — or null when nobody has rated. Shown from the first rating.
  */
 export function aggregateRating(
   stars: readonly number[],
-  minCount: number = MIN_RATERS_FOR_AVERAGE,
 ): { average: number; count: number } | null {
-  if (stars.length < minCount || stars.length === 0) return null
+  if (stars.length === 0) return null
   const sum = stars.reduce((a, b) => a + b, 0)
   return { average: Math.round((sum / stars.length) * 10) / 10, count: stars.length }
 }

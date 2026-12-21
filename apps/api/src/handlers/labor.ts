@@ -6,8 +6,10 @@
 // driver — at any tenant — who adds that number shares the crew's name,
 // service areas and packers, and any of them may edit those. What stays
 // private to each driver hangs off their own `CrewLink`: a nickname, and a
-// 1–5 star rating with a comment. Other drivers' ratings are only ever shown
-// as an anonymous average, from MIN_RATERS_FOR_AVERAGE raters.
+// 1–5 star rating with a comment. Stars feed two averages, the caller's company
+// and every company, shown with their review count from the FIRST rating — so a
+// lone rating is visible as itself (accepted, 2026-12-21). Who rated, and what
+// they wrote, is never returned to anyone else.
 //
 // Access is the link: every crew route resolves the CALLER'S link to the crew
 // first, and a crew they haven't added is a 404 — knowing a crew's phone
@@ -77,6 +79,7 @@ import {
   type CompanyCrewLinkRow,
   type CrewLinkRow,
   type CrewRow,
+  type CrewStars,
 } from '../repositories/labor.repository'
 import { legacyConnectionString } from '../lib/chat-access'
 import { hasOperationsRole, resolveOrderReadScope } from '../lib/longhaul-read-scope'
@@ -236,7 +239,7 @@ async function addBudget(c: C, who: Caller): Promise<number> {
 // DTOs
 // ---------------------------------------------------------------------------
 
-function crewDto(view: CrewView, stars: readonly number[] | undefined, who: Caller) {
+function crewDto(view: CrewView, stars: CrewStars | undefined, who: Caller) {
   const { crew, link, company } = view
   const rating = link?.rating ?? null
   const nickname = link?.nickname ?? null
@@ -260,7 +263,10 @@ function crewDto(view: CrewView, stars: readonly number[] | undefined, who: Call
     myRating: rating
       ? { stars: rating.stars, comment: rating.comment, updatedAt: rating.updatedAt.toISOString() }
       : null,
-    averageRating: aggregateRating(stars ?? []),
+    /** Raters at the caller's company only. */
+    companyAverageRating: aggregateRating(stars?.company ?? []),
+    /** Raters at every company, the caller's included. */
+    averageRating: aggregateRating(stars?.all ?? []),
     addedAt: (link ?? company)!.createdAt.toISOString(),
     inMyList: link !== null,
     inCompanyList: company !== null,
@@ -273,6 +279,7 @@ type CrewDto = ReturnType<typeof crewDto>
 async function crewDtos(c: C, who: Caller, views: readonly CrewView[]): Promise<CrewDto[]> {
   const stars = await starsByCrew(
     c.get('db'),
+    who.tenantId,
     views.map((v) => v.crew.phone),
   )
   return views.map((v) => crewDto(v, stars.get(v.crew.phone), who))
@@ -510,7 +517,7 @@ laborHandler.post('/crews/import', requirePermission(Actions.WriteLabor), (c) =>
   }),
 )
 
-// GET /crews/:phone — header, service areas, packers, my rating, the average.
+// GET /crews/:phone — header, service areas, packers, my rating, both averages.
 laborHandler.get('/crews/:phone', requirePermission(Actions.ReadLabor), (c) =>
   guarded(c, async () => {
     const who = caller(c)
@@ -667,7 +674,8 @@ laborHandler.delete('/crews/:phone/packers/:id', requirePermission(Actions.Write
 
 const RatingBody = z.object({ stars: z.number(), comment: z.string().nullish() })
 
-// PUT /crews/:phone/rating { stars, comment? } — my private rating.
+// PUT /crews/:phone/rating { stars, comment? } — my rating. The comment is private;
+// the stars count toward both averages.
 laborHandler.put('/crews/:phone/rating', requirePermission(Actions.WriteLabor), (c) =>
   guarded(c, async () => {
     const who = caller(c)

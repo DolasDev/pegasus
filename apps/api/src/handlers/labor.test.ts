@@ -75,6 +75,7 @@ type CrewOut = {
   displayName: string
   serviceAreas: Array<{ city: string; region: string; geocoded: boolean }>
   myRating: { stars: number; comment: string | null } | null
+  companyAverageRating: { average: number; count: number } | null
   averageRating: { average: number; count: number } | null
   packerCount: number
   packers?: Array<{ id: string; lastName: string; cidIssuedOn: string | null }>
@@ -178,31 +179,56 @@ describe.skipIf(!hasDb)('/labor (integration)', () => {
     expect(seen.displayName).toBe('Johnny')
     expect(seen.packers!.map((p) => p.lastName)).toEqual(['Diaz']) // shared packers
     expect(seen.myRating).toBeNull() // ann's rating is not hers
-    expect(seen.averageRating).toBeNull() // and one rater is never shown
+    expect(seen.companyAverageRating).toBeNull() // nor her company's
+    expect(seen.averageRating).toEqual({ average: 5, count: 1 }) // but it counts platform-wide
+    // Stars and a count only: never who rated, where, or what they wrote.
+    const raw = JSON.stringify(seen)
+    for (const secret of ['great', U['ann']!.id, tenantA]) expect(raw).not.toContain(secret)
 
     const annView = await data<CrewOut>(await appAs('ann').request(crewUrl(1)))
     expect(annView.nickname).toBeNull()
     expect(annView.myRating).toMatchObject({ stars: 5, comment: 'great' })
   })
 
-  it('shows the anonymous average only from three raters', async () => {
-    for (const who of ['ann', 'bob', 'cat']) await addCrew(who, 2)
+  it('averages my company and every company separately, from the first rating', async () => {
+    for (const who of ['ann', 'bob', 'dee']) await addCrew(who, 2)
     const rate = (who: string, stars: number) =>
       appAs(who).request(`${crewUrl(2)}/rating`, send({ stars }, 'PUT'))
+    const detail = async (who: string) => data<CrewOut>(await appAs(who).request(crewUrl(2)))
+
+    expect(await detail('ann')).toMatchObject({ companyAverageRating: null, averageRating: null })
 
     await rate('ann', 5)
-    await rate('bob', 3)
-    expect((await data<CrewOut>(await appAs('ann').request(crewUrl(2)))).averageRating).toBeNull()
-    await rate('cat', 4)
-    const view = await data<CrewOut>(await appAs('ann').request(crewUrl(2)))
-    expect(view.averageRating).toEqual({ average: 4, count: 3 })
-    expect(view.myRating?.stars).toBe(5)
+    expect(await detail('bob')).toMatchObject({
+      myRating: null,
+      companyAverageRating: { average: 5, count: 1 },
+      averageRating: { average: 5, count: 1 },
+    })
+
+    await rate('bob', 4)
+    await rate('dee', 1)
+    const forA = {
+      companyAverageRating: { average: 4.5, count: 2 },
+      averageRating: { average: 3.3, count: 3 },
+    }
+    expect(await detail('ann')).toMatchObject({ myRating: { stars: 5 }, ...forA })
+    expect(await detail('dee')).toMatchObject({
+      myRating: { stars: 1 },
+      companyAverageRating: { average: 1, count: 1 },
+      averageRating: forA.averageRating,
+    })
+    // The list card carries the same figures as the detail.
+    const [listed] = await data<CrewOut[]>(await appAs('ann').request('/labor/crews'))
+    expect(listed).toMatchObject({ myRating: { stars: 5 }, ...forA })
 
     expect(await codeOf(await rate('ann', 6))).toBe('INVALID_RATING')
 
-    // Clearing my rating drops it from the aggregate.
-    await appAs('cat').request(`${crewUrl(2)}/rating`, { method: 'DELETE' })
-    expect((await data<CrewOut>(await appAs('ann').request(crewUrl(2)))).averageRating).toBeNull()
+    // Clearing my rating drops it from both.
+    await appAs('bob').request(`${crewUrl(2)}/rating`, { method: 'DELETE' })
+    expect(await detail('ann')).toMatchObject({
+      companyAverageRating: { average: 5, count: 1 },
+      averageRating: { average: 3, count: 2 },
+    })
   })
 
   it('edits shared fields and my nickname', async () => {

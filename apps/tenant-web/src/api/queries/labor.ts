@@ -19,6 +19,12 @@ export interface LaborServiceArea {
   geocoded: boolean
 }
 
+export interface LaborAverageRating {
+  average: number
+  /** How many reviews it averages. */
+  count: number
+}
+
 export interface LaborCrew {
   /** E.164, the crew's identity. */
   phone: string
@@ -34,7 +40,10 @@ export interface LaborCrew {
   serviceAreas: LaborServiceArea[]
   packerCount: number
   myRating: { stars: number; comment: string | null; updatedAt: string } | null
-  averageRating: { average: number; count: number } | null
+  /** Raters at this company; null when nobody has rated. */
+  companyAverageRating: LaborAverageRating | null
+  /** Raters at every company, this one included. */
+  averageRating: LaborAverageRating | null
   addedAt: string
   inMyList: boolean
   inCompanyList: boolean
