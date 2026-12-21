@@ -34,10 +34,13 @@ import {
   type DriverMemoTextBlocker,
 } from '@pegasus/domain'
 import type { AppEnv } from '../../types'
-import { executeSql, MssqlExecError } from '../../lib/mssql-executor-client'
-import { getAppSettings, isDriverMemosEnabled } from '../../lib/app-settings'
-import { orderScopeForIds } from '../../lib/longhaul-read-scope'
-import { driverOwnsOrder } from '../../lib/longhaul-order-ownership'
+import { MssqlExecError } from '../../lib/mssql-executor-client'
+import { isDriverMemosEnabled } from '../../lib/app-settings'
+import {
+  authorizeDriverShipment,
+  driverShipmentFail as fail,
+  type DriverShipmentFail as Fail,
+} from '../../lib/driver-shipment-access'
 import {
   DRIVER_MEMO_LIST_LIMIT,
   DRIVER_MEMO_PENDING_STALE_MS,
@@ -54,9 +57,6 @@ import { buildPegiiCaller } from '../../lib/pegii-request-context'
 import { PegiiApiError } from '../../lib/pegii-api-error'
 import { logger } from '../../lib/logger'
 
-const INT32_MAX = 2_147_483_647
-const SHIPMENTS = 'v_longhaul_shipments_v2'
-
 const SendBody = z
   .object({
     clientKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'expected 8-64 letters, digits, - or _'),
@@ -66,11 +66,6 @@ const SendBody = z
     text: z.string().max(DRIVER_MEMO_TEXT_MAX * 2),
   })
   .strict()
-
-type Fail = { status: 400 | 403 | 404 | 409 | 422 | 500 | 502 | 503; code: string; error: string }
-
-const fail = (c: Context<AppEnv>, f: Fail) =>
-  c.json({ error: f.error, code: f.code, correlationId: c.get('correlationId') }, f.status)
 
 const TEXT_BLOCKER_FAIL: Record<DriverMemoTextBlocker, Fail> = {
   EMPTY: { status: 422, code: 'MEMO_TEXT_EMPTY', error: 'Write a message first.' },
@@ -108,112 +103,16 @@ function siteRefusal(code: string | undefined): Fail {
   }
 }
 
-interface Caller {
-  userId: string
-  email: string
-  longhaulDriverId: number | null
-  localDriverEmployeeId: number | null
-  connectionString: string
-}
-
-/** Order number, driver identity, tenant opt-in, legacy DB and ownership — shared by GET and POST. */
-async function authorize(
-  c: Context<AppEnv>,
-): Promise<{ ok: true; orderNum: number; caller: Caller } | { ok: false; fail: Fail }> {
-  const rawOrder = c.req.param('orderNum') ?? ''
-  const orderNum = /^\d+$/.test(rawOrder) ? Number(rawOrder) : 0
-  if (orderNum < 1 || orderNum > INT32_MAX) {
-    return {
-      ok: false,
-      fail: { status: 400, code: 'VALIDATION_ERROR', error: 'Invalid order number' },
-    }
-  }
-
-  const db = c.get('db')
-  const tenantId = c.get('tenantId')
-  const userId = c.get('userId')
-  const user = userId
-    ? await db.tenantUser.findUnique({
-        where: { id: userId },
-        select: { email: true, longhaulDriverId: true, localDriverEmployeeId: true },
-      })
-    : null
-  const scope = orderScopeForIds(user?.longhaulDriverId, user?.localDriverEmployeeId)
-  if (!userId || !user || scope.kind !== 'driver') {
-    return {
-      ok: false,
-      fail: {
-        status: 403,
-        code: 'DRIVER_NOT_MAPPED',
-        error:
-          'This login is not linked to a driver. Ask a tenant administrator to set the driver on the Users settings page.',
-      },
-    }
-  }
-
-  if (!isDriverMemosEnabled(await getAppSettings(db, tenantId))) {
-    return {
-      ok: false,
-      fail: {
-        status: 403,
-        code: 'DRIVER_MEMOS_DISABLED',
-        error: 'Memos from the app are turned off for your company. Contact the office directly.',
-      },
-    }
-  }
-  const tenant = await db.tenant.findUnique({
-    where: { id: tenantId },
-    select: { mssqlConnectionString: true },
-  })
-  if (!tenant?.mssqlConnectionString) {
-    logger.warn('Tenant has no mssqlConnectionString configured', { tenantId })
-    return {
-      ok: false,
-      fail: {
-        status: 422,
-        code: 'MSSQL_NOT_CONFIGURED',
-        error: 'Legacy database not configured for this tenant',
-      },
-    }
-  }
-
-  const owns = driverOwnsOrder(SHIPMENTS, scope)
-  const { recordset: owned } = await executeSql(
-    tenant.mssqlConnectionString,
-    `SELECT TOP (1) ${SHIPMENTS}.order_num FROM ${SHIPMENTS}` +
-      ` WHERE ${SHIPMENTS}.order_num = @orderNum AND ${owns.condition}`,
-    { params: [{ name: 'orderNum', value: orderNum }, ...owns.params] },
-  )
-  if (owned.length === 0) {
-    // One answer for "no such order" and "not yours": order numbers are guessable.
-    logger.warn('driver memos rejected — order not found or not theirs', {
-      orderNum,
-      longhaulDriverId: scope.longhaulDriverId,
-      localDriverEmployeeId: scope.localDriverEmployeeId,
-      correlationId: c.get('correlationId'),
-    })
-    return {
-      ok: false,
-      fail: {
-        status: 403,
-        code: 'NOT_YOUR_SHIPMENT',
-        error: 'This shipment is not assigned to you',
-      },
-    }
-  }
-
-  return {
-    ok: true,
-    orderNum,
-    caller: {
-      userId,
-      email: user.email,
-      longhaulDriverId: scope.longhaulDriverId,
-      localDriverEmployeeId: scope.localDriverEmployeeId,
-      connectionString: tenant.mssqlConnectionString,
+const authorize = (c: Context<AppEnv>) =>
+  authorizeDriverShipment(c, {
+    feature: 'driver memos',
+    isEnabled: isDriverMemosEnabled,
+    disabled: {
+      status: 403,
+      code: 'DRIVER_MEMOS_DISABLED',
+      error: 'Memos from the app are turned off for your company. Contact the office directly.',
     },
-  }
-}
+  })
 
 function memoGatewayFor(c: Context<AppEnv>, userId: string): Promise<MemoGateway> {
   const db = c.get('db')

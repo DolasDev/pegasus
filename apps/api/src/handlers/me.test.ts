@@ -11,12 +11,14 @@ import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../types'
 
-const { mockSiteReady, mockMemosReady } = vi.hoisted(() => ({
+const { mockSiteReady, mockMemosReady, mockApprovalsReady } = vi.hoisted(() => ({
   mockSiteReady: vi.fn(),
   mockMemosReady: vi.fn(),
+  mockApprovalsReady: vi.fn(),
 }))
 vi.mock('../lib/driver-paperwork', () => ({ sitePaperworkReady: mockSiteReady }))
 vi.mock('../lib/driver-memos', () => ({ siteMemosReady: mockMemosReady }))
+vi.mock('../lib/driver-approvals', () => ({ siteApprovalsReady: mockApprovalsReady }))
 
 import { meHandler } from './me'
 import { ALL_ACTIONS, Actions } from '../authz/actions'
@@ -233,6 +235,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
       },
     })
@@ -255,6 +258,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
       },
     })
@@ -363,6 +367,27 @@ describe('GET /driver', () => {
     expect(await memos()).toBe(false)
   })
 
+  it('turns approvals on only with the opt-in AND a site that serves them', async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const approvals = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data[
+        'driverApprovalsEnabled'
+      ]
+    }
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    mockApprovalsReady.mockResolvedValue(true)
+    expect(await approvals()).toBe(false)
+    expect(mockApprovalsReady).not.toHaveBeenCalled()
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverApprovals: true } } })
+    expect(await approvals()).toBe(true)
+
+    mockApprovalsReady.mockResolvedValue(false)
+    expect(await approvals()).toBe(false)
+  })
+
   it('returns null without a DB lookup for an unresolved user (M2M / service account)', async () => {
     const res = await buildDriverApp(undefined).request('/driver')
     expect(res.status).toBe(200)
@@ -376,6 +401,7 @@ describe('GET /driver', () => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
       },
     })

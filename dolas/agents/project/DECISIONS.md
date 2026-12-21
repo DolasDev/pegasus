@@ -495,3 +495,24 @@ The customer portal signs a generated document without a third-party signing ser
 - **A driver's message with no Operations follower yet notifies every Operations user** through the Activity feed (type `chat.driver_message`, push by preference, listed for Operations only), so it
   isn't silently unread; after that, normal followers + @mentions. The driver sees the room as
   "Dispatch". Plan: `plans/*/driver-chat.md`.
+
+## Driver Approvals tab: read live from MoveManager, view-only (Steve, 2026-12-21)
+
+- **The mobile shipment screen's Approvals tab** shows accessorial approvals, third-party services by
+  vendor, and crates. It reads the site's `GET /orders/{n}/services` on every open and stores nothing:
+  a site that can't be reached is a 503 with "Try again", never an old approval.
+- **Gated** on tenant opt-in `operations.driverApprovals` (default off) AND the site advertising
+  `pegii.orders.services.v1`, surfaced as `driverApprovalsEnabled` on `/me/driver`.
+- **No prices, payers or office notes.** The site never sends them, and the gateway's Zod schema drops
+  any field it doesn't know, so a later site build can't leak one.
+- **All six legacy statuses are shown.** "Request Authorization" reads "Pending". Undecided
+  accessorials are collapsed, because most are untouched account defaults; an undecided third-party
+  service stays with its vendor.
+- **Crates with no service row carry no status.** MoveManager's Crates screen doesn't record one, and
+  every RVS crate is like this.
+- **"Est Dims" is shown as the item, "Act Dims" as the crate** (always the estimate plus 3 inches).
+- **Null means not recorded.** Accessorial quantity is almost never entered, so it is left out, not 0.
+- **Shared by driver shipment routes:** `lib/driver-shipment-access` (mapping, opt-in, ownership) and
+  `lib/site-capability` (the /version probe). New driver features use these, not another copy.
+- **No SDK surface or OpenAPI entry**, as for the other driver longhaul routes.
+  Plan: `plans/completed/*-driver-approvals-tab.md`.

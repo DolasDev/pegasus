@@ -91,6 +91,7 @@ import {
   getDriverShipmentMemosHandler,
   postDriverShipmentMemoHandler,
 } from './handlers/longhaul-cloud/driver-shipment-memos'
+import { getDriverShipmentApprovalsHandler } from './handlers/longhaul-cloud/driver-shipment-approvals'
 import {
   myItineraryHandler,
   myItineraryEtaHandler,
@@ -786,6 +787,9 @@ v1.post('/onprem/longhaul/driver/shipments/:orderNum/paperwork', postDriverShipm
 // handlers/longhaul-cloud/driver-shipment-memos.ts.
 v1.get('/onprem/longhaul/driver/shipments/:orderNum/memos', getDriverShipmentMemosHandler)
 v1.post('/onprem/longhaul/driver/shipments/:orderNum/memos', postDriverShipmentMemoHandler)
+// Accessorial approvals, third-party services and crates, read-only. See
+// handlers/longhaul-cloud/driver-shipment-approvals.ts.
+v1.get('/onprem/longhaul/driver/shipments/:orderNum/approvals', getDriverShipmentApprovalsHandler)
 // Phase 4 (Unit 3): trip status / cancel / summary served cloud-direct. status
 // + cancel author the multi-table mutation as one in-SQL transaction (Unit 0
 // pattern); summary is a faithful direct field-touch (NOT a recompute — see

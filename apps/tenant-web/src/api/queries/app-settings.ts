@@ -39,6 +39,8 @@ export interface OperationsSettings {
   driverPaperworkSubmit?: boolean | null
   /** Drivers may write order memos to the order's coordinators from the mobile app; opt-in — only `true` enables it. */
   driverMemos?: boolean | null
+  /** Drivers see a shipment's approvals, third-party services and crates; opt-in — only `true` enables it. */
+  driverApprovals?: boolean | null
   /** Driver app shows shipment documents; opt-OUT — on unless explicitly `false`. */
   driverDocuments?: boolean | null
   /** Drivers may report their own ready date/location from the mobile app; opt-in — only `true` enables it. */

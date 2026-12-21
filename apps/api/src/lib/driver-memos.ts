@@ -12,10 +12,10 @@
 import type { DriverMemo } from '@prisma/client'
 import { isMemoAcknowledged, type DriverMemoOrderPeople } from '@pegasus/domain'
 import { executeSql } from './mssql-executor-client'
-import { getPegiiVersionInfo, PegiiCapabilities } from './pegii-capabilities'
-import { resolvePegiiOverlayTarget, type PegiiOverlayDb } from './pegii-overlay-target'
+import { PegiiCapabilities } from './pegii-capabilities'
+import type { PegiiOverlayDb } from './pegii-overlay-target'
+import { __resetSiteCapabilityCacheForTests, siteHasCapability } from './site-capability'
 import type { PegiiMemoTypesDto } from '../gateways/pegii/pegii-memo.dto'
-import { logger } from './logger'
 
 const textOrNull = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null
@@ -120,49 +120,23 @@ export async function readDriverName(
 
 // ---------------------------------------------------------------- site probe
 
-/** How long a failed probe answers "not ready" without asking the site again. */
-const FAILED_PROBE_TTL_MS = 60 * 1000
-const failedProbes = new Map<string, number>()
-
 /** How long a site's memo-type list is reused (it changes only with a site release). */
 const MEMO_TYPES_TTL_MS = 10 * 60 * 1000
 const memoTypesCache = new Map<string, { at: number; value: PegiiMemoTypesDto }>()
 
 /** Test seam. */
 export function __resetDriverMemoCachesForTests(): void {
-  failedProbes.clear()
+  __resetSiteCapabilityCacheForTests()
   memoTypesCache.clear()
 }
 
-/**
- * Whether the tenant's MoveManager site takes order memos (`pegii.memos.v1`).
- * False on any failure, remembered for a minute so an unreachable site doesn't
- * make every /me/driver wait out the probe's timeout.
- */
-export async function siteMemosReady(
+/** Whether the tenant's MoveManager site takes order memos (`pegii.memos.v1`); false on any failure. */
+export function siteMemosReady(
   db: PegiiOverlayDb,
   tenantId: string,
   correlationId?: string,
-  now: () => number = Date.now,
 ): Promise<boolean> {
-  const failedAt = failedProbes.get(tenantId)
-  if (failedAt !== undefined && now() - failedAt < FAILED_PROBE_TTL_MS) return false
-  try {
-    const target = await resolvePegiiOverlayTarget(db, tenantId)
-    if (!target.ok) return false
-    const info = await getPegiiVersionInfo(target.target.base, {
-      timeoutMs: 3000,
-      ...(correlationId ? { correlationId } : {}),
-    })
-    return info.capabilities.includes(PegiiCapabilities.Memos)
-  } catch (err) {
-    failedProbes.set(tenantId, now())
-    logger.warn('driver memos: site capability check failed; reporting it unavailable', {
-      tenantId,
-      error: err instanceof Error ? err.message : String(err),
-    })
-    return false
-  }
+  return siteHasCapability(db, tenantId, PegiiCapabilities.Memos, correlationId)
 }
 
 /** The site's memo types, cached per tenant. */

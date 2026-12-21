@@ -36,6 +36,7 @@ const mapping = (driverMemosEnabled: boolean) => ({
   driverWeightEnabled: false,
   driverPaperworkEnabled: false,
   driverMemosEnabled,
+  driverApprovalsEnabled: false,
 })
 
 beforeEach(() => {
