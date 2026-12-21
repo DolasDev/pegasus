@@ -11,7 +11,7 @@
 // These are the pure rules — phone normalisation, packer validation and
 // identity, location-query parsing, nearest-first ranking, the rating
 // aggregate, and the contacts export formats. Persistence, the per-driver link
-// and geocoding live in the API layer. Plan: plans/in-progress/labor-crews.md.
+// and geocoding live in the API layer. Plan: plans/completed/e57eb0c4-labor-crews.md.
 // ---------------------------------------------------------------------------
 
 import { DomainError } from '../shared/errors'

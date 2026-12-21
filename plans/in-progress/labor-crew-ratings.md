@@ -12,6 +12,7 @@ Labor crew cards show a person's own stars plus one average across every company
 
 - Both averages show **from the first rating**, always with the **number of reviews**. This replaces the 3-rater minimum.
 - **Accepted consequence:** a single rating is no longer hidden. With one review, the average is that person's stars; subtracting the company figures from the all-companies figures can also reveal another company's rating.
+- Ratings given before this change **count too**, including lone ones.
 - Comments and raters' identities stay private. No name, comment or company is ever returned.
 - Web is **view only**. Ratings are still set in the mobile app, for a crew in the person's own list.
 
