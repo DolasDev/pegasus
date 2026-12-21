@@ -34,7 +34,7 @@
     "downshift": "^9.4.0",
     "lucide-react": "^0.577.0",
     "mermaid": "^11.17.2",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438",
     "query-string": "^9.5.1",
     "react": "19.2.0",
