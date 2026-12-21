@@ -28,6 +28,8 @@ export const NOTIFICATION_TYPES = [
   'workflow.message',
   'support.reply',
   'paperwork.received',
+  'trip.response_pending',
+  'trip.response_decided',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
@@ -57,6 +59,17 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
   // The office confirmed a shipment's paperwork that the driver said was submitted.
   'paperwork.received': {
     label: 'The office confirms your paperwork was received',
+    defaultChannel: 'push',
+  },
+  // A driver Accepted or Declined a trip you planned; it waits for your answer
+  // (plans/*/driver-trip-accept-decline.md). Listed for Operations roles only.
+  'trip.response_pending': {
+    label: 'A driver accepts or declines a trip you planned',
+    defaultChannel: 'push',
+  },
+  // The planner approved or rejected the driver's Accept / Decline.
+  'trip.response_decided': {
+    label: 'Your planner answers your trip accept or decline',
     defaultChannel: 'push',
   },
 }

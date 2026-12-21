@@ -323,6 +323,7 @@ model Tenant {
   workItems              WorkItem[]
   taskAwaits             TaskAwait[]
   paperworkSubmissions   PaperworkSubmission[]
+  tripResponses          TripResponse[]
   driverMemos            DriverMemo[]
   taskDefinitions        TaskDefinition[]
   notifications          Notification[]
@@ -4759,16 +4760,16 @@ model GeneratedDocument {
   requestKey String? @map("request_key")
 
   /// `platform` until tenant templates arrive (Phase 3).
-  templateSource         String @map("template_source")
+  templateSource         String    @map("template_source")
   /// Canonical SHA-256 of the template files the renderer used.
-  templateSha256         String @map("template_sha256")
-  typstVersion           String @map("typst_version")
-  rendererPackageVersion String @map("renderer_package_version")
+  templateSha256         String    @map("template_sha256")
+  typstVersion           String    @map("typst_version")
+  rendererPackageVersion String    @map("renderer_package_version")
   /// SHA-256 of the canonical JSON of the data the caller posted.
-  dataSha256             String @map("data_sha256")
-  pdfSha256              String @map("pdf_sha256")
-  pageCount              Int    @map("page_count")
-  sizeBytes              Int    @map("size_bytes")
+  dataSha256             String    @map("data_sha256")
+  pdfSha256              String    @map("pdf_sha256")
+  pageCount              Int       @map("page_count")
+  sizeBytes              Int       @map("size_bytes")
   /// E-sign field metadata the template declared (EsignField[]).
   fields                 Json
   /// The agreed load date a bill of lading carries (its `bol.loadDate`): the
@@ -5165,6 +5166,72 @@ model PaperworkSubmission {
   /// pegii.task.completed's lookup.
   @@index([tenantId, legacyTaskId])
   @@map("paperwork_submissions")
+  @@schema("public")
+}
+
+/// What a trip response is: the driver Accepts or Declines an Offered trip.
+enum TripResponseKind {
+  accept
+  decline
+
+  @@schema("public")
+}
+
+/// Where a driver's trip response stands with the trip's planner.
+enum TripResponseStatus {
+  /// Waiting for the planner.
+  pending
+  /// The planner approved it (an Accept moved the trip to Accepted).
+  approved
+  /// The planner rejected it; the trip stays Offered.
+  rejected
+  /// The trip changed (status, driver) before the planner answered.
+  superseded
+
+  @@schema("public")
+}
+
+/// A driver's provisional Accept or Decline of a trip Offered to them, and the
+/// planner's answer (handlers/longhaul-cloud/driver-trip-response.ts and
+/// trip-responses.ts). The trip stays Offered in MSSQL until the planner
+/// approves an Accept, which moves it to Accepted through the shared status
+/// change (lib/longhaul-trip-status.ts). Rules: @pegasus/domain
+/// tripResponseBlocker. At most one `pending` per trip (partial unique index in
+/// the migration). Plan: plans/*/driver-trip-accept-decline.md. Tenant-scoped.
+model TripResponse {
+  id              String             @id @default(uuid())
+  tenantId        String             @map("tenant_id")
+  /// TripMaster.id.
+  tripId          Int                @map("trip_id")
+  /// The responding driver's longhaul driver id (TripMaster.driver_id).
+  driverId        Int                @map("driver_id")
+  /// The driver's TenantUser (plain id: the row outlives the login).
+  driverUserId    String             @map("driver_user_id")
+  kind            TripResponseKind
+  status          TripResponseStatus @default(pending)
+  /// The driver's optional reason.
+  reason          String?            @db.VarChar(500)
+  /// The trip's planner (TripMaster.created_by_id), a MoveManager salesman code.
+  plannerCode     Int                @map("planner_code")
+  /// The planner's TenantUser, resolved when the response was made.
+  plannerUserId   String             @map("planner_user_id")
+  /// The app's per-tap key: a retried POST returns the same row.
+  clientKey       String             @map("client_key") @db.VarChar(64)
+  decidedAt       DateTime?          @map("decided_at") @db.Timestamptz(6)
+  decidedByUserId String?            @map("decided_by_user_id")
+  /// The planner's optional note to the driver.
+  decisionNote    String?            @map("decision_note") @db.VarChar(500)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([tenantId, clientKey])
+  /// A trip's responses (the driver's history and the trip screen's latest).
+  @@index([tenantId, tripId, createdAt])
+  /// The planner's waiting list.
+  @@index([tenantId, plannerUserId, status])
+  @@map("trip_responses")
   @@schema("public")
 }
 

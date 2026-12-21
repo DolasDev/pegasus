@@ -27,6 +27,7 @@ vi.mock('@/features/driver-planning/utils/api', () => ({
     patchTripNote: vi.fn(async () => ({})),
     fetchStates: vi.fn(async () => []),
     fetchDrivers: vi.fn(async () => []),
+    fetchTripResponses: vi.fn(async () => []),
   },
 }))
 

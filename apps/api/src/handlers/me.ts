@@ -44,6 +44,7 @@ import {
   getAppSettings,
   isDriverEtaEnabled,
   isDriverDocumentsEnabled,
+  isDriverTripAcceptEnabled,
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
   isDriverApprovalsEnabled,
@@ -179,6 +180,9 @@ meHandler.get('/permissions', async (c) => {
 // flag: true unless a tenant explicitly turned it off, so it is also true when
 // there is no user or the settings can't be read. When false the shipment
 // screen's Documents tab shows "disabled by your organization" (app-only).
+// `driverTripAcceptEnabled` is `operations.driverTripAccept`: the trip screen
+// offers Accept / Decline on an Offered trip only when true (the routes enforce
+// it on their own: driver-trip-response.ts).
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
@@ -196,6 +200,7 @@ meHandler.get('/driver', async (c) => {
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
+        driverTripAcceptEnabled: false,
       },
     })
   }
@@ -244,6 +249,7 @@ meHandler.get('/driver', async (c) => {
       driverMemosEnabled,
       driverApprovalsEnabled,
       driverDocumentsEnabled: settings ? isDriverDocumentsEnabled(settings) : true,
+      driverTripAcceptEnabled: settings ? isDriverTripAcceptEnabled(settings) : false,
     },
   })
 })

@@ -64,6 +64,7 @@ describe('TripService', () => {
         driverMemosEnabled: true,
         driverApprovalsEnabled: true,
         driverDocumentsEnabled: false,
+        driverTripAcceptEnabled: true,
       })
       await expect(TripService.getDriverMapping()).resolves.toEqual({
         longhaulDriverId: 4231,
@@ -74,6 +75,7 @@ describe('TripService', () => {
         driverMemosEnabled: true,
         driverApprovalsEnabled: true,
         driverDocumentsEnabled: false,
+        driverTripAcceptEnabled: true,
       })
       expect(mockFetch).toHaveBeenCalledWith('/api/v1/me/driver')
     })
@@ -94,6 +96,8 @@ describe('TripService', () => {
         driverApprovalsEnabled: false,
         // ...but documents are opt-out, so they stay on.
         driverDocumentsEnabled: true,
+        // ...and no trip accept route.
+        driverTripAcceptEnabled: false,
       })
     })
   })

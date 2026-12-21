@@ -178,6 +178,12 @@ const OperationsSchema = z
     /// organization" instead. App-only: the documents API is shared with office
     /// users and does not enforce it. Read it through isDriverDocumentsEnabled.
     driverDocuments: z.boolean().nullable().optional(),
+    /// Whether drivers may Accept or Decline a trip Offered to them from the
+    /// mobile app. Both are provisional: the trip's planner approves or rejects
+    /// them, and only an approved Accept moves the trip to Accepted. Opt-in:
+    /// unset, null or false ⇒ off, and the driver routes answer 403
+    /// DRIVER_TRIP_ACCEPT_DISABLED. Read it through isDriverTripAcceptEnabled.
+    driverTripAccept: z.boolean().nullable().optional(),
   })
   .partial()
   .default({})
@@ -235,6 +241,11 @@ export function isDriverMemosEnabled(settings: AppSettings): boolean {
 /** Driver approvals are opt-in: only an explicit `true` turns them on. */
 export function isDriverApprovalsEnabled(settings: AppSettings): boolean {
   return settings.operations.driverApprovals === true
+}
+
+/** Driver trip accept / decline is opt-in: only an explicit `true` turns it on. */
+export function isDriverTripAcceptEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverTripAccept === true
 }
 
 /** Driver documents are opt-OUT: only an explicit `false` turns them off. */

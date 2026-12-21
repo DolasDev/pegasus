@@ -82,6 +82,15 @@ import {
 } from './handlers/longhaul-cloud/trip-notes'
 import { longhaulSaveActivityHandler } from './handlers/longhaul-cloud/activities-write'
 import { driverActivityEtaHandler } from './handlers/longhaul-cloud/driver-activity-eta'
+import {
+  getDriverTripResponseHandler,
+  postDriverTripResponseHandler,
+} from './handlers/longhaul-cloud/driver-trip-response'
+import {
+  listTripResponsesHandler,
+  approveTripResponseHandler,
+  rejectTripResponseHandler,
+} from './handlers/longhaul-cloud/trip-responses'
 import { driverShipmentWeightHandler } from './handlers/longhaul-cloud/driver-shipment-weight'
 import {
   getDriverShipmentPaperworkHandler,
@@ -790,6 +799,16 @@ v1.post('/onprem/longhaul/driver/shipments/:orderNum/memos', postDriverShipmentM
 // Accessorial approvals, third-party services and crates, read-only. See
 // handlers/longhaul-cloud/driver-shipment-approvals.ts.
 v1.get('/onprem/longhaul/driver/shipments/:orderNum/approvals', getDriverShipmentApprovalsHandler)
+// Driver trip accept / decline: provisional until the trip's planner approves or
+// rejects it; only an approved Accept moves the trip to Accepted (tenant opt-in,
+// ownership-checked). Not under /trips/:id so the GET /trips/:id route above can
+// never shadow the planner's list. See handlers/longhaul-cloud/
+// {driver-trip-response,trip-responses}.ts.
+v1.get('/onprem/longhaul/driver/trips/:id/response', getDriverTripResponseHandler)
+v1.post('/onprem/longhaul/driver/trips/:id/response', postDriverTripResponseHandler)
+v1.get('/onprem/longhaul/trip-responses', listTripResponsesHandler)
+v1.post('/onprem/longhaul/trip-responses/:id/approve', approveTripResponseHandler)
+v1.post('/onprem/longhaul/trip-responses/:id/reject', rejectTripResponseHandler)
 // Phase 4 (Unit 3): trip status / cancel / summary served cloud-direct. status
 // + cancel author the multi-table mutation as one in-SQL transaction (Unit 0
 // pattern); summary is a faithful direct field-touch (NOT a recompute — see

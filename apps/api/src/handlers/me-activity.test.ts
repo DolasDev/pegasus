@@ -256,6 +256,27 @@ describe.skipIf(!hasDb)('Activity feed (integration)', () => {
     }
   })
 
+  it('lists the trip response preferences only where driver trip accept is on', async () => {
+    const types = async (who: string) =>
+      (
+        await call<{ data: Array<{ type: string }> }>(who, '/me/notification-preferences')
+      ).body.data.map((p) => p.type)
+    try {
+      expect(await types('driver')).not.toContain('trip.response_decided')
+      expect(await types('dispatcher')).not.toContain('trip.response_pending')
+      await db.tenant.update({
+        where: { id: tenantA },
+        data: { appSettings: { operations: { driverTripAccept: true } } },
+      })
+      expect(await types('driver')).toContain('trip.response_decided')
+      // Planners are Operations users; a driver never gets the planner's type.
+      expect(await types('driver')).not.toContain('trip.response_pending')
+      expect(await types('dispatcher')).toContain('trip.response_pending')
+    } finally {
+      await db.tenant.update({ where: { id: tenantA }, data: { appSettings: {} } })
+    }
+  })
+
   it('pushes to a crew member with no login and writes no feed row', async () => {
     const crew = await db.crewMember.create({
       data: { tenantId: tenantA, name: 'Pat Crew', role: 'DRIVER', licenceClasses: [] },

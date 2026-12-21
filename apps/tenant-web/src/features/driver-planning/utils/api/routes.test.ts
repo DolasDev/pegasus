@@ -113,6 +113,26 @@ describe('resolveRoute', () => {
       })
     })
 
+    it('fetchTripResponses → GET /trip-responses?tripId=', () => {
+      expect(resolveRoute('fetchTripResponses', [42])).toEqual({
+        method: 'GET',
+        path: '/trip-responses?tripId=42',
+      })
+    })
+
+    it('approve / rejectTripResponse → POST /trip-responses/:id/{approve,reject}', () => {
+      expect(resolveRoute('approveTripResponse', [{ id: 'r1', note: 'ok' }])).toEqual({
+        method: 'POST',
+        path: '/trip-responses/r1/approve',
+        body: { note: 'ok' },
+      })
+      expect(resolveRoute('rejectTripResponse', [{ id: 'r1' }])).toEqual({
+        method: 'POST',
+        path: '/trip-responses/r1/reject',
+        body: {},
+      })
+    })
+
     it('createTripNote → POST /trips/:tripId/notes with note+createdBy', () => {
       const arg = { tripId: 't9', createdBy: 'u1', note: 'hello' }
       expect(resolveRoute('createTripNote', [arg])).toEqual({

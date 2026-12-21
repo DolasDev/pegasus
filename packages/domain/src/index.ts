@@ -484,6 +484,26 @@ export {
   taskFactResolver,
 } from './tasks/facts'
 
+// Driver trip accept / decline (plans/*/driver-trip-accept-decline.md)
+export type {
+  TripResponseKind,
+  TripResponseStatus,
+  TripResponseTrip,
+  TripResponseSummary,
+  TripResponseBlocker,
+} from './trip-response/index'
+export {
+  TRIP_RESPONSE_KINDS,
+  TRIP_RESPONSE_STATUSES,
+  TRIP_STATUS_OFFERED,
+  TRIP_STATUS_ACCEPTED,
+  TRIP_RESPONSE_TEXT_MAX,
+  isTripResponseKind,
+  tripResponseBlocker,
+  latestResponse,
+  isTripResponseStale,
+} from './trip-response/index'
+
 // Notifications (Activity feed type registry — plans/todo/task-queue-and-activity-feed.md)
 export type {
   NotificationChannel,

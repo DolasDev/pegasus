@@ -67,6 +67,16 @@ export function resolveRoute(routeName: string, args: unknown[]): HttpRequest {
     }
     case 'fetchRejectedTrip':
       return { method: 'GET', path: `/rejected-trips/${arg0}` }
+    // ---- Driver trip responses (provisional Accept / Decline; the planner answers) ----
+    case 'fetchTripResponses':
+      return { method: 'GET', path: `/trip-responses?tripId=${encodeURIComponent(String(arg0))}` }
+    case 'approveTripResponse':
+    case 'rejectTripResponse': {
+      // arg0: { id, note? }
+      const verb = routeName === 'approveTripResponse' ? 'approve' : 'reject'
+      const body = arg0?.note ? { note: arg0.note } : {}
+      return { method: 'POST', path: `/trip-responses/${arg0.id}/${verb}`, body }
+    }
     case 'createTripNote': {
       const { tripId, createdBy, note } = arg0
       return { method: 'POST', path: `/trips/${tripId}/notes`, body: { note, createdBy } }

@@ -237,6 +237,7 @@ describe('GET /driver', () => {
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
+        driverTripAcceptEnabled: false,
       },
     })
     expect(mockFindUnique).toHaveBeenCalledWith({
@@ -260,6 +261,7 @@ describe('GET /driver', () => {
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
+        driverTripAcceptEnabled: false,
       },
     })
   })
@@ -291,6 +293,20 @@ describe('GET /driver', () => {
 
     mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverDocuments: false } } })
     expect(await documents()).toBe(false)
+  })
+
+  it("carries the tenant's driver trip accept opt-in (off unless explicitly true)", async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const tripAccept = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data[
+        'driverTripAcceptEnabled'
+      ]
+    }
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    expect(await tripAccept()).toBe(false)
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverTripAccept: true } } })
+    expect(await tripAccept()).toBe(true)
   })
 
   it("carries the tenant's driver ETA opt-in", async () => {
@@ -403,6 +419,7 @@ describe('GET /driver', () => {
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
+        driverTripAcceptEnabled: false,
       },
     })
     expect(mockFindUnique).not.toHaveBeenCalled()

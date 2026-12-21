@@ -177,6 +177,12 @@ export interface DriverMapping {
    * the tenant turned it off. Older APIs omit it, so absent = true.
    */
   driverDocumentsEnabled?: boolean
+  /**
+   * The tenant's opt-in for drivers Accepting / Declining offered trips (the
+   * trip's planner approves). Older APIs omit it and have no such route, so
+   * absent = false.
+   */
+  driverTripAcceptEnabled?: boolean
 }
 
 /** The saved actual weight, in pounds. */
