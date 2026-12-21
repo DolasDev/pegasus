@@ -169,6 +169,23 @@ test.describe('move chat @local-only', () => {
     const nav = page.getByRole('link', { name: /Messages/ })
     await expect(nav.getByLabel('1 unread messages')).toBeVisible()
 
+    // A new message while its conversation isn't open: a pop-up, and the title count.
+    messages.push({
+      id: 'm-002',
+      clientMessageId: 'seed-0002',
+      body: 'Running ten minutes late',
+      author: { id: 'ann', name: 'Ann Lee' },
+      mentionedUserIds: [],
+      createdAt: new Date(Date.now() - 30_000).toISOString(),
+      deletedAt: null,
+    })
+    const alert = page.getByTestId('chat-alert')
+    await expect(alert).toContainText('New message from Ann Lee', { timeout: 20_000 })
+    await expect(alert).toContainText('Running ten minutes late')
+    await expect(page).toHaveTitle(/^\(2\) /)
+    await alert.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(alert).toHaveCount(0)
+
     // The list shows the move with its shipper; opening it marks it read.
     await page.getByRole('button', { name: /#4242/ }).click()
     await expect(page).toHaveURL(new RegExp(`/messages/shipment/${ORDER}$`))
@@ -176,6 +193,7 @@ test.describe('move chat @local-only', () => {
     await expect(thread.getByText('Truck is loaded, leaving at 6', { exact: true })).toBeVisible()
     await expect(thread.getByRole('heading', { level: 2 })).toHaveText('#4242 · Smith, John')
     await expect(nav.getByLabel(/unread messages/)).toHaveCount(0)
+    await expect(page).toHaveTitle(/^Pegasus/)
 
     // Post: Enter sends, the message stays, and the composer clears.
     const box = thread.getByRole('textbox', { name: 'Message' })
