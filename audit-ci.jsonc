@@ -348,5 +348,22 @@
     // re-resolves above the floor — at which point raise the package.json floor in the same
     // change rather than instead of it.
     "GHSA-g3hv-75wg-m249",
+
+    // GHSA-rwwr-mcmf-whxp - plist: uncontrolled recursion in the BINARY property-list parser
+    // (`parseBinary`), crashing Node on a crafted bplist (high, vulnerable <5.0.1). Flipped the
+    // gate 2026-12-21.
+    //
+    // The code it describes is not in our tree. The only copy is plist@3.1.1, reached through
+    // apps/mobile's Expo build tooling (@expo/config-plugins > xcode > simple-plist), and 3.x is
+    // an XML-only parser: its lib/ has parse.js and build.js and no binary parser at all.
+    // simple-plist reads binary plists with the separate bplist-parser package.
+    //
+    // An override can't take the fix either: plist 4.0.0+ is an ESM-only rewrite, and
+    // simple-plist require()s plist ^3. Exposure is also build-time only, over our own
+    // committed Xcode project files.
+    //
+    // Remove once Expo's tooling moves to plist >=5.0.1 (audit-ci's "Consider not allowlisting"
+    // report flags it as unused).
+    "GHSA-rwwr-mcmf-whxp",
   ],
 }
