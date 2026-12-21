@@ -15,6 +15,7 @@ import { EtaEditorModal } from '../../src/components/EtaEditorModal'
 import { WeightEntryModal } from '../../src/components/WeightEntryModal'
 import { DeliveriesTab } from '../../src/components/trip/DeliveriesTab'
 import { PickupsTab, type WeightState } from '../../src/components/trip/PickupsTab'
+import { TripResponseCard } from '../../src/components/trip/TripResponseCard'
 import { isDriverEtaActivity, isWindowOnlyActivity } from '../../src/utils/driver-eta'
 import { activityOwner, groupByShipment } from '../../src/utils/trip-groups'
 import { actualWeightOf } from '../../src/utils/actual-weight'
@@ -64,6 +65,7 @@ interface DriverGates {
   etaEnabled: boolean
   weightEnabled: boolean
   paperworkEnabled: boolean
+  tripAcceptEnabled: boolean
 }
 
 const GATES_OFF: DriverGates = {
@@ -71,6 +73,7 @@ const GATES_OFF: DriverGates = {
   etaEnabled: false,
   weightEnabled: false,
   paperworkEnabled: false,
+  tripAcceptEnabled: false,
 }
 
 export default function TripDetailScreen() {
@@ -106,6 +109,7 @@ export default function TripDetailScreen() {
           etaEnabled: m.driverEtaEnabled,
           weightEnabled: m.driverWeightEnabled,
           paperworkEnabled: m.driverPaperworkEnabled,
+          tripAcceptEnabled: m.driverTripAcceptEnabled,
         })
       })
       .catch(() => {})
@@ -275,32 +279,43 @@ export default function TripDetailScreen() {
         {tabs}
 
         {tab === 'details' ? (
-          <View style={styles.summaryCard}>
-            <View style={styles.summaryHeader}>
-              <Text style={styles.summaryTitle} numberOfLines={2}>
-                Trip {trip.id}
-                {trip.trip_title ? ` · ${trip.trip_title}` : ''}
-              </Text>
-              <TripStatusBadge status={trip.status_status} />
-            </View>
-            <Text style={styles.driver}>{trip.driver_name?.trim() || 'Unassigned'}</Text>
+          <>
+            <View style={styles.summaryCard}>
+              <View style={styles.summaryHeader}>
+                <Text style={styles.summaryTitle} numberOfLines={2}>
+                  Trip {trip.id}
+                  {trip.trip_title ? ` · ${trip.trip_title}` : ''}
+                </Text>
+                <TripStatusBadge status={trip.status_status} />
+              </View>
+              <Text style={styles.driver}>{trip.driver_name?.trim() || 'Unassigned'}</Text>
 
-            <View style={styles.grid}>
-              <Field
-                label="Start"
-                value={formatLonghaulDate(trip.actual_first_day ?? trip.planned_first_day)}
-              />
-              <Field
-                label="End"
-                value={formatLonghaulDate(trip.actual_last_day ?? trip.planned_last_day)}
-              />
-              <Field label="Origin" value={trip.origin_geo_code ?? '—'} />
-              <Field label="Destination" value={trip.destination_geo_code ?? '—'} />
-              <Field label="Weight" value={weight == null ? '—' : weight.toLocaleString('en-US')} />
-              <Field label="Days" value={trip.total_days == null ? '—' : String(trip.total_days)} />
-              <Field label="Shipments" value={String(shipments.length)} />
+              <View style={styles.grid}>
+                <Field
+                  label="Start"
+                  value={formatLonghaulDate(trip.actual_first_day ?? trip.planned_first_day)}
+                />
+                <Field
+                  label="End"
+                  value={formatLonghaulDate(trip.actual_last_day ?? trip.planned_last_day)}
+                />
+                <Field label="Origin" value={trip.origin_geo_code ?? '—'} />
+                <Field label="Destination" value={trip.destination_geo_code ?? '—'} />
+                <Field
+                  label="Weight"
+                  value={weight == null ? '—' : weight.toLocaleString('en-US')}
+                />
+                <Field
+                  label="Days"
+                  value={trip.total_days == null ? '—' : String(trip.total_days)}
+                />
+                <Field label="Shipments" value={String(shipments.length)} />
+              </View>
             </View>
-          </View>
+            {/* Accept / Decline: provisional until the trip's planner answers. The
+              API decides who may respond (the trip's driver, while Offered). */}
+            {gates.tripAcceptEnabled ? <TripResponseCard tripId={trip.id} /> : null}
+          </>
         ) : tab === 'shipments' ? (
           shipments.length === 0 ? (
             <Text style={styles.emptySubtext}>No shipments on this trip.</Text>

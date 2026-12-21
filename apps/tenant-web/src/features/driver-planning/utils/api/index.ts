@@ -6,6 +6,21 @@ import { reshapeTrip, reshapeTripList } from './reshape-trip'
 import { reshapeShipmentList } from './reshape-shipment'
 import { fetchAndReshape } from './fetch-and-reshape'
 
+/** A driver's Accept / Decline of a trip, as GET /trip-responses returns it. */
+export interface TripResponseRow {
+  id: string
+  tripId: number
+  driverId: number
+  kind: 'accept' | 'decline'
+  status: 'pending' | 'approved' | 'rejected' | 'superseded'
+  reason: string | null
+  decisionNote: string | null
+  decidedAt: string | null
+  createdAt: string
+  /** The caller is the planner this response waits for. */
+  canDecide?: boolean
+}
+
 export async function fetchHelper(name: string, ...rest: unknown[]) {
   const result = (await fetchData(name, ...rest)) as any
   if (result?.status >= 300 && result?.status < 400) {
@@ -77,6 +92,15 @@ export const API = {
     reshapeTripList(await fetchHelper('fetchRejectedTrips', args)),
   fetchRejectedTrip: async (rejectedTripId: string) =>
     reshapeTrip(await fetchHelper('fetchRejectedTrip', rejectedTripId)),
+  // Driver trip responses: a driver's provisional Accept / Decline, answered by
+  // the trip's planner (apps/api handlers/longhaul-cloud/trip-responses.ts).
+  // These throw; the banner shows the error itself.
+  fetchTripResponses: (tripId: number): Promise<TripResponseRow[]> =>
+    fetchHelper('fetchTripResponses', tripId),
+  approveTripResponse: (id: string, note?: string): Promise<TripResponseRow> =>
+    fetchHelper('approveTripResponse', { id, note }),
+  rejectTripResponse: (id: string, note?: string): Promise<TripResponseRow> =>
+    fetchHelper('rejectTripResponse', { id, note }),
   fetchDrivers: () => fetchHelper('fetchDrivers'),
   fetchTripStatuses: () => fetchHelper('fetchTripStatuses'),
   saveActivity: (activityId: string, activityData: any) =>

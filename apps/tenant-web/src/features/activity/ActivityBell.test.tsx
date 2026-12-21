@@ -98,6 +98,10 @@ describe('activityLink', () => {
       to: '/driver-planning/trips/$tripId',
       params: { tripId: '7' },
     })
+    expect(activityLink({ type: 'trip.response_pending', tripId: 8, responseId: 'r' })).toEqual({
+      to: '/driver-planning/trips/$tripId',
+      params: { tripId: '8' },
+    })
     expect(
       activityLink({ type: 'support.reply', threadId: 'th-1', route: '/support/th-1' }),
     ).toEqual({

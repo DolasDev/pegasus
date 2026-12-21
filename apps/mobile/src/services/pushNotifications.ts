@@ -325,7 +325,9 @@ export function notificationRoute(data: Record<string, unknown> | undefined | nu
   switch (data['type']) {
     // A longhaul trip assignment — the driver-facing assignment that actually
     // exists. Deep-links straight to the trip.
-    case 'trip.assigned': {
+    // ...and the planner's answer to the driver's Accept / Decline: that trip too.
+    case 'trip.assigned':
+    case 'trip.response_decided': {
       const tripId = data['tripId']
       if (typeof tripId !== 'number' && typeof tripId !== 'string') return '/(drawer)/trips'
       return `/trip/${tripId}`

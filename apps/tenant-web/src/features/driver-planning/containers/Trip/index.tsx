@@ -5,6 +5,7 @@ import { clsx as cn } from 'clsx'
 import { Lane } from '../../components/Lane'
 import { ActivityGantt } from './components/ActivityGantt/ActivityGantt'
 import { Notes } from './components/Notes/Notes'
+import { TripResponseBanner } from './components/TripResponseBanner/TripResponseBanner'
 import styles from './Trip.module.css'
 import { Button } from '../../components/Button'
 import { RateTripButton } from '../../components/RateTripButton'
@@ -205,6 +206,15 @@ function TripInternal() {
                   <b>Total Est Linehaul</b> {`${trip.total_estimated_linehaul_usd || 'N/A'}`}
                 </span>
               </div>
+              {!isRejected && (
+                <TripResponseBanner
+                  tripId={Number(trip.id)}
+                  driverId={trip.driver?.driver_id ?? trip.driver_id}
+                  driverName={trip.driver?.driver_name}
+                  statusId={trip.status?.status_id ?? trip.status_id}
+                  onDecided={reloadTrip}
+                />
+              )}
               <div className={styles.summaryContainer}>
                 <b>Status</b>
                 <div className={styles.statusContainer} data-target="trip-status">

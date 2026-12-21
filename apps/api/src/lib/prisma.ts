@@ -202,6 +202,10 @@ export const TENANT_SCOPED_MODELS = new Set([
   // A driver's order memo (driver-shipment-memos.ts). Served only through the
   // scoped client; creates set tenantId.
   'DriverMemo',
+  // A driver's provisional trip Accept / Decline and the planner's answer
+  // (driver-trip-response.ts, trip-responses.ts). Served only through the
+  // scoped client; creates set tenantId.
+  'TripResponse',
   // Activity feed rows and per-type channel preferences. Served through the
   // scoped client on /me/activity and /me/notification-preferences; lib/notify
   // sets tenantId explicitly on every write (including upserts, which the

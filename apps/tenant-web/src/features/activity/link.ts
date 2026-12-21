@@ -32,6 +32,9 @@ export function activityLink(
       const orderNum = id(data['orderNum'])
       return orderNum ? { to: '/messages/shipment/$orderNum', params: { orderNum } } : null
     }
+    // A driver's Accept / Decline waiting for its planner, and its answer.
+    case 'trip.response_pending':
+    case 'trip.response_decided':
     case 'trip.assigned': {
       const tripId = id(data['tripId'])
       return tripId ? { to: '/driver-planning/trips/$tripId', params: { tripId } } : null

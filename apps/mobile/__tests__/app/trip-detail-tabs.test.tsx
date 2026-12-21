@@ -35,6 +35,13 @@ jest.mock('../../src/components/PaperworkCard', () => ({
     return <RNText>{title}</RNText>
   },
 }))
+// So is the Accept / Decline card (TripResponseCard.test.tsx).
+jest.mock('../../src/components/trip/TripResponseCard', () => ({
+  TripResponseCard: ({ tripId }: { tripId: number }) => {
+    const { Text: RNText } = jest.requireActual('react-native')
+    return <RNText>{`Answer card · ${tripId}`}</RNText>
+  },
+}))
 jest.mock('../../src/utils/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }))
 
 const getTripMock = TripService.getTrip as jest.Mock
@@ -308,5 +315,20 @@ describe('Trip detail — Deliveries', () => {
     await findByText('Delivery · #1234')
     await waitFor(() => expect(mappingMock).toHaveBeenCalled())
     expect(queryByText(/^Paperwork/)).toBeNull()
+  })
+})
+
+describe('Trip detail — Accept / Decline', () => {
+  it('shows the answer card on Details when the tenant allows it', async () => {
+    mappingMock.mockResolvedValue(mapping({ driverTripAcceptEnabled: true }))
+    const { findByText } = render(<TripDetailScreen />)
+    expect(await findByText('Answer card · 100')).toBeTruthy()
+  })
+
+  it('hides it when the tenant has it off', async () => {
+    const { findByText, queryByText } = render(<TripDetailScreen />)
+    await findByText('Pat Driver')
+    await waitFor(() => expect(mappingMock).toHaveBeenCalled())
+    expect(queryByText(/^Answer card/)).toBeNull()
   })
 })

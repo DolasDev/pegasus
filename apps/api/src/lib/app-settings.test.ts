@@ -23,6 +23,7 @@ import {
   isDriverApprovalsEnabled,
   isDriverDocumentsEnabled,
   isDriverReadyEnabled,
+  isDriverTripAcceptEnabled,
   type AppSettings,
 } from './app-settings'
 
@@ -320,6 +321,19 @@ describe('operations.driverApprovals', () => {
   ])('%s ⇒ %s — a tenant opts in', (driverApprovals, on) => {
     expect(
       isDriverApprovalsEnabled(AppSettingsSchema.parse({ operations: { driverApprovals } })),
+    ).toBe(on)
+  })
+})
+
+describe('operations.driverTripAccept', () => {
+  it.each([
+    [undefined, false],
+    [null, false],
+    [false, false],
+    [true, true],
+  ])('%s ⇒ %s — a tenant opts in', (driverTripAccept, on) => {
+    expect(
+      isDriverTripAcceptEnabled(AppSettingsSchema.parse({ operations: { driverTripAccept } })),
     ).toBe(on)
   })
 })

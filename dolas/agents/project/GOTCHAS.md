@@ -4572,3 +4572,12 @@ own style replaces the composed one; it isn't merged with it. The driver chat's
 mirrored left-to-right on Android. `src/components/__tests__/ChatThreadView.test.tsx` renders
 under both `Platform.OS` values (via `jest.isolateModules`, because VirtualizedList reads the
 platform at module load) and multiplies every flip between the list and the text.
+
+## Prisma `mode: 'insensitive'` never matches a `DOMAIN\user` Windows username
+
+On Postgres, Prisma compiles `{ equals: x, mode: 'insensitive' }` to `ILIKE`, where `\` is the
+escape character. A `legacyWindowsUsername` like `CORP\pplanner` therefore never matches itself
+(`'corp\PPLANNER' ILIKE 'CORP\pplanner'` is false), and the lookup silently finds nobody. Match
+these case-insensitively in JS (`lib/trip-planner-user.ts`) or with `lower(a) = lower(b)` in SQL.
+`lib/longhaul-cloud-user.ts` is safe only because it compares in MSSQL
+(`LOWER(win_username) = LOWER(@u)`). Found by the driver trip accept integration tests.

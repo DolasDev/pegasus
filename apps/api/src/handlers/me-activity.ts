@@ -28,7 +28,11 @@ import {
 import type { AppEnv } from '../types'
 import { supportEnabled } from '../lib/support-alert'
 import { hasOperationsRole } from '../lib/longhaul-read-scope'
-import { getAppSettings, isDriverPaperworkEnabled } from '../lib/app-settings'
+import {
+  getAppSettings,
+  isDriverPaperworkEnabled,
+  isDriverTripAcceptEnabled,
+} from '../lib/app-settings'
 import { AUTHOR_SELECT, displayName } from '../repositories/chat.repository'
 
 export const ACTIVITY_PAGE_MAX = 50
@@ -208,16 +212,19 @@ async function preferenceList(c: Context<AppEnv>, userId: string) {
   const chosen = new Map(rows.map((r) => [r.type, r.channel]))
   // A feature's type is listed only where the feature is on, so a dark deploy
   // shows nothing new in anyone's settings (web or phone).
-  const paperworkOn = await getAppSettings(c.get('db'), c.get('tenantId'))
-    .then(isDriverPaperworkEnabled)
-    .catch(() => false)
+  const settings = await getAppSettings(c.get('db'), c.get('tenantId')).catch(() => null)
+  const paperworkOn = settings !== null && isDriverPaperworkEnabled(settings)
+  const tripAcceptOn = settings !== null && isDriverTripAcceptEnabled(settings)
   const isOperations = hasOperationsRole(c.get('principal')?.roleNames ?? [])
   const listed = NOTIFICATION_TYPES.filter(
     (t) =>
       (t !== 'support.reply' || supportEnabled()) &&
       (t !== 'paperwork.received' || paperworkOn) &&
       // Only Operations users ever get it (driver rooms' office side).
-      (t !== 'chat.driver_message' || isOperations),
+      (t !== 'chat.driver_message' || isOperations) &&
+      (t !== 'trip.response_decided' || tripAcceptOn) &&
+      // Planners are Operations users.
+      (t !== 'trip.response_pending' || (tripAcceptOn && isOperations)),
   )
   return listed.map((type: NotificationType) => {
     const own = chosen.get(type)

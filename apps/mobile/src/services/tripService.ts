@@ -45,6 +45,8 @@ export class TripService {
     driverApprovalsEnabled: boolean
     /** Does this driver see shipment documents? Opt-out; an older API omits it ⇒ true. */
     driverDocumentsEnabled: boolean
+    /** May this driver Accept / Decline offered trips? An older API has no such route ⇒ false. */
+    driverTripAcceptEnabled: boolean
   }> {
     const client = getApiClient()
     const res = await client.fetch<DriverMapping>('/api/v1/me/driver')
@@ -57,6 +59,7 @@ export class TripService {
       driverMemosEnabled: res?.driverMemosEnabled ?? false,
       driverApprovalsEnabled: res?.driverApprovalsEnabled ?? false,
       driverDocumentsEnabled: res?.driverDocumentsEnabled ?? true,
+      driverTripAcceptEnabled: res?.driverTripAcceptEnabled ?? false,
     }
   }
 
