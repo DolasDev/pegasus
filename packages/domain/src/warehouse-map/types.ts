@@ -40,8 +40,8 @@ export interface RackDefinition {
    * on through the rack's bays and runs), `{bay}`, `{level}`; `{n:2}` pads with zeros.
    * Default `{rack}-{n}`.
    */
-  name?: string
-  access?: AccessSide
+  name?: string | undefined
+  access?: AccessSide | undefined
   runs: readonly RackRun[]
 }
 
@@ -55,7 +55,7 @@ export type HoldKind = 'leased' | 'off-limits' | 'other'
 
 /** A label on positions: leased or off-limits space. Labels only in Phase 1; nothing is blocked. */
 export type HoldDefinition =
-  | { rack: string; level?: number; label: string; kind: HoldKind }
+  | { rack: string; level?: number | undefined; label: string; kind: HoldKind }
   | { positions: readonly string[]; label: string; kind: HoldKind }
 
 export type FeatureKind = 'door' | 'label' | 'wall' | 'column'
@@ -64,18 +64,18 @@ export interface FeatureDefinition {
   kind: FeatureKind
   at: Point
   /** A wall's other end. */
-  to?: Point
-  label?: string
+  to?: Point | undefined
+  label?: string | undefined
 }
 
 export interface WarehouseLayout {
   formatVersion: 1
   title: string
-  units?: 'in' | 'ft' | 'cm' | 'm'
+  units?: 'in' | 'ft' | 'cm' | 'm' | undefined
   racks: readonly RackDefinition[]
-  zones?: readonly ZoneDefinition[]
-  holds?: readonly HoldDefinition[]
-  features?: readonly FeatureDefinition[]
+  zones?: readonly ZoneDefinition[] | undefined
+  holds?: readonly HoldDefinition[] | undefined
+  features?: readonly FeatureDefinition[] | undefined
 }
 
 export const WAREHOUSE_LAYOUT_LIMITS = {
