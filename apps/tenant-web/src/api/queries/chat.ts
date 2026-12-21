@@ -12,8 +12,10 @@ import { apiFetch } from '@/api/client'
 //
 // Polling (D4): the open room every 3 s and the conversation list / nav badge
 // every 15 s. TanStack's `refetchIntervalInBackground: false` (the default)
-// pauses both while the tab is hidden; the thread's own poll does the same in
-// features/chat/useChatThread.ts.
+// pauses both while the tab is hidden, except that the alert host
+// (features/chat/alerts/ChatAlerts.tsx) keeps the followed inbox polling so it
+// can alert from a hidden tab. The thread's own poll (features/chat/useChatThread.ts)
+// also pauses while hidden.
 // ---------------------------------------------------------------------------
 
 export const CHAT_ENTITY = 'shipment' as const

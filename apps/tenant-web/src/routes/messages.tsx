@@ -5,6 +5,7 @@ import { usePermissions } from '@/auth/permissions'
 import { hasOperationsRole } from '@/auth/role-guard'
 import { cn } from '@/lib/utils'
 import { driverRoom, shipmentRoom, type ChatRoomKey } from '@/api/queries/chat'
+import { DesktopAlertsPrompt } from '@/features/chat/alerts/ChatAlertSettingsCard'
 import { ConversationList } from '@/features/chat/components/ConversationList'
 import { ConversationPane } from '@/features/chat/components/ConversationPane'
 
@@ -54,14 +55,22 @@ export function MessagesPage() {
 
   return (
     <div className="-m-6 flex h-[calc(100%+3rem)] min-h-0">
-      <aside className={cn('w-full shrink-0 border-r md:block md:w-80', room ? 'hidden' : 'block')}>
+      <aside
+        className={cn(
+          'w-full shrink-0 flex-col border-r md:flex md:w-80',
+          room ? 'hidden' : 'flex',
+        )}
+      >
+        <DesktopAlertsPrompt />
         {!perms.isLoading && (
-          <ConversationList
-            isEmployee={isEmployee}
-            isOperations={isOperations}
-            selected={room}
-            onOpen={open}
-          />
+          <div className="min-h-0 flex-1">
+            <ConversationList
+              isEmployee={isEmployee}
+              isOperations={isOperations}
+              selected={room}
+              onOpen={open}
+            />
+          </div>
         )}
       </aside>
       <div className={cn('min-w-0 flex-1', room ? 'block' : 'hidden md:block')}>

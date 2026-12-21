@@ -2,11 +2,13 @@
 // /notifications/settings — the signed-in user's own notification channels:
 // per type, Push (Activity + a push to their phone), Activity only, or Off.
 // Every user, any role (it's their own preference, not tenant config).
+// Below it, this browser's chat alerts (sound, desktop notifications).
 // ---------------------------------------------------------------------------
 
 import { useQuery } from '@tanstack/react-query'
 import type { NotificationChannel } from '@pegasus/domain'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ChatAlertSettingsCard } from '@/features/chat/alerts/ChatAlertSettingsCard'
 import {
   notificationPreferencesQueryOptions,
   useSetNotificationPreference,
@@ -19,6 +21,15 @@ const CHOICES: { channel: NotificationChannel; label: string }[] = [
 ]
 
 export function NotificationSettingsPage() {
+  return (
+    <div className="space-y-6">
+      <ChannelsCard />
+      <ChatAlertSettingsCard />
+    </div>
+  )
+}
+
+function ChannelsCard() {
   const { data, isLoading, isError } = useQuery(notificationPreferencesQueryOptions)
   const save = useSetNotificationPreference()
 
