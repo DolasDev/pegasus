@@ -430,6 +430,19 @@ export function isLaborActivityType(code: string | null | undefined): boolean {
 }
 
 /**
+ * The Pack and Load activities among `activities`, in order — what "Pack + Load"
+ * puts a laborer on. Empty unless there is at least one of each.
+ */
+export function packLoadActivities<T extends { typeCode: string | null }>(
+  activities: readonly T[],
+): T[] {
+  const code = (a: T) => a.typeCode?.trim().toUpperCase()
+  const has = (c: string) => activities.some((a) => code(a) === c)
+  if (!has('PACK') || !has('LOAD')) return []
+  return activities.filter((a) => code(a) === 'PACK' || code(a) === 'LOAD')
+}
+
+/**
  * True when a trip status change confirms its driver: Pending (1) or Offered
  * (2) into Accepted (3) or In-Progress (4). Ids are `MasterTripStatus.status_id`.
  */

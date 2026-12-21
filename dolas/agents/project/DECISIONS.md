@@ -32,6 +32,11 @@
     - **The driver sends the link** from the mobile native share sheet. The platform texts only the code.
     - **The leader may add, edit and remove** their crew's packers.
     - **The leader assigns packers only on activities the driver already gave this crew.**
+  - **Pack + Load (Steve, 2026-12-21):** the driver (mobile Labor tab) and the leader (crew page) can put someone on both in one tap.
+    - It is a **one-shot action, not stored state**: afterwards, unticking one activity leaves the other alone.
+    - The leader is offered it only when the driver gave the crew both activities, so the rule above stands. A driver may add the crew to their own other activity.
+    - It is client-side over the existing per-activity PUTs, so the saves aren't atomic. Each starts from a fresh read, and a failure names the activity and re-reads what was kept.
+    - Which activities count is `packLoadActivities` in `@pegasus/domain`: every Pack and Load, once there is at least one of each.
   - **Removing a packer is SOFT, everywhere (Steve, 2026-10-28):**
     - A removed packer (`Packer.removedAt`) leaves the crew's lists, counts and export, but stays on the activities they worked.
     - Removal happens through the crew link or the driver's `DELETE /crews/:phone/packers/:id`, which share `lib/labor-packers`.

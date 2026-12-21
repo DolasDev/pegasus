@@ -218,3 +218,111 @@ describe('CrewLinkPage', () => {
     await waitFor(() => expect(api.removePacker).toHaveBeenCalledWith(TOKEN, 'crs_session', 'p2'))
   })
 })
+
+describe('CrewLinkPage — Pack + Load', () => {
+  const PACK = JOB.activities[0]!
+  const LOAD = { ...PACK, id: 902, typeCode: 'LOAD', typeName: 'Load', packerIds: [] as string[] }
+  const both = (packIds: string[], loadIds: string[]): CrewJob => ({
+    ...JOB,
+    activities: [
+      { ...PACK, packerIds: packIds },
+      { ...LOAD, packerIds: loadIds },
+    ],
+  })
+  const saves = () => api.setActivityPackers.mock.calls.map((c) => [c[2], c[3]])
+
+  it('shows every activity the crew was given', async () => {
+    api.getCrewJob.mockResolvedValue(both([], []))
+    await signIn()
+    expect(await screen.findByText('Pack')).toBeTruthy()
+    expect(screen.getByText('Load')).toBeTruthy()
+  })
+
+  it('is hidden when the driver gave the crew only the Pack', async () => {
+    await signIn()
+    await screen.findByText('Pack')
+    expect(screen.queryByRole('button', { name: /Pack \+ Load/ })).toBeNull()
+  })
+
+  it('ticks someone on both in one tap, keeping who is already there now', async () => {
+    api.getCrewJob.mockResolvedValueOnce(both(['p1'], []))
+    await signIn()
+    // Ana was put on the Load since the page loaded.
+    api.getCrewJob.mockResolvedValue(both(['p1'], ['p1']))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Pack + Load: Bo Lee' }))[0]!)
+    await waitFor(() =>
+      expect(saves()).toEqual([
+        [901, ['p1', 'p2']],
+        [902, ['p1', 'p2']],
+      ]),
+    )
+  })
+
+  it('writes only the activity they are missing from', async () => {
+    api.getCrewJob.mockResolvedValue(both(['p1'], []))
+    await signIn()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Pack + Load: Ana Ruiz' }))[0]!)
+    await waitFor(() => expect(saves()).toEqual([[902, ['p1']]]))
+  })
+
+  it('says On both, and unticking one leaves the other alone', async () => {
+    api.getCrewJob.mockResolvedValue(both(['p1'], ['p1']))
+    await signIn()
+    expect(await screen.findAllByText('On both')).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Ana Ruiz' })[0]!)
+    await waitFor(() => expect(saves()).toEqual([[901, []]]))
+  })
+
+  it('locks every card while saving', async () => {
+    api.getCrewJob.mockResolvedValue(both([], []))
+    api.setActivityPackers.mockReturnValue(new Promise(() => undefined))
+    await signIn()
+    fireEvent.click((await screen.findAllByRole('checkbox', { name: 'Ana Ruiz' }))[0]!)
+    await waitFor(() =>
+      expect(screen.getAllByRole('checkbox').every((b) => (b as HTMLInputElement).disabled)).toBe(
+        true,
+      ),
+    )
+  })
+
+  it('names the activity that failed and shows what was saved', async () => {
+    api.getCrewJob.mockResolvedValue(both([], []))
+    api.setActivityPackers.mockImplementation(async (_t, _s, activityId: number) => {
+      if (activityId === 902) throw new CrewLinkError('try later', 'LABOR_CHANGED', 409)
+      api.getCrewJob.mockResolvedValue(both(['p1'], []))
+      return { activityId, packerIds: ['p1'] }
+    })
+    await signIn()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Pack + Load: Ana Ruiz' }))[0]!)
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save Load: try later")
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('checkbox', { name: 'Ana Ruiz' })
+          .map((b) => (b as HTMLInputElement).checked),
+      ).toEqual([true, false]),
+    )
+  })
+
+  it('goes back to the code step when the session ends mid-save', async () => {
+    api.getCrewJob.mockResolvedValue(both([], []))
+    api.setActivityPackers.mockRejectedValue(new CrewLinkError('ended', 'SESSION_EXPIRED', 401))
+    await signIn()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Pack + Load: Ana Ruiz' }))[0]!)
+    expect(await screen.findByRole('button', { name: 'Text me a code' })).toBeTruthy()
+    expect(api.setActivityPackers).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers every Pack and Load when there are several', async () => {
+    const job = both([], [])
+    api.getCrewJob.mockResolvedValue({
+      ...job,
+      activities: [...job.activities, { ...LOAD, id: 905 }],
+    })
+    await signIn()
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: 'All packs + loads: Ana Ruiz' }))[0]!,
+    )
+    await waitFor(() => expect(saves().map((x) => x[0])).toEqual([901, 902, 905]))
+  })
+})

@@ -10,9 +10,12 @@ import {
   Share,
 } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { packLoadActivities } from '@pegasus/domain'
 import {
   LaborService,
   activityLaborInput,
+  activityMemberIds,
+  withCrew,
   withMember,
   withoutCrew,
   withPacker,
@@ -30,6 +33,10 @@ import { colors, fontSize, spacing, borderRadius, touchTarget } from '../../them
 // the tab is locked until the save answers, so two saves never race.
 // Assigning a crew, adding a crew and adding a packer happen on pushed screens,
 // so the tab reloads whenever it regains focus.
+//
+// When I own both a Pack and a Load on the order, "Pack + Load" ticks a person
+// on both at once, and "Also use for Load" puts a crew and its ticked packers on
+// the other activity. Both are one-shots: afterwards each activity is its own.
 //
 // "Share" on a crew sends its leader a crew link (the native share sheet — the
 // driver's own messages app). The leader opens it, gets a texted code on the
@@ -99,6 +106,48 @@ export function ActivityLaborTab({ orderNum }: { orderNum: string | number }) {
     }
   }
 
+  // One change on several activities, each a fresh read-modify-write so nobody
+  // already there is dropped. The saves aren't atomic: on any failure, say which
+  // activity it was and re-read what was kept.
+  const runAll = async (
+    targets: LaborActivity[],
+    write: (activity: LaborActivity) => Promise<LaborActivity>,
+  ) => {
+    const failed: string[] = []
+    for (const target of targets) {
+      setSavingId(target.id)
+      try {
+        const next = await write(target)
+        setActivities((list) => list?.map((a) => (a.id === next.id ? next : a)) ?? null)
+      } catch (err) {
+        const date = targets.length > 1 ? activityDateLabel(target) : null
+        const name = target.typeName ?? target.typeCode ?? `Activity ${target.id}`
+        failed.push(`${name}${date ? ` (${date})` : ''}: ${errText(err)}`)
+      }
+    }
+    if (failed.length > 0) {
+      Alert.alert('Couldn’t save labor', failed.join('\n'))
+      await LaborService.getOrderActivities(orderNum)
+        .then(setActivities)
+        .catch(() => undefined)
+    }
+    setSavingId(null)
+  }
+
+  const addPackers = (targets: LaborActivity[], phone: string, packerIds: string[]) =>
+    runAll(targets, (t) =>
+      LaborService.updateActivityLabor(t.orderNum, t.id, (set) =>
+        packerIds.reduce((acc, id) => withPacker(acc, phone, id, true), withCrew(set, phone)),
+      ),
+    )
+
+  const addMember = (targets: LaborActivity[], memberId: string) =>
+    runAll(targets, (t) =>
+      LaborService.updateActivityMembers(t.orderNum, t.id, (ids) =>
+        withMember(ids, memberId, true),
+      ),
+    )
+
   const sendLink = async (crew: LaborActivityCrew) => {
     try {
       const { url } = await LaborService.shareCrewLink(orderNum, crew.phone)
@@ -167,9 +216,18 @@ export function ActivityLaborTab({ orderNum }: { orderNum: string | number }) {
     )
   }
 
+  // Only my own activities: the API refuses labor on another driver's.
+  const packLoad = packLoadActivities(activities.filter((a) => a.editable))
+  const several = packLoad.length > 2
+  const pairLabel = several ? 'All packs + loads' : 'Pack + Load'
+  const onAllLabel = several ? 'On all' : 'On both'
+  const crewOn = (a: LaborActivity, phone: string) => a.crews.find((c) => c.phone === phone)
+
   return (
     <View>
       {activities.map((a) => {
+        const pairs = packLoad.some((x) => x.id === a.id)
+        const isPack = a.typeCode?.trim().toUpperCase() === 'PACK'
         const busy = savingId === a.id
         const locked = !a.editable || savingId != null
         const date = activityDateLabel(a)
@@ -191,6 +249,13 @@ export function ActivityLaborTab({ orderNum }: { orderNum: string | number }) {
 
             {a.crews.map((crew) => {
               const input = activityLaborInput(a)
+              const reachable = crew.inMyBook || crew.inCompanyList === true
+              const withoutThisCrew = pairs ? packLoad.filter((x) => !crewOn(x, crew.phone)) : []
+              // A crew off both lists can't be put on another activity.
+              const canPair = pairs && (reachable || withoutThisCrew.length === 0)
+              const alsoLabel = several
+                ? 'Use for all packs + loads'
+                : `Also use for ${isPack ? 'Load' : 'Pack'}`
               return (
                 <View key={crew.phone} style={styles.crew}>
                   <View style={styles.crewHeader}>
@@ -225,29 +290,66 @@ export function ActivityLaborTab({ orderNum }: { orderNum: string | number }) {
                   {crew.packers.length === 0 ? (
                     <Text style={styles.none}>This crew has no packers yet.</Text>
                   ) : null}
-                  {crew.packers.map((p) => (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={styles.packer}
-                      // Someone removed from the crew stays on the jobs they worked.
-                      disabled={locked || p.removed === true}
-                      onPress={() => void save(a, withPacker(input, crew.phone, p.id, !p.selected))}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{
-                        checked: p.selected,
-                        disabled: locked || p.removed === true,
-                      }}
-                      accessibilityLabel={`${p.firstName} ${p.lastName}`}
-                    >
-                      <View style={[styles.box, p.selected && styles.boxOn]}>
-                        {p.selected ? <Text style={styles.tick}>✓</Text> : null}
+                  {crew.packers.map((p) => {
+                    const missing = packLoad.filter(
+                      (x) =>
+                        !crewOn(x, crew.phone)?.packers.some((y) => y.id === p.id && y.selected),
+                    )
+                    return (
+                      <View key={p.id} style={styles.person}>
+                        <TouchableOpacity
+                          style={styles.packer}
+                          // Someone removed from the crew stays on the jobs they worked.
+                          disabled={locked || p.removed === true}
+                          onPress={() =>
+                            void save(a, withPacker(input, crew.phone, p.id, !p.selected))
+                          }
+                          accessibilityRole="checkbox"
+                          accessibilityState={{
+                            checked: p.selected,
+                            disabled: locked || p.removed === true,
+                          }}
+                          accessibilityLabel={`${p.firstName} ${p.lastName}`}
+                        >
+                          <View style={[styles.box, p.selected && styles.boxOn]}>
+                            {p.selected ? <Text style={styles.tick}>✓</Text> : null}
+                          </View>
+                          <Text style={styles.packerName}>
+                            {p.firstName} {p.lastName}
+                          </Text>
+                          {p.removed ? <Text style={styles.everyJob}>Removed</Text> : null}
+                        </TouchableOpacity>
+                        {pairs && missing.length === 0 ? (
+                          <Text style={styles.onBoth}>{onAllLabel}</Text>
+                        ) : canPair && !p.removed ? (
+                          <SmallButton
+                            label={pairLabel}
+                            accessibilityLabel={`${pairLabel}: ${p.firstName} ${p.lastName}`}
+                            disabled={locked}
+                            onPress={() => void addPackers(missing, crew.phone, [p.id])}
+                          />
+                        ) : null}
                       </View>
-                      <Text style={styles.packerName}>
-                        {p.firstName} {p.lastName}
-                      </Text>
-                      {p.removed ? <Text style={styles.everyJob}>Removed</Text> : null}
+                    )
+                  })}
+
+                  {canPair && withoutThisCrew.length > 0 ? (
+                    <TouchableOpacity
+                      style={[styles.link, locked && styles.disabled]}
+                      disabled={locked}
+                      onPress={() =>
+                        void addPackers(
+                          withoutThisCrew,
+                          crew.phone,
+                          crew.packers.filter((p) => p.selected && !p.removed).map((p) => p.id),
+                        )
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${alsoLabel}: ${crew.displayName}`}
+                    >
+                      <Text style={styles.linkText}>{alsoLabel}</Text>
                     </TouchableOpacity>
-                  ))}
+                  ) : null}
 
                   {a.editable && (crew.inMyBook || crew.inCompanyList) ? (
                     <TouchableOpacity
@@ -282,24 +384,36 @@ export function ActivityLaborTab({ orderNum }: { orderNum: string | number }) {
                 {a.myCrew.map((m) => {
                   // Someone no longer in my crew can only be unticked.
                   const off = locked || !a.editable || (!m.mine && !m.selected)
+                  const missing = packLoad.filter((x) => !activityMemberIds(x).includes(m.id))
                   return (
-                    <TouchableOpacity
-                      key={m.id}
-                      style={styles.packer}
-                      disabled={off}
-                      onPress={() => void toggleMember(a, m.id, !m.selected)}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: m.selected, disabled: off }}
-                      accessibilityLabel={`${m.firstName} ${m.lastName}`}
-                    >
-                      <View style={[styles.box, m.selected && styles.boxOn]}>
-                        {m.selected ? <Text style={styles.tick}>✓</Text> : null}
-                      </View>
-                      <Text style={styles.packerName}>
-                        {m.firstName} {m.lastName}
-                      </Text>
-                      {m.everyJob ? <Text style={styles.everyJob}>Every job</Text> : null}
-                    </TouchableOpacity>
+                    <View key={m.id} style={styles.person}>
+                      <TouchableOpacity
+                        style={styles.packer}
+                        disabled={off}
+                        onPress={() => void toggleMember(a, m.id, !m.selected)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: m.selected, disabled: off }}
+                        accessibilityLabel={`${m.firstName} ${m.lastName}`}
+                      >
+                        <View style={[styles.box, m.selected && styles.boxOn]}>
+                          {m.selected ? <Text style={styles.tick}>✓</Text> : null}
+                        </View>
+                        <Text style={styles.packerName}>
+                          {m.firstName} {m.lastName}
+                        </Text>
+                        {m.everyJob ? <Text style={styles.everyJob}>Every job</Text> : null}
+                      </TouchableOpacity>
+                      {pairs && missing.length === 0 ? (
+                        <Text style={styles.onBoth}>{onAllLabel}</Text>
+                      ) : pairs && m.mine ? (
+                        <SmallButton
+                          label={pairLabel}
+                          accessibilityLabel={`${pairLabel}: ${m.firstName} ${m.lastName}`}
+                          disabled={locked}
+                          onPress={() => void addMember(missing, m.id)}
+                        />
+                      ) : null}
+                    </View>
                   )
                 })}
                 {a.editable ? (
@@ -402,7 +516,10 @@ const styles = StyleSheet.create({
   crewTitle: { flex: 1 },
   crewName: { fontSize: fontSize.medium, fontWeight: '600', color: colors.textPrimary },
   crewPhone: { fontSize: fontSize.small, color: colors.textSecondary },
+  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  onBoth: { fontSize: fontSize.small, color: colors.textSecondary },
   packer: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: touchTarget.minHeight,
@@ -419,7 +536,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   tick: { color: colors.textLight, fontWeight: '700' },
-  packerName: { fontSize: fontSize.medium, color: colors.textPrimary },
+  packerName: { flexShrink: 1, fontSize: fontSize.medium, color: colors.textPrimary },
   everyJob: { fontSize: fontSize.small, color: colors.textSecondary, marginLeft: 'auto' },
   link: { minHeight: touchTarget.minHeight, justifyContent: 'center' },
   linkText: { fontSize: fontSize.medium, fontWeight: '600', color: colors.primary },
