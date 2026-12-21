@@ -208,18 +208,35 @@ e-ticket, and a way to tell whether a site supports this.
 
 ### Slice 2: domain + API (after Slice 1's contract is agreed; can use fakes until it lands)
 
-- [ ] `packages/domain/src/warehouse-map/`: types, `expandLayout`, `layoutToShapes`, tests first.
+- [x] `packages/domain/src/warehouse-map/`: types, `expandLayout`, `layoutToShapes`, tests first.
 - [ ] Fixture: RVS's geometry with the names of other businesses removed; expect 334 positions.
-- [ ] `schema.prisma` + additive migration; `WarehouseLayout` in `TENANT_SCOPED_MODELS` (`lib/prisma.ts`).
-- [ ] `repositories/warehouse-layout.repository.ts`, `handlers/warehouse-layouts.ts`,
+      _Waits on RVS's chart file. Domain tests use an invented warehouse meanwhile._
+- [x] `schema.prisma` + additive migration; `WarehouseLayout` in `TENANT_SCOPED_MODELS` (`lib/prisma.ts`).
+- [x] `repositories/warehouse-layout.repository.ts`, `handlers/warehouse-layouts.ts`,
       `gateways/warehouse.gateway.ts` + pegII implementation + factory, mount in `app.ts`.
-- [ ] `PegiiCapabilities.WarehouseMap`. Locations, validate and publish don't need it; unit details
+- [x] `PegiiCapabilities.WarehouseMap`. Locations, validate and publish don't need it; unit details
       and search do, and return `PEGII_API_CAPABILITY_MISSING` without it.
-- [ ] Actions, `cedar.schema.json`, `viewer`, `warehouse`, `workflow_developer`, `sdk_admin`. Test
+- [x] Actions, `cedar.schema.json`, `viewer`, `warehouse`, `workflow_developer`, `sdk_admin`. Test
       that `warehouse` alone can view the map and cannot publish.
-- [ ] `openapi-spec.ts`, `me.ts` capability.
-- [ ] Tests: tenant isolation, wrong company, over 200 locations, site down on publish and on
+- [x] `openapi-spec.ts`, `me.ts` capability.
+- [x] Tests: tenant isolation, wrong company, over 200 locations, site down on publish and on
       rollback, two publishes at once, text escaping in the preview SVG.
+
+**Slice 2 as built (2026-12-21):**
+
+- **Company:** publish takes `company` (a Company code), or uses the tenant's default company.
+  `resolvePegiiCaller(c, { companyId })` routes the site call to that company's database. MoveManager's
+  `CompanyRoutingTests` confirm a cid token routes even on its no-auth `warehouse/*` routes.
+- **Concurrency:** publish takes a transaction-scoped advisory lock per (tenant, key). It is tested on
+  real Postgres with 8 concurrent publishes, and with two first publishes for different companies.
+- **Unit count:** the unlocated count comes from the site's `workspace/summary`, not by listing
+  `handling-units/unlocated` (about 9,500 rows at RVS).
+- **Old builds:** a 404 on the location list means the site's build is too old (503
+  `PEGII_CAPABILITY_MISSING`).
+- **Find:** digits are an e-ticket and `HU-`/`LOT-` is a code, both answered by the site. Other text
+  is matched against position names on the map, with no site call.
+- **Domain types:** optional layout fields accept `undefined` explicitly, so the Zod output type
+  satisfies them. A compile-time check in `warehouse-layout-schema.ts` enforces that.
 
 ### Slice 3: SDK 0.78.0 (after Slice 2 is deployed)
 
