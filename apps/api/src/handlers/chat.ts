@@ -978,12 +978,16 @@ chatHandler.get('/summaries', requirePermission(Actions.ReadChat), (c) =>
           })
         : []
       return c.json({
-        data: users.map((u) => ({
-          userId: u.id,
-          name: displayName(u),
-          longhaulDriverId: u.longhaulDriverId,
-          localDriverEmployeeId: u.localDriverEmployeeId,
-        })),
+        // Driver logins only: an Operations caller passes any id, and this
+        // must not resolve an employee's name by id.
+        data: users
+          .filter((u) => resolveChatScope(u.roleNames) === 'driver')
+          .map((u) => ({
+            userId: u.id,
+            name: displayName(u),
+            longhaulDriverId: u.longhaulDriverId,
+            localDriverEmployeeId: u.localDriverEmployeeId,
+          })),
       })
     }
     const cs = await legacyConnectionString(c.get('tenantId'))

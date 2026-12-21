@@ -835,6 +835,11 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
       await appAs('ops').request(`/chat/summaries?entityType=driver&ids=${ids}`),
     )
     expect(opsSum).toHaveLength(2)
+    // An employee's id is not a driver room: no name for it.
+    const empSum = await data<unknown[]>(
+      await appAs('ops').request(`/chat/summaries?entityType=driver&ids=${U['sales']!.id}`),
+    )
+    expect(empSum).toEqual([])
     const drvSum = await data<Array<{ userId: string; name: string }>>(
       await appAs('driver').request(`/chat/summaries?entityType=driver&ids=${ids}`),
     )
