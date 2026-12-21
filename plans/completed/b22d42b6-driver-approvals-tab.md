@@ -80,7 +80,7 @@ OTHER CRATES
 - [x] 5. Setting + `/me/driver` flag: off by default; false when the site lacks the capability.
 - [x] 6. Tenant-web card.
 - [x] 7. Mobile service, tab and shipment screen: tab hidden when off, `?tab=approvals` fallback, every state.
-- [ ] 8. Typecheck, lint, tests; DECISIONS; archive plan; PR through the merge queue.
+- [x] 8. Typecheck, lint, tests; DECISIONS; archive plan; PR through the merge queue.
 
 ## Release order
 
