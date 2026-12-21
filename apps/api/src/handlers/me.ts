@@ -99,6 +99,11 @@ export interface Capabilities {
    * holds `payment_account:manage`.
    */
   payments: boolean
+  /**
+   * The tenant has a published warehouse map. The SPA shows the Warehouse entry when this is
+   * true AND the user holds `warehouse_map:read` (plans/in-progress/warehouse-map.md).
+   */
+  warehouseMap: boolean
 }
 
 // Resolve tenant capability flags. Defensive: an M2M / service-account
@@ -113,18 +118,22 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   const assistant = assistantEnabled()
   const support = supportEnabled()
   const payments = paymentsEnabled()
-  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support, payments }
+  if (!db || !tenantId) {
+    return { longhaul: false, reporting, assistant, support, payments, warehouseMap: false }
+  }
 
-  const tenant = await db.tenant.findUnique({
-    where: { id: tenantId },
-    select: { mssqlConnectionString: true },
-  })
+  const [tenant, layouts] = await Promise.all([
+    db.tenant.findUnique({ where: { id: tenantId }, select: { mssqlConnectionString: true } }),
+    // Tenant-scoped db: counts only this tenant's layouts.
+    db.warehouseLayout.count({ where: { status: 'PUBLISHED' } }),
+  ])
   return {
     longhaul: tenant?.mssqlConnectionString != null,
     reporting,
     assistant,
     support,
     payments,
+    warehouseMap: layouts > 0,
   }
 }
 

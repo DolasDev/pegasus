@@ -28,16 +28,24 @@ import { seedPrincipal } from '../__tests__/_principal'
 // `/permissions` now reads the tenant's `mssqlConnectionString` to derive the
 // `longhaul` capability, so the harness seeds a tenant-scoped `db`. Default:
 // no connection string (longhaul:false). Pass a value to exercise longhaul:true.
-function buildApp(roleNames: string[], mssqlConnectionString: string | null = null) {
+function buildApp(
+  roleNames: string[],
+  mssqlConnectionString: string | null = null,
+  publishedLayouts = 0,
+) {
   const tenantFindUnique = vi.fn().mockResolvedValue({ mssqlConnectionString })
+  const layoutCount = vi.fn().mockResolvedValue(publishedLayouts)
   const app = new Hono<AppEnv>()
   app.use('*', seedPrincipal({ roleNames }))
   app.use('*', async (c, next) => {
-    c.set('db', { tenant: { findUnique: tenantFindUnique } } as unknown as PrismaClient)
+    c.set('db', {
+      tenant: { findUnique: tenantFindUnique },
+      warehouseLayout: { count: layoutCount },
+    } as unknown as PrismaClient)
     await next()
   })
   app.route('/', meHandler)
-  return { app, tenantFindUnique }
+  return { app, tenantFindUnique, layoutCount }
 }
 
 beforeEach(() => {
@@ -86,6 +94,7 @@ describe('GET /permissions', () => {
         Actions.ReadIntegrationConfig.permission,
         Actions.ReadIntegrationProjection.permission,
         Actions.ReadFeedbackForms.permission,
+        Actions.ReadWarehouseMap.permission,
         Actions.RateShipment.permission,
         Actions.ReadTariff.permission,
         Actions.ReadReportingDataset.permission,
@@ -147,6 +156,24 @@ describe('GET /permissions', () => {
     })
   })
 
+  describe('capabilities.warehouseMap', () => {
+    it('is true when the tenant has a published warehouse layout', async () => {
+      const { app, layoutCount } = buildApp(['viewer'], null, 1)
+      const body = (await (await app.request('/permissions')).json()) as {
+        capabilities: { warehouseMap: boolean }
+      }
+      expect(body.capabilities.warehouseMap).toBe(true)
+      expect(layoutCount).toHaveBeenCalledWith({ where: { status: 'PUBLISHED' } })
+    })
+
+    it('is false when it has none', async () => {
+      const body = (await (await buildApp(['viewer']).app.request('/permissions')).json()) as {
+        capabilities: { warehouseMap: boolean }
+      }
+      expect(body.capabilities.warehouseMap).toBe(false)
+    })
+  })
+
   describe('capabilities.longhaul', () => {
     it('is true when the tenant has a mssqlConnectionString', async () => {
       const { app, tenantFindUnique } = buildApp(['tenant_admin'], 'Server=legacy;Database=lh;')
@@ -158,6 +185,7 @@ describe('GET /permissions', () => {
         assistant: false,
         support: false,
         payments: false,
+        warehouseMap: false,
       })
       expect(tenantFindUnique).toHaveBeenCalledWith({
         where: { id: 'test-tenant-id' },
@@ -174,6 +202,7 @@ describe('GET /permissions', () => {
         assistant: false,
         support: false,
         payments: false,
+        warehouseMap: false,
       })
     })
 
@@ -191,6 +220,7 @@ describe('GET /permissions', () => {
         assistant: false,
         support: false,
         payments: false,
+        warehouseMap: false,
       })
     })
   })
