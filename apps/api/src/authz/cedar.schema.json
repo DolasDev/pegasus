@@ -205,6 +205,13 @@
           "attributes": {}
         }
       },
+      "WarehouseMap": {
+        "memberOfTypes": [],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
       "Feedback": {
         "memberOfTypes": [],
         "shape": {
@@ -535,6 +542,12 @@
       },
       "ReadFeedbackForms": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Feedback"] }
+      },
+      "ReadWarehouseMap": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["WarehouseMap"] }
+      },
+      "PublishWarehouseLayout": {
+        "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["WarehouseMap"] }
       },
       "CreateFeedbackRequest": {
         "appliesTo": { "principalTypes": ["User"], "resourceTypes": ["Feedback"] }

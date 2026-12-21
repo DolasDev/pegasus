@@ -14,6 +14,9 @@
 // mutating the platform-global tariff data lives on the PLATFORM_ADMIN surface
 // (POST /api/admin/tariffs), outside every tenant's Cedar store.
 //
+// ReadWarehouseMap is here so staff can open a published warehouse map with its live stock.
+// Publishing a layout is sdk_admin's, workflow_developer's or tenant_admin's.
+//
 // ReadPortalLink is here so staff see an order's customer-portal link, its
 // tasks and its audit trail. Ensuring or revoking one is workflow_runtime's
 // (and tenant_admin's) only.
@@ -36,6 +39,7 @@ permit (
     Pegasus::Action::"ReadIntegrationConfig",
     Pegasus::Action::"ReadIntegrationProjection",
     Pegasus::Action::"ReadFeedbackForms",
+    Pegasus::Action::"ReadWarehouseMap",
     Pegasus::Action::"RateShipment",
     Pegasus::Action::"ReadTariff",
     Pegasus::Action::"ReadReportingDataset"

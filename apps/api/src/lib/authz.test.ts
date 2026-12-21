@@ -75,6 +75,45 @@ describe('authorize — offline (cedar-wasm)', () => {
     })
   })
 
+  // Warehouse map (plans/in-progress/warehouse-map.md). Viewing: viewer, warehouse, tenant_admin
+  // and the two publishing roles. Publishing: sdk_admin, workflow_developer, tenant_admin.
+  describe('warehouse map', () => {
+    it('warehouse alone can view a map and cannot publish one', async () => {
+      const p = principal(['warehouse'])
+      expect(await isAllowed(p, Actions.ReadWarehouseMap)).toBe(true)
+      expect(await isAllowed(p, Actions.PublishWarehouseLayout)).toBe(false)
+    })
+
+    it('warehouse grants nothing else beyond the shared baseline', async () => {
+      const ids = new Set(await allowedActionIds(principal(['warehouse'])))
+      expect(ids).toEqual(new Set([Actions.ReadWarehouseMap.id, ...SHARED_BASELINE]))
+    })
+
+    it('viewer can view and cannot publish', async () => {
+      const p = principal(['viewer'])
+      expect(await isAllowed(p, Actions.ReadWarehouseMap)).toBe(true)
+      expect(await isAllowed(p, Actions.PublishWarehouseLayout)).toBe(false)
+    })
+
+    it.each(['sdk_admin', 'workflow_developer', 'tenant_admin'])(
+      '%s can view and publish',
+      async (role) => {
+        const p = principal([role])
+        expect(await isAllowed(p, Actions.ReadWarehouseMap)).toBe(true)
+        expect(await isAllowed(p, Actions.PublishWarehouseLayout)).toBe(true)
+      },
+    )
+
+    it.each(['integration_publisher', 'workflow_runtime', 'sales', 'driver'])(
+      '%s can do neither',
+      async (role) => {
+        const p = principal([role])
+        expect(await isAllowed(p, Actions.ReadWarehouseMap)).toBe(false)
+        expect(await isAllowed(p, Actions.PublishWarehouseLayout)).toBe(false)
+      },
+    )
+  })
+
   it('tenant_admin is allowed every action in ALL_ACTIONS (invariant a)', async () => {
     const allowed = await allowedActionIds(principal(['tenant_admin']))
     expect(allowed.length).toBe(ALL_ACTIONS.length)
@@ -316,6 +355,7 @@ describe('listAllowedPermissions — offline', () => {
         Actions.ReadIntegrationConfig.permission,
         Actions.ReadIntegrationProjection.permission,
         Actions.ReadFeedbackForms.permission,
+        Actions.ReadWarehouseMap.permission,
         Actions.RateShipment.permission,
         Actions.ReadTariff.permission,
         Actions.ReadReportingDataset.permission,

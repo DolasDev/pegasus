@@ -15,7 +15,8 @@
 // ManageWorkflowSecrets/ManageWorkflowConfigs let a developer publish the
 // per-tenant secret/config values their workflows read at runtime (via the SDK
 // CLI). Read/ManageTaskDefinitions let a developer publish the tenant's task
-// definitions (task queue 3c) from the CLI. tenant_admin covers all of these
+// definitions (task queue 3c) from the CLI. Read/PublishWarehouseLayout let a
+// developer publish a tenant's warehouse map from the CLI and read it back. tenant_admin covers all of these
 // implicitly via its permit-everything policy.
 permit (
   principal in Pegasus::Group::"workflow_developer",
@@ -36,7 +37,9 @@ permit (
     Pegasus::Action::"ManageFeedbackForms",
     Pegasus::Action::"ReadTaskDefinition",
     Pegasus::Action::"ManageTaskDefinitions",
-    Pegasus::Action::"ReadReportingDataset"
+    Pegasus::Action::"ReadReportingDataset",
+    Pegasus::Action::"ReadWarehouseMap",
+    Pegasus::Action::"PublishWarehouseLayout"
   ],
   resource
 );

@@ -90,7 +90,7 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
   {
     name: 'warehouse',
     label: 'Warehouse',
-    description: 'Household goods in storage, budgets (narrow scope).',
+    description: 'Views the warehouse map with live stock. More warehouse permissions to come.',
   },
   {
     name: 'sales',
@@ -139,6 +139,6 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     name: 'sdk_admin',
     label: 'SDK Admin',
     description:
-      'Publish everything the SDK offers: workflows, integrations, feedback forms, secrets. Can upload code that runs with workflow access.',
+      'Publish everything the SDK offers: workflows, integrations, feedback forms, warehouse maps, secrets. Can upload code that runs with workflow access.',
   },
 ] as const
