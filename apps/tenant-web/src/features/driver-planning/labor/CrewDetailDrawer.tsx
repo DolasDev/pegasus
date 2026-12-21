@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // Crew detail drawer — everything Operations can change about a company crew.
 //
+//   - Ratings: view only. Mine, this company's average, every company's average.
 //   - Header: name and email are SHARED with every tenant that has the number;
 //     the company nickname is this tenant's own display name (blank clears it).
 //   - Service areas: staged edits, one PUT (ServiceAreaEditor).
@@ -26,6 +27,7 @@ import {
 import { Field, FormError, LaborConfirmDialog, OVERLAY_CLASS } from './dialogs'
 import { laborErrorMessage } from './labor-errors'
 import { PackerDialog } from './PackerDialog'
+import { averageLabel, myRatingLabel } from './ratings'
 import { ServiceAreaEditor } from './ServiceAreaEditor'
 
 interface Props {
@@ -75,6 +77,7 @@ function DrawerBody({ phone, onClose }: { phone: string; onClose: () => void }) 
       {detail.isError && <FormError message={laborErrorMessage(detail.error)} />}
       {crew && (
         <>
+          <RatingsSection crew={crew} />
           <HeaderForm key={`${crew.name}|${crew.email}|${crew.companyNickname}`} crew={crew} />
           <ServiceAreaEditor
             key={crew.serviceAreas.map((a) => a.id).join(',')}
@@ -86,6 +89,34 @@ function DrawerBody({ phone, onClose }: { phone: string; onClose: () => void }) 
         </>
       )}
     </div>
+  )
+}
+
+function RatingsSection({ crew }: { crew: LaborCrewDetail }) {
+  const rows = [
+    ['My rating', myRatingLabel(crew)],
+    ['Company average', averageLabel(crew.companyAverageRating)],
+    ['All companies', averageLabel(crew.averageRating)],
+  ] as const
+  return (
+    <section className="space-y-2" aria-labelledby="labor-ratings-heading">
+      <h3 id="labor-ratings-heading" className="text-sm font-semibold">
+        Ratings
+      </h3>
+      <dl className="grid grid-cols-3 gap-4 rounded-md border p-3 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {crew.myRating?.comment && (
+        <p className="text-sm text-muted-foreground">
+          My comment (only you see it): {crew.myRating.comment}
+        </p>
+      )}
+    </section>
   )
 }
 

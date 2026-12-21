@@ -55,7 +55,8 @@ function crew(over: Partial<LaborCrewDetail> = {}): LaborCrewDetail {
     serviceAreas: [{ id: 'a1', city: 'Springfield', region: 'MO', country: 'US', geocoded: true }],
     packerCount: 1,
     myRating: null,
-    averageRating: { average: 4.25, count: 4 },
+    companyAverageRating: { average: 5, count: 1 },
+    averageRating: { average: 4.3, count: 4 },
     addedAt: '2026-10-01T00:00:00Z',
     inMyList: false,
     inCompanyList: true,
@@ -74,6 +75,7 @@ const BRAVO = crew({
   displayName: 'Bravo Crew',
   serviceAreas: [],
   packerCount: 0,
+  companyAverageRating: null,
   averageRating: null,
   packers: [],
 })
@@ -178,7 +180,17 @@ const callsTo = (method: string, fragment: string) =>
   )
 
 describe('LaborModule — list and search', () => {
-  it('lists the company crews with their shared name, areas, packers and rating', async () => {
+  it('shows my stars beside both averages', async () => {
+    crews = [crew({ myRating: { stars: 4, comment: null, updatedAt: '2026-10-20T00:00:00Z' } })]
+    renderModule()
+
+    const row = await screen.findByTestId('labor-crew-row')
+    for (const name of ['My rating', 'Company', 'All companies'])
+      expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
+    expect(within(row).getByText('4 ★')).toBeInTheDocument()
+  })
+
+  it('lists the company crews with their shared name, areas, packers and ratings', async () => {
     renderModule()
 
     const rows = await screen.findAllByTestId('labor-crew-row')
@@ -186,7 +198,10 @@ describe('LaborModule — list and search', () => {
     expect(within(rows[0]!).getByText('Alpha Movers')).toBeInTheDocument()
     expect(within(rows[0]!).getByText('(417) 555-0101')).toBeInTheDocument()
     expect(within(rows[0]!).getByText('Springfield, MO')).toBeInTheDocument()
-    expect(within(rows[0]!).getByText('4.3 (4)')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('5.0 ★ · 1 review')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('4.3 ★ · 4 reviews')).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('Not rated')).toBeInTheDocument()
+    expect(within(rows[1]!).getAllByText('No reviews')).toHaveLength(2)
     // The shared name shows under a company nickname, and only then.
     expect(within(rows[1]!).getByText('Bravo Crew')).toBeInTheDocument()
     expect(within(rows[1]!).getByText('Bravo Labor')).toBeInTheDocument()
@@ -355,6 +370,33 @@ describe('LaborModule — crew detail', () => {
     await user.click(await screen.findByRole('button', { name: 'Alpha Movers' }))
     return await screen.findByTestId('labor-detail-drawer')
   }
+
+  it('shows the three ratings and my comment, view only', async () => {
+    const user = userEvent.setup()
+    crews = [
+      crew({ myRating: { stars: 4, comment: 'On time', updatedAt: '2026-10-20T00:00:00Z' } }),
+      BRAVO,
+    ]
+    await openAlpha(user)
+
+    const ratings = await screen.findByRole('region', { name: 'Ratings' })
+    expect(ratings).toHaveTextContent('My rating4 ★')
+    expect(ratings).toHaveTextContent('Company average5.0 ★ · 1 review')
+    expect(ratings).toHaveTextContent('All companies4.3 ★ · 4 reviews')
+    expect(ratings).toHaveTextContent('On time')
+    expect(within(ratings).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(ratings).queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('says so in the detail when nobody has rated', async () => {
+    const user = userEvent.setup()
+    renderModule()
+    await user.click(await screen.findByRole('button', { name: 'Bravo Crew' }))
+
+    const ratings = await screen.findByRole('region', { name: 'Ratings' })
+    expect(ratings).toHaveTextContent('My ratingNot rated')
+    expect(within(ratings).getAllByText('No reviews')).toHaveLength(2)
+  })
 
   it('edits name, email and company nickname through the company PATCH route', async () => {
     const user = userEvent.setup()

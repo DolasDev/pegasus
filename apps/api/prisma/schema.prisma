@@ -4263,7 +4263,8 @@ model SupportWorkItemDraft {
 // crew record (name, service areas, packers). The per-driver `CrewLink` is the
 // access path: every read/write in handlers/labor.ts goes through the caller's
 // own link (`tenantUserId`), and a crew with no link of yours is a 404.
-// Ratings, comments and nicknames hang off the link, so they stay private.
+// Comments and nicknames hang off the link, so they stay private; a rating's
+// stars show to others only inside an average.
 // Mirrors the domain `labor` bounded context. Plan: plans/in-progress/labor-crews.md.
 // ===========================================================================
 
@@ -4386,9 +4387,9 @@ model Packer {
   @@schema("public")
 }
 
-/// One driver's rating of a crew (via their link — private). Only the
-/// anonymous aggregate, from MIN_RATERS_FOR_AVERAGE raters, is ever shown to
-/// anyone else.
+/// One driver's rating of a crew (via their link). The comment is private to
+/// them; the stars count toward the company and all-companies averages, shown
+/// with the review count from the first rating.
 model CrewRating {
   id         String   @id @default(uuid())
   crewLinkId String   @unique @map("crew_link_id")

@@ -246,9 +246,6 @@ export function validatePacker(input: PackerInput, today: string): NormalizedPac
 
 export const MAX_RATING_COMMENT_LENGTH = 1000
 
-/** Fewest raters before the anonymous average is shown (2 would reveal each other's). */
-export const MIN_RATERS_FOR_AVERAGE = 3
-
 export interface NormalizedRating {
   stars: number
   comment: string | null
@@ -273,14 +270,13 @@ export function validateRating(input: {
 }
 
 /**
- * The anonymous average across every driver's rating of a crew, rounded to one
- * decimal — or null below `minCount` raters.
+ * The average of a set of ratings, rounded to one decimal, with how many there
+ * were — or null when nobody has rated. Shown from the first rating.
  */
 export function aggregateRating(
   stars: readonly number[],
-  minCount: number = MIN_RATERS_FOR_AVERAGE,
 ): { average: number; count: number } | null {
-  if (stars.length < minCount || stars.length === 0) return null
+  if (stars.length === 0) return null
   const sum = stars.reduce((a, b) => a + b, 0)
   return { average: Math.round((sum / stars.length) * 10) / 10, count: stars.length }
 }

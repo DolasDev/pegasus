@@ -1,13 +1,13 @@
 import React from 'react'
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native'
-import { StarRating } from './StarRating'
+import { CrewRatings } from './CrewRatings'
 import type { LaborCrew } from '../types/labor'
 import { colors, fontSize, spacing, borderRadius } from '../theme/colors'
 
 // ---------------------------------------------------------------------------
 // One crew in the Labor list: name (my nickname wins), phone, the first few
-// service areas, MY stars (only for a crew in my own list), a "Company" tag
-// when it's on the company list, and the anonymous average once 3+ drivers rated.
+// service areas, the ratings (mine, my company's, every company's), a tag when
+// it's on the company list, and the packer count.
 // ---------------------------------------------------------------------------
 
 const AREAS_SHOWN = 3
@@ -50,14 +50,10 @@ export function CrewCard({ crew, onPress }: CrewCardProps) {
         </Text>
       ) : null}
 
+      <CrewRatings crew={crew} />
+
       <View style={styles.footer}>
-        {crew.inMyList ? <StarRating value={crew.myRating?.stars ?? null} /> : null}
-        {crew.inCompanyList ? <Text style={styles.tag}>Company</Text> : null}
-        {crew.averageRating ? (
-          <Text style={styles.average}>
-            avg {crew.averageRating.average.toFixed(1)} ({crew.averageRating.count})
-          </Text>
-        ) : null}
+        {crew.inCompanyList ? <Text style={styles.tag}>On company list</Text> : null}
         <Text style={styles.packers}>
           {crew.packerCount} packer{crew.packerCount === 1 ? '' : 's'}
         </Text>
@@ -100,6 +96,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.brand,
   },
-  average: { fontSize: fontSize.small, color: colors.textSecondary },
   packers: { marginLeft: 'auto', fontSize: fontSize.small, color: colors.textSecondary },
 })

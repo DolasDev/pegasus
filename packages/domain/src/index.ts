@@ -333,7 +333,6 @@ export {
   normalizeNickname,
   validatePacker,
   MAX_RATING_COMMENT_LENGTH,
-  MIN_RATERS_FOR_AVERAGE,
   validateRating,
   aggregateRating,
   US_STATES,

@@ -11,6 +11,7 @@ import {
   Linking,
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { CrewAverages, RatingRow } from '../../src/components/CrewRatings'
 import { StarRating } from '../../src/components/StarRating'
 import { PackerRow } from '../../src/components/PackerRow'
 import { ServiceAreaEditor, type AreaValue } from '../../src/components/ServiceAreaEditor'
@@ -22,9 +23,10 @@ import { colors, fontSize, spacing, borderRadius, touchTarget } from '../../src/
 
 // ---------------------------------------------------------------------------
 // One crew: the header (shared name + email, my private nickname, the company
-// nickname), its service areas, my rating, and its packers. Name, email, areas
+// nickname), its service areas, the ratings, and its packers. Name, email, areas
 // and packers are shared with every driver who has this number (and with the
-// company when it's on the company list); the nickname and rating are mine.
+// company when it's on the company list); the nickname and my rating are mine,
+// though my stars count toward the averages everyone sees.
 //
 // The card opens for a crew in my list, on the company list, or both. Anyone
 // may edit everything on it; what differs is the list actions: add to the
@@ -323,12 +325,6 @@ export default function CrewScreen() {
                 {crew.companyNickname ? ` as “${crew.companyNickname}”` : ''}
               </Text>
             ) : null}
-            {!crew.inMyList && crew.averageRating ? (
-              <Text style={styles.muted}>
-                Average from {crew.averageRating.count} drivers:{' '}
-                {crew.averageRating.average.toFixed(1)} ★
-              </Text>
-            ) : null}
             <Text style={styles.phone}>{crew.phoneDisplay}</Text>
             {crew.email ? <Text style={styles.muted}>{crew.email}</Text> : null}
             <View style={styles.row}>
@@ -354,11 +350,12 @@ export default function CrewScreen() {
         />
       </View>
 
-      {/* My rating — needs the crew in my own list */}
-      {crew.inMyList ? (
-        <>
-          <Text style={styles.sectionTitle}>My rating</Text>
-          <View style={styles.card}>
+      {/* Ratings — setting mine needs the crew in my own list */}
+      <Text style={styles.sectionTitle}>Ratings</Text>
+      <View style={styles.card}>
+        {crew.inMyList ? (
+          <>
+            <Text style={styles.fieldLabel}>My rating</Text>
             <StarRating value={stars} onChange={setStars} size={fontSize.xxlarge} />
             <TextInput
               style={[styles.input, styles.comment]}
@@ -370,12 +367,6 @@ export default function CrewScreen() {
               maxLength={1000}
               accessibilityLabel="Rating comment"
             />
-            {crew.averageRating ? (
-              <Text style={styles.muted}>
-                Average from {crew.averageRating.count} drivers:{' '}
-                {crew.averageRating.average.toFixed(1)} ★
-              </Text>
-            ) : null}
             {ratingDirty ? (
               <View style={styles.row}>
                 <Button
@@ -386,9 +377,12 @@ export default function CrewScreen() {
                 />
               </View>
             ) : null}
-          </View>
-        </>
-      ) : null}
+          </>
+        ) : (
+          <RatingRow label="My rating">Not rated</RatingRow>
+        )}
+        <CrewAverages crew={crew} />
+      </View>
 
       {/* Packers */}
       <View style={styles.headerRow}>

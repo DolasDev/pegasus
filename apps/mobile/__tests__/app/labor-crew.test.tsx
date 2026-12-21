@@ -38,6 +38,7 @@ const detail: LaborCrewDetail = {
   serviceAreas: [{ id: 'a1', city: 'Macon', region: 'GA', country: 'US', geocoded: true }],
   packerCount: 1,
   myRating: { stars: 3, comment: 'ok', updatedAt: '2026-10-20T00:00:00.000Z' },
+  companyAverageRating: { average: 4.5, count: 2 },
   averageRating: { average: 4.2, count: 5 },
   addedAt: '2026-10-20T00:00:00.000Z',
   inMyList: true,
@@ -65,17 +66,41 @@ beforeEach(() => {
 })
 
 describe('CrewScreen', () => {
-  it('shows the header, areas, my rating, the average and the packers', async () => {
+  it('shows the header, areas, my rating, both averages and the packers', async () => {
     const { findByText, getByText } = render(<CrewScreen />)
     expect(await findByText('Big Al')).toBeTruthy()
     expect(svc.getCrew).toHaveBeenCalledWith(PHONE)
     expect(getByText('Crew name: Ace Movers')).toBeTruthy()
     expect(getByText('(404) 555-0101')).toBeTruthy()
     expect(getByText('Macon, GA')).toBeTruthy()
-    expect(getByText('Average from 5 drivers: 4.2 ★')).toBeTruthy()
+    expect(getByText('My rating')).toBeTruthy()
+    expect(getByText('Company average')).toBeTruthy()
+    expect(getByText('4.5 ★ · 2 reviews')).toBeTruthy()
+    expect(getByText('All companies')).toBeTruthy()
+    expect(getByText('4.2 ★ · 5 reviews')).toBeTruthy()
     expect(getByText('Pat Lee')).toBeTruthy()
     expect(getByText('CID C123 · issued 2024-03-01')).toBeTruthy()
     expect(getByText('Packers (1)')).toBeTruthy()
+  })
+
+  it('says when nobody has rated, and counts a single review', async () => {
+    svc.getCrew.mockResolvedValue({
+      ...detail,
+      companyAverageRating: null,
+      averageRating: { average: 3, count: 1 },
+    })
+    const { findByText, getByText } = render(<CrewScreen />)
+    expect(await findByText('No reviews')).toBeTruthy()
+    expect(getByText('3.0 ★ · 1 review')).toBeTruthy()
+  })
+
+  it('leaves the company row out when an older API does not send it', async () => {
+    const { companyAverageRating: _omitted, ...older } = detail
+    svc.getCrew.mockResolvedValue(older)
+    const { findByText, queryByText } = render(<CrewScreen />)
+    expect(await findByText('4.2 ★ · 5 reviews')).toBeTruthy()
+    expect(queryByText('Company average')).toBeNull()
+    expect(queryByText('No reviews')).toBeNull()
   })
 
   it('calls and texts the crew', async () => {
@@ -219,29 +244,32 @@ describe('CrewScreen', () => {
       expect(queryByText('Add to company list')).toBeNull()
     })
 
-    it('shows a company-only crew without rating or Remove from my list, editable by anyone', async () => {
+    it('shows a company-only crew with the averages but no star picker or Remove from my list, editable by anyone', async () => {
       svc.getCrew.mockResolvedValue(companyOnly)
-      const { findByText, getByText, queryByText } = render(<CrewScreen />)
+      const { findByText, getByText, queryByText, queryByLabelText } = render(<CrewScreen />)
       await findByText('Ace (Macon)')
-      expect(queryByText('My rating')).toBeNull()
+      expect(getByText('Not rated')).toBeTruthy()
+      expect(queryByLabelText('5 stars')).toBeNull()
+      expect(queryByLabelText('Rating comment')).toBeNull()
       expect(queryByText('Remove from my list')).toBeNull()
       expect(queryByText('Remove from company list')).toBeNull()
       expect(getByText('Add to my list')).toBeTruthy()
       expect(getByText('Edit')).toBeTruthy()
       expect(getByText('+ Add packer')).toBeTruthy()
-      expect(getByText('Average from 5 drivers: 4.2 ★')).toBeTruthy()
+      expect(getByText('4.5 ★ · 2 reviews')).toBeTruthy()
+      expect(getByText('4.2 ★ · 5 reviews')).toBeTruthy()
     })
 
     it('adds a company crew to my list with its shared name', async () => {
       svc.getCrew.mockResolvedValue(companyOnly)
       svc.addToMyList.mockResolvedValue({ ...both, nickname: null, displayName: 'Ace (Macon)' })
-      const { findByText, getByText, queryByText } = render(<CrewScreen />)
+      const { findByText, findByLabelText, getByText, queryByText } = render(<CrewScreen />)
       await findByText('Ace (Macon)')
       fireEvent.press(getByText('Add to my list'))
       await waitFor(() =>
         expect(svc.addToMyList).toHaveBeenCalledWith({ phone: PHONE, name: 'Ace Movers' }),
       )
-      expect(await findByText('My rating')).toBeTruthy()
+      expect(await findByLabelText('5 stars')).toBeTruthy()
       expect(queryByText('Add to my list')).toBeNull()
     })
 
