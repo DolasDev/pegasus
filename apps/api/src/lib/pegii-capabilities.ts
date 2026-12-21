@@ -67,6 +67,12 @@ export const PegiiCapabilities = {
    * Keyed by the RingCentral message id (NW pulse Phase 7).
    */
   TextMessages: 'pegii.text-messages.v1',
+  /**
+   * The cloud warehouse map: e-ticket and piece type on located units, and
+   * `GET /api/v1/pegii/warehouse/handling-units/find` (search by e-ticket or code).
+   * The location list and unit counts don't need it; unit details and search do.
+   */
+  WarehouseMap: 'pegii.warehouse.map.v1',
 } as const
 
 export interface PegiiVersionInfo {
