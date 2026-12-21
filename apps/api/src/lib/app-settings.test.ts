@@ -20,6 +20,7 @@ import {
   isDriverWeightEnabled,
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
+  isDriverApprovalsEnabled,
   isDriverDocumentsEnabled,
   isDriverReadyEnabled,
   type AppSettings,
@@ -307,6 +308,19 @@ describe('operations.driverMemos', () => {
     const current = AppSettingsSchema.parse({ operations: { driverPaperworkSubmit: true } })
     const next = mergeAppSettings(current, { operations: { driverMemos: true } })
     expect(next.operations).toEqual({ driverPaperworkSubmit: true, driverMemos: true })
+  })
+})
+
+describe('operations.driverApprovals', () => {
+  it.each([
+    [undefined, false],
+    [null, false],
+    [false, false],
+    [true, true],
+  ])('%s ⇒ %s — a tenant opts in', (driverApprovals, on) => {
+    expect(
+      isDriverApprovalsEnabled(AppSettingsSchema.parse({ operations: { driverApprovals } })),
+    ).toBe(on)
   })
 })
 

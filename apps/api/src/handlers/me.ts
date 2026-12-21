@@ -46,11 +46,13 @@ import {
   isDriverDocumentsEnabled,
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
+  isDriverApprovalsEnabled,
   isDriverReadyEnabled,
   isDriverWeightEnabled,
 } from '../lib/app-settings'
 import { sitePaperworkReady } from '../lib/driver-paperwork'
 import { siteMemosReady } from '../lib/driver-memos'
+import { siteApprovalsReady } from '../lib/driver-approvals'
 import {
   deleteDriverReadyHandler,
   getDriverReadyHandler,
@@ -171,6 +173,8 @@ meHandler.get('/permissions', async (c) => {
 // driver's ready date either way and offers "Update" only when it is true.
 // `driverMemosEnabled` is `operations.driverMemos` AND the site advertising
 // pegii.memos.v1: the shipment screen shows its Memos tab only when true.
+// `driverApprovalsEnabled` is `operations.driverApprovals` AND the site advertising
+// pegii.orders.services.v1: the Approvals tab shows only when true.
 // `driverDocumentsEnabled` is `operations.driverDocuments`, the one opt-OUT
 // flag: true unless a tenant explicitly turned it off, so it is also true when
 // there is no user or the settings can't be read. When false the shipment
@@ -190,6 +194,7 @@ meHandler.get('/driver', async (c) => {
         driverPaperworkEnabled: false,
         driverReadyEnabled: false,
         driverMemosEnabled: false,
+        driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
       },
     })
@@ -222,6 +227,11 @@ meHandler.get('/driver', async (c) => {
     isDriverMemosEnabled(settings) &&
     (await siteMemosReady(db, c.get('tenantId'), c.get('correlationId')))
 
+  const driverApprovalsEnabled =
+    settings !== null &&
+    isDriverApprovalsEnabled(settings) &&
+    (await siteApprovalsReady(db, c.get('tenantId'), c.get('correlationId')))
+
   return c.json({
     data: {
       longhaulDriverId: user?.longhaulDriverId ?? null,
@@ -232,6 +242,7 @@ meHandler.get('/driver', async (c) => {
       driverPaperworkEnabled,
       driverReadyEnabled: settings ? isDriverReadyEnabled(settings) : false,
       driverMemosEnabled,
+      driverApprovalsEnabled,
       driverDocumentsEnabled: settings ? isDriverDocumentsEnabled(settings) : true,
     },
   })

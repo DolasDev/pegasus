@@ -57,6 +57,11 @@ export const PegiiCapabilities = {
    */
   Memos: 'pegii.memos.v1',
   /**
+   * `GET /api/v1/pegii/orders/{n}/services` — an order's service authorizations,
+   * third-party services and crates (driver Approvals tab). Read-only.
+   */
+  OrdersServices: 'pegii.orders.services.v1',
+  /**
    * `POST /api/v1/pegii/text-messages/{id}/read` (the desktop store's read mirror) +
    * `GET /api/v1/pegii/text-messages/{id}/links` (conversation → orders/employees).
    * Keyed by the RingCentral message id (NW pulse Phase 7).

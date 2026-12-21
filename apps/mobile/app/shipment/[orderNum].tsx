@@ -15,6 +15,7 @@ import { DocumentsDisabled } from '../../src/components/DocumentsDisabled'
 import { ChatThreadView } from '../../src/components/chat/ChatThreadView'
 import { shipmentRoom } from '../../src/services/chatService'
 import { ActivityLaborTab } from '../../src/components/labor/ActivityLaborTab'
+import { ApprovalsTab } from '../../src/components/approvals/ApprovalsTab'
 import { MemosTab } from '../../src/components/memos/MemosTab'
 import { WeightEntryModal } from '../../src/components/WeightEntryModal'
 import { TripService } from '../../src/services/tripService'
@@ -32,11 +33,15 @@ import { colors, fontSize, spacing, borderRadius, touchTarget } from '../../src/
 
 type Row = { label: string; value: string }
 
-type ShipmentTab = 'details' | 'documents' | 'labor' | 'memos' | 'chat'
+type ShipmentTab = 'details' | 'documents' | 'approvals' | 'labor' | 'memos' | 'chat'
 
 /** The `?tab=` a link may carry (a chat push opens `?tab=chat`). */
 function initialTab(raw: string | undefined): ShipmentTab {
-  return raw === 'documents' || raw === 'labor' || raw === 'memos' || raw === 'chat'
+  return raw === 'documents' ||
+    raw === 'approvals' ||
+    raw === 'labor' ||
+    raw === 'memos' ||
+    raw === 'chat'
     ? raw
     : 'details'
 }
@@ -66,6 +71,8 @@ export default function ShipmentDetailScreen() {
   const [paperworkEnabled, setPaperworkEnabled] = useState(false)
   // Same for order memos (also needs the site's MoveManager to take memos).
   const [memosEnabled, setMemosEnabled] = useState(false)
+  // Same for approvals (also needs the site's MoveManager to serve them).
+  const [approvalsEnabled, setApprovalsEnabled] = useState(false)
   // Documents are opt-OUT: null while /me/driver is pending (the tab shows a
   // spinner, so a ?tab=documents link fetches nothing for a tenant that turned
   // them off); only an explicit false turns them off, and a failed call turns
@@ -80,6 +87,7 @@ export default function ShipmentDetailScreen() {
         setWeightEnabled(m.driverWeightEnabled)
         setPaperworkEnabled(m.driverPaperworkEnabled)
         setMemosEnabled(m.driverMemosEnabled)
+        setApprovalsEnabled(m.driverApprovalsEnabled)
         setDocumentsEnabled(m.driverDocumentsEnabled !== false)
       })
       .catch(() => {
@@ -178,23 +186,51 @@ export default function ShipmentDetailScreen() {
     { label: 'Long distance instructions', value: str(s.pegasus_shadow?.lng_dis_comments) },
   ]
 
-  // A `?tab=memos` link for a tenant without memos lands on Details.
-  const shown: ShipmentTab = tab === 'memos' && !memosEnabled ? 'details' : tab
+  // A `?tab=` link to a tab this tenant doesn't have lands on Details.
+  const missing = (tab === 'memos' && !memosEnabled) || (tab === 'approvals' && !approvalsEnabled)
+  const shown: ShipmentTab = missing ? 'details' : tab
+
+  // A row of five is too narrow for "Approvals", so with it the tabs take two
+  // rows of up to three. Without it, five fit once "Documents" is shortened.
+  const twoRows = approvalsEnabled
 
   const tabs = (
-    <View style={styles.tabBar}>
-      <Tab label="Details" active={shown === 'details'} onPress={() => setTab('details')} />
-      {/* Five tabs don't fit "Documents" on a phone; four still do. */}
+    <View style={[styles.tabBar, twoRows && styles.tabBarTwoRows]}>
       <Tab
-        label={memosEnabled ? 'Docs' : 'Documents'}
+        wide={twoRows}
+        label="Details"
+        active={shown === 'details'}
+        onPress={() => setTab('details')}
+      />
+      <Tab
+        wide={twoRows}
+        label={memosEnabled && !twoRows ? 'Docs' : 'Documents'}
         active={shown === 'documents'}
         onPress={() => setTab('documents')}
       />
-      <Tab label="Labor" active={shown === 'labor'} onPress={() => setTab('labor')} />
-      {memosEnabled ? (
-        <Tab label="Memos" active={shown === 'memos'} onPress={() => setTab('memos')} />
+      {approvalsEnabled ? (
+        <Tab
+          wide={twoRows}
+          label="Approvals"
+          active={shown === 'approvals'}
+          onPress={() => setTab('approvals')}
+        />
       ) : null}
-      <Tab label="Chat" active={shown === 'chat'} onPress={() => setTab('chat')} />
+      <Tab
+        wide={twoRows}
+        label="Labor"
+        active={shown === 'labor'}
+        onPress={() => setTab('labor')}
+      />
+      {memosEnabled ? (
+        <Tab
+          wide={twoRows}
+          label="Memos"
+          active={shown === 'memos'}
+          onPress={() => setTab('memos')}
+        />
+      ) : null}
+      <Tab wide={twoRows} label="Chat" active={shown === 'chat'} onPress={() => setTab('chat')} />
     </View>
   )
 
@@ -254,6 +290,8 @@ export default function ShipmentDetailScreen() {
           </>
         ) : shown === 'labor' ? (
           <ActivityLaborTab orderNum={s.order_num} />
+        ) : shown === 'approvals' ? (
+          <ApprovalsTab orderNum={s.order_num} />
         ) : shown === 'memos' ? (
           <MemosTab orderNum={s.order_num} />
         ) : documentsEnabled === null ? (
@@ -278,10 +316,21 @@ export default function ShipmentDetailScreen() {
   )
 }
 
-function Tab({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function Tab({
+  label,
+  active,
+  onPress,
+  wide,
+}: {
+  label: string
+  active: boolean
+  onPress: () => void
+  /** A third of the row, so six tabs wrap into two rows of three. */
+  wide?: boolean
+}) {
   return (
     <TouchableOpacity
-      style={[styles.tab, active && styles.tabActive]}
+      style={[styles.tab, wide && styles.tabThird, active && styles.tabActive]}
       onPress={onPress}
       activeOpacity={0.7}
       accessibilityRole="tab"
@@ -355,6 +404,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.lg,
   },
+  tabBarTwoRows: { flexWrap: 'wrap' },
   tab: {
     flex: 1,
     alignItems: 'center',
@@ -364,6 +414,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.background,
   },
+  tabThird: { flexBasis: '30%' },
   tabActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,

@@ -113,6 +113,7 @@ function mapping(over: Record<string, unknown> = {}) {
     driverWeightEnabled: false,
     driverPaperworkEnabled: false,
     driverMemosEnabled: false,
+    driverApprovalsEnabled: false,
     ...over,
   }
 }

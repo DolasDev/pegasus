@@ -168,6 +168,11 @@ export interface DriverMapping {
    */
   driverMemosEnabled?: boolean
   /**
+   * The tenant's opt-in for drivers seeing approvals, AND its MoveManager serving
+   * them (pegii.orders.services.v1). Older APIs omit it, so absent = false.
+   */
+  driverApprovalsEnabled?: boolean
+  /**
    * Whether the driver app shows shipment documents. Opt-OUT: false only when
    * the tenant turned it off. Older APIs omit it, so absent = true.
    */

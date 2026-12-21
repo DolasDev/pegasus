@@ -425,6 +425,27 @@ export {
   isMemoAcknowledged,
 } from './driver-memos/index'
 
+// Driver Approvals tab (plans/*-driver-approvals-tab.md)
+export type {
+  OrderServicesSource,
+  OrderServiceSource,
+  ThirdPartyOrderSource,
+  OrderCrateSource,
+  CrateSizeSource,
+  OrderApprovals,
+  ApprovalLine,
+  ApprovalCrate,
+  ApprovalStatus,
+  ThirdPartyGroup,
+} from './approvals/index'
+export {
+  APPROVAL_STATUSES,
+  buildOrderApprovals,
+  approvalWhere,
+  formatCrateSize,
+  tidyOfficeText,
+} from './approvals/index'
+
 // Task predicates + the fact catalog (task queue Phase 3c-2)
 export type {
   TaskPredicate,

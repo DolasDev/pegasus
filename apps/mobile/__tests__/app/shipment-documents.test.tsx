@@ -45,6 +45,7 @@ const mapping = (driverDocumentsEnabled: boolean) => ({
   driverWeightEnabled: false,
   driverPaperworkEnabled: false,
   driverMemosEnabled: false,
+  driverApprovalsEnabled: false,
   driverDocumentsEnabled,
 })
 

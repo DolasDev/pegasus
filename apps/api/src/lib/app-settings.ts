@@ -166,6 +166,11 @@ const OperationsSchema = z
     /// and the routes answer 403 DRIVER_MEMOS_DISABLED. Read it through
     /// isDriverMemosEnabled.
     driverMemos: z.boolean().nullable().optional(),
+    /// Whether drivers see a shipment's accessorial approvals, third-party
+    /// services and crates (MoveManager's, read-only). Opt-in: unset, null or
+    /// false ⇒ off, and the route answers 403 DRIVER_APPROVALS_DISABLED. Read it
+    /// through isDriverApprovalsEnabled.
+    driverApprovals: z.boolean().nullable().optional(),
     /// Whether the driver app shows a shipment's documents (the shipment
     /// screen's Documents tab and the To Do "upload document" action). Unlike
     /// the other driver flags this is opt-OUT: unset, null or true ⇒ on; only an
@@ -225,6 +230,11 @@ export function isDriverPaperworkEnabled(settings: AppSettings): boolean {
 /** Driver order memos are opt-in: only an explicit `true` turns them on. */
 export function isDriverMemosEnabled(settings: AppSettings): boolean {
   return settings.operations.driverMemos === true
+}
+
+/** Driver approvals are opt-in: only an explicit `true` turns them on. */
+export function isDriverApprovalsEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverApprovals === true
 }
 
 /** Driver documents are opt-OUT: only an explicit `false` turns them off. */
