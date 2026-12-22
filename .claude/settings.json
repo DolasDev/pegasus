@@ -87,7 +87,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/worktree-branch-guard.js",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/worktree-branch-guard.js\"",
             "timeout": 5
           }
         ]
