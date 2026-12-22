@@ -592,12 +592,12 @@ jobs:
       TEST_TENANT_ID: e2e00000-0000-0000-0000-000000000001
       SKIP_AUTH: 'true'
       CI: 'true'
-      # Floor for the silent-skip guard below. 35 tests execute today (30 API
-      # + 5 browser specs against the served tenant-web build). Floor 33 keeps
+      # Floor for the silent-skip guard below. 58 tests execute today (40 API
+      # + 18 browser specs against the served tenant-web build). Floor 50 keeps
       # a little slack but still fires if the browser specs silently skip
-      # (e.g. WEB_URL/serve step broken → back to 30). Bump when specs are
+      # (e.g. WEB_URL/serve step broken → back to 40). Bump when specs are
       # added/removed.
-      E2E_MIN_EXECUTED_TESTS: '33'
+      E2E_MIN_EXECUTED_TESTS: '50'
 
     steps:
       - uses: actions/checkout@v7

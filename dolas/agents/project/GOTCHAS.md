@@ -4581,3 +4581,10 @@ escape character. A `legacyWindowsUsername` like `CORP\pplanner` therefore never
 these case-insensitively in JS (`lib/trip-planner-user.ts`) or with `lower(a) = lower(b)` in SQL.
 `lib/longhaul-cloud-user.ts` is safe only because it compares in MSSQL
 (`LOWER(win_username) = LOWER(@u)`). Found by the driver trip accept integration tests.
+
+## Local E2E can't test roles on dual-auth routes
+
+With `SKIP_AUTH=true` (how the local E2E API runs), `dualAuthMiddleware` signs every caller in as an
+admin before it looks at the Authorization header. A seeded `vnd_` key with a narrow role therefore
+gets 200 where production answers 403. Routes mounted on `m2mAppAuthMiddleware` directly (orders,
+events) do honor the key. Test who may call a dual-auth route in `apps/api/src/lib/authz.test.ts`.

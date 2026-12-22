@@ -40,6 +40,8 @@ export type Capabilities = {
   support?: boolean
   /** Online payments are switched on for this deployment (PAYMENTS_ENABLED). */
   payments?: boolean
+  /** The tenant has a published warehouse map. */
+  warehouseMap?: boolean
 }
 
 export type MePermissions = {
@@ -97,6 +99,11 @@ export type PermissionsApi = {
    * explicit `false` from the server gates a feature off.
    */
   hasCapability: (capability: keyof Capabilities) => boolean
+  /**
+   * Whether the server explicitly said `true`. Fails CLOSED, for a feature most
+   * tenants don't have: an absent flag must not advertise it.
+   */
+  isCapabilityOn: (capability: keyof Capabilities) => boolean
 }
 
 /**
@@ -124,5 +131,6 @@ export function usePermissions(): PermissionsApi {
     // Fail open: only an explicit `false` gates a feature off. Absent/loading
     // → true, so a rollout skew or in-flight query never hides a real feature.
     hasCapability: (capability) => capabilities?.[capability] !== false,
+    isCapabilityOn: (capability) => capabilities?.[capability] === true,
   }
 }
