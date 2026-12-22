@@ -16,15 +16,19 @@ const ESCAPES: Record<string, string> = {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]!)
 const num = (n: number) => String(Math.round(n * 1000) / 1000)
 
-const STYLE = [
-  '.bay{fill:#f4f4f5;stroke:#52525b;stroke-width:1}',
-  '.zone{fill:#eff6ff;stroke:#2563eb;stroke-width:1;stroke-dasharray:4 2}',
-  '.access{stroke:#16a34a;stroke-width:3}',
-  '.feature-wall{stroke:#18181b;stroke-width:4}',
-  '.feature-door{fill:#f59e0b}',
-  '.feature-column{fill:#71717a}',
-  'text{font:12px sans-serif;text-anchor:middle;dominant-baseline:middle;fill:#18181b}',
-].join('')
+// Line widths are screen pixels and text is a fraction of the map, as in tenant-web's FloorPlan, so
+// the units a layout is written in don't change how it looks.
+const style = (textSize: number) =>
+  [
+    'rect,line{vector-effect:non-scaling-stroke}',
+    '.bay{fill:#f4f4f5;stroke:#52525b;stroke-width:1}',
+    '.zone{fill:#eff6ff;stroke:#2563eb;stroke-width:1;stroke-dasharray:4 2}',
+    '.access{stroke:#16a34a;stroke-width:3}',
+    '.feature-wall{stroke:#18181b;stroke-width:4}',
+    '.feature-door{fill:#f59e0b}',
+    '.feature-column{fill:#71717a}',
+    `text{font:${num(textSize)}px sans-serif;text-anchor:middle;dominant-baseline:middle;fill:#18181b}`,
+  ].join('')
 
 function element(s: Shape): string {
   switch (s.type) {
@@ -40,11 +44,12 @@ function element(s: Shape): string {
 }
 
 export function renderPreviewSvg(drawing: LayoutDrawing, title: string): string {
+  const [, , width, height] = drawing.viewBox
   const viewBox = drawing.viewBox.map(num).join(' ')
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">`,
     `<title>${esc(title)}</title>`,
-    `<style>${STYLE}</style>`,
+    `<style>${style(Math.max(width, height) / 60)}</style>`,
     ...drawing.shapes.map(element),
     '</svg>',
   ].join('\n')

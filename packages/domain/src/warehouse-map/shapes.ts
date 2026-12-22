@@ -1,3 +1,4 @@
+import { TOUCHING } from './expand'
 import type { ExpandedLayout, LayoutBay, Rect } from './types'
 
 // Plain drawing data. tenant-web turns it into React SVG elements and the API's preview turns it
@@ -53,8 +54,10 @@ export interface LayoutDrawing {
   shapes: Shape[]
 }
 
-const MARKER = 10
-const MARGIN = 20
+// Sizes are fractions of the map's longest side, never drawing units, so a layout looks the same in
+// inches, feet or metres. A marker is about as tall as a label (the renderers' text size).
+const MARKER_FRACTION = 1 / 60
+const MARGIN_FRACTION = 1 / 30
 
 const centre = (r: Rect) => ({ x: r[0] + r[2] / 2, y: r[1] + r[3] / 2 })
 
@@ -83,6 +86,8 @@ function accessLines(bays: LayoutBay[]): LineShape[] {
   return wanted.map((l) => ({ type: 'line', role: 'access', ...l }))
 }
 
+const same = (a: number, b: number) => Math.abs(a - b) <= TOUCHING
+
 /** Groups a rack's bays into its runs: consecutive bays going the same way. */
 function runsOf(bays: LayoutBay[]): LayoutBay[][] {
   const runs: LayoutBay[][] = []
@@ -94,17 +99,17 @@ function runsOf(bays: LayoutBay[]): LayoutBay[][] {
       prev.rack === bay.rack &&
       prev.dir === bay.dir &&
       ((bay.dir === 'right' &&
-        bay.rect[0] === prev.rect[0] + prev.rect[2] &&
-        bay.rect[1] === prev.rect[1]) ||
+        same(bay.rect[0], prev.rect[0] + prev.rect[2]) &&
+        same(bay.rect[1], prev.rect[1])) ||
         (bay.dir === 'left' &&
-          bay.rect[0] + bay.rect[2] === prev.rect[0] &&
-          bay.rect[1] === prev.rect[1]) ||
+          same(bay.rect[0] + bay.rect[2], prev.rect[0]) &&
+          same(bay.rect[1], prev.rect[1])) ||
         (bay.dir === 'down' &&
-          bay.rect[1] === prev.rect[1] + prev.rect[3] &&
-          bay.rect[0] === prev.rect[0]) ||
+          same(bay.rect[1], prev.rect[1] + prev.rect[3]) &&
+          same(bay.rect[0], prev.rect[0])) ||
         (bay.dir === 'up' &&
-          bay.rect[1] + bay.rect[3] === prev.rect[1] &&
-          bay.rect[0] === prev.rect[0]))
+          same(bay.rect[1] + bay.rect[3], prev.rect[1]) &&
+          same(bay.rect[0], prev.rect[0])))
     if (continues) last!.push(bay)
     else runs.push([bay])
   }
@@ -113,6 +118,10 @@ function runsOf(bays: LayoutBay[]): LayoutBay[][] {
 
 export function layoutToShapes(expanded: ExpandedLayout): LayoutDrawing {
   const shapes: Shape[] = []
+  const [bx, by, bw, bh] = expanded.bounds
+  const span = Math.max(bw, bh) || 1
+  const marker = span * MARKER_FRACTION
+  const margin = span * MARGIN_FRACTION
 
   for (const b of expanded.bays) {
     shapes.push({
@@ -150,19 +159,19 @@ export function layoutToShapes(expanded: ExpandedLayout): LayoutDrawing {
 
   for (const f of expanded.layout.features ?? []) {
     const [x, y] = f.at
-    const marker = {
+    const square = {
       type: 'rect' as const,
-      x: x - MARKER / 2,
-      y: y - MARKER / 2,
-      width: MARKER,
-      height: MARKER,
+      x: x - marker / 2,
+      y: y - marker / 2,
+      width: marker,
+      height: marker,
     }
     if (f.kind === 'door') {
-      shapes.push({ ...marker, role: 'feature-door' })
+      shapes.push({ ...square, role: 'feature-door' })
       if (f.label)
-        shapes.push({ type: 'text', role: 'feature-label', x, y: y - MARKER, text: f.label })
+        shapes.push({ type: 'text', role: 'feature-label', x, y: y - marker * 1.25, text: f.label })
     } else if (f.kind === 'column') {
-      shapes.push({ ...marker, role: 'feature-column' })
+      shapes.push({ ...square, role: 'feature-column' })
     } else if (f.kind === 'wall') {
       if (f.to)
         shapes.push({ type: 'line', role: 'feature-wall', x1: x, y1: y, x2: f.to[0], y2: f.to[1] })
@@ -171,6 +180,5 @@ export function layoutToShapes(expanded: ExpandedLayout): LayoutDrawing {
     }
   }
 
-  const [bx, by, bw, bh] = expanded.bounds
-  return { viewBox: [bx - MARGIN, by - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN], shapes }
+  return { viewBox: [bx - margin, by - margin, bw + 2 * margin, bh + 2 * margin], shapes }
 }

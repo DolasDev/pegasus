@@ -110,10 +110,17 @@ describe('renderPreviewSvg', () => {
   it('draws the layout as an SVG document', () => {
     const svg = renderPreviewSvg(layoutToShapes(expandLayout(layout)), 'Main warehouse')
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
-    expect(svg).toContain('viewBox="-20 -20 390 90"')
+    expect(svg).toContain('viewBox="-11.667 -11.667 373.333 73.333"')
     expect(svg).toContain('<title>Main warehouse</title>')
     expect(svg).toContain('data-id="A:1"')
     expect(svg).toContain('>Bin 8</text>')
+  })
+
+  it('sizes text to the map and keeps line widths in pixels, whatever the units', () => {
+    const svg = (width: number) => renderPreviewSvg({ viewBox: [0, 0, width, 10], shapes: [] }, 't')
+    expect(svg(1200)).toContain('font:20px sans-serif')
+    expect(svg(30)).toContain('font:0.5px sans-serif')
+    expect(svg(30)).toContain('rect,line{vector-effect:non-scaling-stroke}')
   })
 
   it('escapes text and attribute values, so a layout cannot inject markup', () => {
