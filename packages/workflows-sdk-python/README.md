@@ -552,6 +552,73 @@ other than `questions`, fails `validate` and `publish` with an error naming it. 
 
 Poll a request with `client.get_feedback_request(request_id)`.
 
+### Warehouse maps (0.78.0+)
+
+Describe a commercial warehouse as a data file and publish it. Staff see the floor plan in
+the web app at `/warehouse`, with live MoveManager stock and an e-ticket search.
+
+```bash
+pegasus-workflows warehouse-layout init            # starter layout.json + locations.csv
+pegasus-workflows warehouse-layout preview --watch # draw it; redraws on every save
+pegasus-workflows warehouse-layout validate main   # match names to MoveManager; no write
+pegasus-workflows warehouse-layout publish main    # live at once
+pegasus-workflows warehouse-layout rollback main 1 # undo: publish v1 again
+```
+
+`main` is the warehouse's key, a lowercase slug you choose. An invented example:
+
+```json
+{
+  "formatVersion": 1,
+  "title": "Example warehouse",
+  "units": "ft",
+  "racks": [
+    {
+      "id": "A",
+      "name": "{rack}-{n:2}",
+      "access": "right",
+      "runs": [{ "start": [10, 10], "dir": "right", "bay": [8, 4], "levels": [3, 3, 3, 3] }]
+    }
+  ],
+  "zones": [{ "location": "Staging East", "rect": [50, 10, 14, 20] }],
+  "holds": [{ "rack": "A", "level": 1, "label": "Reserved", "kind": "other" }],
+  "features": [{ "kind": "door", "at": [0, 20], "label": "Dock 1" }]
+}
+```
+
+- **Coordinates:** `units` is `in` (default), `ft`, `cm` or `m`. x grows to the right and y
+  grows **down**.
+- **Racks:** a run is a straight line of bays from `start`. `bay` is
+  `[length along the run, depth across it]`, and `levels` has one number per bay. `start` is
+  the run's top-left corner going `right` or `down`, its top-right going `left`, and its
+  bottom-left going `up`. `access` is
+  the side people work from, facing along `dir`.
+- **Names:** `{n}` counts from the ground up in a bay, then moves to the next bay. `{rack}`,
+  `{bay}` and `{level}` also work; `{n:2}` pads to two digits.
+- **Holds** label space as `leased`, `off-limits` or `other`. They block nothing.
+- **Names must match MoveManager locations**, ignoring case and outer spaces. Publishing never
+  creates or renames a location. A position with no location is drawn as "not in MoveManager",
+  and the next publish links it once the location exists.
+- **Check the picture against the building.** Names are checked for you, but nothing can tell
+  that a rack is drawn in the wrong place.
+- **Company:** a key keeps the company of its first version. If that isn't the tenant's
+  default company, pass `--company CODE` every time.
+- **When the site is down:** `preview`, `pull`, `versions` and `rollback` still work;
+  `locations`, `validate` and `publish` don't, and nothing is saved.
+
+The full format is `client.get_warehouse_layout_schema()`, also served to coding agents as
+`pegasus://reference/warehouse-layout`; `pegasus://guide/warehouse-layout` explains how to
+turn a drawing into a layout. In Python, a refused publish raises `WarehouseLayoutInvalid`
+with `errors` and `warnings`. Live stock and search have no helper:
+
+```python
+client.api_get("/api/v1/warehouse-layouts/main/stock")
+client.api_get("/api/v1/warehouse-layouts/main/find", q="480112")  # an e-ticket
+```
+
+Drawing and publishing need `PublishWarehouseLayout`; the rest needs `ReadWarehouseMap`.
+`sdk_admin` and `workflow_developer` keys hold both.
+
 ### Customer portal links (0.74.0+)
 
 The customer portal is one page per order where the tenant's customer handles
@@ -2535,14 +2602,20 @@ published_at = "2026-06-29T21:05:48Z"
 | `pegasus-workflows feedback-form publish <key> [-d <dir>]`                         | Publish a new feedback form version.                           |
 | `pegasus-workflows feedback-form pull <key> [-d <dir>]`                            | Fetch the active form; write `form.json` (+ `message.txt`).    |
 | `pegasus-workflows feedback-form versions <key>` / `rollback <key> <version>`      | List versions / re-publish a prior version.                    |
+| `pegasus-workflows warehouse-layout init [-d <dir>] [--company <code>]`            | Write a starter `layout.json` + `locations.csv`.               |
+| `pegasus-workflows warehouse-layout locations [--csv <file>]`                      | List the MoveManager location names to use.                    |
+| `pegasus-workflows warehouse-layout preview [-d <dir>] [--watch] [--no-open]`      | Draw the layout as an SVG (no publish).                        |
+| `pegasus-workflows warehouse-layout validate <key>` / `publish <key>`              | Check a warehouse map / publish it, live at once.              |
+| `pegasus-workflows warehouse-layout list` / `pull <key> [--force]`                 | List published maps / fetch the live `layout.json`.            |
+| `pegasus-workflows warehouse-layout versions <key>` / `rollback <key> <version>`   | List versions / re-publish an older one.                       |
 
 Credentials resolve via `--token`/`--base-url`, `--profile`, the
 `PEGASUS_WORKFLOW_TOKEN`/`PEGASUS_BASE_URL` env vars, or the `[default]` profile
 (see [Credentials & profiles](#credentials--profiles)). The token is a `vnd_*`
 Pegasus API key whose service account holds the **`sdk_admin`** role ("SDK Admin"
 in Settings → Developer), the one role for everything this SDK publishes: Automations
-and Workflows, integration configs, feedback forms, task definitions, event types,
-ingress, and secrets and config.
+and Workflows, integration configs, feedback forms, warehouse maps, task definitions,
+event types, ingress, and secrets and config.
 
 - Two narrower roles still work: `workflow_developer` (all of the above except
   integration configs, and reading forms back with `feedback-form pull` / `versions`) and `integration_publisher`
@@ -3035,13 +3108,15 @@ any additional setup.
 
 ### Resources (read-only context)
 
-| URI                              | Description                                                                                                             |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `pegasus://guide/authoring`      | Authoring guide: import surface, determinism rule, input contract pointer.                                              |
-| `pegasus://guide/input-contract` | The three `run()` input shapes (trigger-fired, manual run, CLI test) + a worked resolver example.                       |
-| `pegasus://guide/secrets-config` | How to publish and use per-tenant Automation secrets & configuration (manifest actions, CLI/SDK publish, runtime read). |
-| `pegasus://reference/manifest`   | Manifest fields and constraints generated from `manifest.py` constants — stays in sync automatically.                   |
-| `pegasus://reference/api`        | `PegasusClient` method signatures and docstrings generated by introspection — stays in sync automatically.              |
+| URI                                    | Description                                                                                                             |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pegasus://guide/authoring`            | Authoring guide: import surface, determinism rule, input contract pointer.                                              |
+| `pegasus://guide/input-contract`       | The three `run()` input shapes (trigger-fired, manual run, CLI test) + a worked resolver example.                       |
+| `pegasus://guide/secrets-config`       | How to publish and use per-tenant Automation secrets & configuration (manifest actions, CLI/SDK publish, runtime read). |
+| `pegasus://guide/warehouse-layout`     | How to turn a warehouse drawing into a layout file, check it and hand it over to publish.                               |
+| `pegasus://reference/warehouse-layout` | The warehouse layout file's JSON Schema and limits, live from the API.                                                  |
+| `pegasus://reference/manifest`         | Manifest fields and constraints generated from `manifest.py` constants — stays in sync automatically.                   |
+| `pegasus://reference/api`              | `PegasusClient` method signatures and docstrings generated by introspection — stays in sync automatically.              |
 
 ### Tools (safe actions — no network writes)
 
@@ -3051,10 +3126,12 @@ any additional setup.
 | `validate_manifest(path_or_toml)`                                                      | Validate a manifest file path or raw TOML text. Returns structured errors or the parsed manifest.          |
 | `package_project(project_dir)`                                                         | Package declared Automations into `dist/`. Returns `{name, version, zip_path, size_bytes}` per Automation. |
 | `validate_integration_config(integration_id, mapping, rules, corpus, base_url, token)` | Dry-run the integration config publish gate. No state change.                                              |
+| `preview_warehouse_layout(project_dir, profile=None)`                                  | Draw `layout.json` to `preview.svg`; returns its errors and warnings.                                      |
+| `validate_warehouse_layout(key, project_dir, company=None, profile=None)`              | Check `layout.json` and match its names to MoveManager locations. No state change.                         |
 | `list_deployments(project_dir)`                                                        | Read a project's `deployments.toml` ledger (no network, no write).                                         |
 | `list_profiles()`                                                                      | List credential profile names + api_root. **Never** returns `api_key`.                                     |
 
-Network-mutating operations (`push`, `publish_integration_config`, `run`) are
+Network-mutating operations (`push`, `publish_integration_config`, `warehouse-layout publish`, `run`) are
 intentionally **not exposed** — keep those human-gated via the CLI. Secrets never
 cross the MCP boundary: `list_profiles` exposes profile names and api_roots only.
 

@@ -26,6 +26,7 @@ A Typer application wiring together the Automation developer flow:
   the MCP server into your agent host (the ``--setup``/``--configure`` front door).
 * ``configure`` / ``profile`` — store & list named credential profiles
   (``~/.pegasus/credentials``) so tokens never go on the command line.
+* ``warehouse-layout`` — draw a warehouse map from a layout file and publish it.
 * ``mcp`` — start a stdio MCP server for AI coding agents (bundled in the base install).
 """
 
@@ -54,6 +55,7 @@ from .secrets_config import config_app, secrets_app
 from .setup import setup_command
 from .task_definitions import task_definitions_app
 from .test import test_command
+from .warehouse_layout import warehouse_layout_app
 
 app = typer.Typer(
     name="pegasus-workflows",
@@ -108,6 +110,7 @@ app.add_typer(task_definitions_app)
 app.add_typer(schedule_app)
 app.add_typer(ingress_app)
 app.add_typer(feedback_form_app)
+app.add_typer(warehouse_layout_app)
 app.add_typer(secrets_app)
 app.add_typer(config_app)
 app.add_typer(profile_app)

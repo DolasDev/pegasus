@@ -1,6 +1,6 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** Slices 0, 2 and 4 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slices 3 and 5 are not started.
+**Status:** Slices 0, 2 and 4 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 3 (SDK 0.78.0) is in the PR that carries this line; its PyPI tag follows the merge. Slice 5 is not started.
 **Branch:** each slice gets its own branch and worktree off `main`. Slice 0 came from `feat/warehouse-map` (#1074) and Slice 2 from `feat/warehouse-map-api` (#1082).
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
@@ -17,10 +17,12 @@ _Checkpoint 2026-12-22._
 
 **Where**
 
-- Worktree `/home/steve/repos/pegasus-warehouse-map-web`, branch `fix/warehouse-map-scale`, DB container `pegasus-pg-warehouse-map-web` on port 5458. `apps/e2e/.env.test` stays modified there
+- Worktree `/home/steve/repos/pegasus-warehouse-map-sdk`, branch `feat/warehouse-map-sdk` off `origin/main`
+  (205eede5), DB container `pegasus-pg-warehouse-map-sdk` on port 5462. `apps/e2e/.env.test` stays modified there
   (provisioning noise; never commit it).
-- The old Slice 2 worktree `/home/steve/repos/pegasus-warehouse-map-api` (branch fully merged as #1082)
-  still exists. Tear it down from the primary checkout: `scripts/rm-worktree.sh warehouse-map-api`.
+- `/home/steve/repos/pegasus-warehouse-map-web` is finished (#1084, #1088 merged). Remove it **last**, from the
+  primary checkout, once no session or terminal is inside it: `scripts/rm-worktree.sh warehouse-map-web`,
+  then `git branch -D feat/warehouse-map-web`. The `-api` worktree is already gone.
 
 **Status**
 
@@ -28,8 +30,7 @@ _Checkpoint 2026-12-22._
 - [~] **Slice 1** (movemanager): commit 63a3e1c9 on `feat/warehouse-map-lookup`, pushed to ADO, NOT on
   `dev`. Worktree `/home/steve/repos/movemanager-warehouse-map`; one uncommitted plan edit there.
 - [x] **Slice 2**: #1082 (e67ce599), deployed to staging and prod. Only the RVS fixture item is open.
-- [ ] **Slice 3** (SDK 0.78.0): format v1 confirmed 2026-12-22. Not started. The `ft`/`m` drawing fix is on
-      `fix/warehouse-map-scale`; land it first.
+- [~] **Slice 3** (SDK 0.78.0): merged with the PR that carries this line. Owed: the `sdk-python-v0.78.0` tag, and `locations`/`validate`/`publish` against a real site.
 - [x] **Slice 4** (tenant-web `/warehouse`): #1084 (5a7163a7), deployed to staging and prod 2026-12-22.
 - [ ] **Slice 5** (RVS): not started.
 
@@ -41,7 +42,9 @@ _Checkpoint 2026-12-22._
    - Filter by path (`tests/browser/warehouse-map`). Plain `warehouse` matches this worktree's folder name and
      runs the whole suite.
    - Start `vite preview` with plain `node`: the project settings deny `exec` and `kill`.
-3. Land `fix/warehouse-map-scale` (`ft`/`m` drawing sizes), then start Slice 3.
+3. ~~Land `fix/warehouse-map-scale`~~ _Done 2026-12-22: #1088 (205eede5), deployed._
+4. Push `feat/warehouse-map-sdk`, open its PR and merge it. Only after the merge commit is confirmed, tag it
+   `sdk-python-v0.78.0`: the tag publishes to public PyPI.
 
 **Uncommitted work**
 
@@ -377,15 +380,24 @@ e-ticket, and a way to tell whether a site supports this.
 
 ### Slice 3: SDK 0.78.0 (after Slice 2 is deployed)
 
-- [ ] `cli/warehouse_layout.py`: `init`, `locations`, `preview [--watch]`, `validate`, `publish`,
+- [x] `cli/warehouse_layout.py`: `init`, `locations`, `preview [--watch]`, `validate`, `publish`,
       `pull`, `versions`, `rollback`; client methods in `api.py`.
-- [ ] `init` writes a starter `layout.json` and `locations.csv` with the real location names.
-- [ ] MCP: tools `preview_warehouse_layout` and `validate_warehouse_layout`; resources
+- [x] `init` writes a starter `layout.json` and `locations.csv` with the real location names.
+- [x] MCP: tools `preview_warehouse_layout` and `validate_warehouse_layout`; resources
       `pegasus://reference/warehouse-layout` (live from `/schema`) and
       `pegasus://guide/warehouse-layout` (how to turn a drawing into a layout). **No publish tool**,
       matching today's rule that a person runs publish.
-- [ ] README, CHANGELOG, `--help`, tests, version bump; tag `sdk-python-v0.78.0` after the merge is confirmed.
-- [ ] The example in the docs is invented. The SDK is on public PyPI, so no RVS data goes in it.
+- [~] README, CHANGELOG, `--help`, tests, version bump (done); tag `sdk-python-v0.78.0` after the merge is confirmed.
+- [x] The example in the docs is invented. The SDK is on public PyPI, so no RVS data goes in it.
+
+**Slice 3 as built (2026-12-22):**
+
+- Also has `warehouse-layout list`. `init` and `pull` refuse to replace a `layout.json` without `--force`.
+- `WarehouseLayoutInvalid` carries the API's `errors` and `warnings`; a plain `PegasusApiError` drops them.
+- The MCP tools take a credential `profile`, because `list_profiles` never returns a key.
+- Checked against a local API: every command. **Not checked:** a successful `locations`, `validate` or
+  `publish`, which need a MoveManager site. Those were checked only for a clear "site not reachable" error,
+  and with a fake client.
 
 ### Slice 4: tenant-web (after Slice 2; can run beside Slice 3)
 

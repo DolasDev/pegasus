@@ -4588,3 +4588,10 @@ With `SKIP_AUTH=true` (how the local E2E API runs), `dualAuthMiddleware` signs e
 admin before it looks at the Authorization header. A seeded `vnd_` key with a narrow role therefore
 gets 200 where production answers 403. Routes mounted on `m2mAppAuthMiddleware` directly (orders,
 events) do honor the key. Test who may call a dual-auth route in `apps/api/src/lib/authz.test.ts`.
+
+## A Playwright filter that matches the worktree's folder name runs the whole suite
+
+`playwright test warehouse` matches on the full file path. In a worktree called
+`pegasus-warehouse-map-web` every spec matches, so the whole suite runs. Filter by the spec's path
+(`tests/browser/warehouse-map`). Also, `.claude/settings.json` denies `exec` and `kill`, so a server
+command written as `exec node ...` is refused while plain `node ...` runs.

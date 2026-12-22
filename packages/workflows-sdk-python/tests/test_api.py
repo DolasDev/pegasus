@@ -18,6 +18,7 @@ from pegasus_workflows.api import (
     PegasusApiError,
     PegasusClient,
     TaskAmbiguous,
+    WarehouseLayoutInvalid,
     WorkflowInUse,
 )
 
@@ -3170,3 +3171,86 @@ def test_list_workflow_executions_default_sends_kind_workflow() -> None:
 
     _client_with(handler).list_workflow_executions()
     assert captured["params"] == {"kind": "WORKFLOW", "limit": "50"}
+
+
+# -- warehouse maps ----------------------------------------------------------
+
+_LAYOUT = {"formatVersion": 1, "title": "T", "racks": []}
+
+
+@pytest.mark.parametrize(
+    ("call", "method", "url", "body"),
+    [
+        (lambda c: c.get_warehouse_layout_schema(), "GET", "/schema", None),
+        (lambda c: c.list_warehouse_locations(), "GET", "/locations", None),
+        (
+            lambda c: c.list_warehouse_locations(company="A&B"),
+            "GET",
+            "/locations?company=A%26B",
+            None,
+        ),
+        (lambda c: c.list_warehouse_layouts(), "GET", "", None),
+        (lambda c: c.get_warehouse_layout("main"), "GET", "/main", None),
+        (lambda c: c.list_warehouse_layout_versions("main"), "GET", "/main/versions", None),
+        (lambda c: c.preview_warehouse_layout(_LAYOUT), "POST", "/preview", {"layout": _LAYOUT}),
+        (
+            lambda c: c.validate_warehouse_layout("main", _LAYOUT),
+            "POST",
+            "/main/validate",
+            {"layout": _LAYOUT},
+        ),
+        (
+            lambda c: c.publish_warehouse_layout("main", _LAYOUT, company="EAST"),
+            "POST",
+            "/main",
+            {"layout": _LAYOUT, "company": "EAST"},
+        ),
+        (lambda c: c.rollback_warehouse_layout("main", 2), "POST", "/main/rollback/2", None),
+        (lambda c: c.get_warehouse_layout("a/b"), "GET", "/a%2Fb", None),
+    ],
+)
+def test_warehouse_requests(call, method, url, body) -> None:
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raw = request.read()
+        seen.update(
+            method=request.method,
+            url=request.url.raw_path.decode(),
+            body=json.loads(raw) if raw else None,
+        )
+        return httpx.Response(200, json={"data": {"ok": 1}})
+
+    assert call(_client_with(handler)) == {"ok": 1}
+    assert seen == {"method": method, "url": f"/api/v1/warehouse-layouts{url}", "body": body}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: c.preview_warehouse_layout(_LAYOUT),
+        lambda c: c.publish_warehouse_layout("main", _LAYOUT),
+    ],
+)
+def test_refused_warehouse_layout_carries_its_issues(call) -> None:
+    errors = [{"code": "DUPLICATE_POSITION_NAME", "message": "A-1 is used twice."}]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400, json={"error": "bad", "code": "INVALID_LAYOUT", "errors": errors}
+        )
+
+    with pytest.raises(WarehouseLayoutInvalid) as exc_info:
+        call(_client_with(handler))
+    assert exc_info.value.errors == errors
+    assert exc_info.value.warnings == []
+
+
+def test_other_warehouse_400_stays_a_plain_error() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": "bad key", "code": "VALIDATION_ERROR"})
+
+    with pytest.raises(PegasusApiError) as exc_info:
+        _client_with(handler).publish_warehouse_layout("Main", _LAYOUT)
+    assert not isinstance(exc_info.value, WarehouseLayoutInvalid)
+    assert exc_info.value.code == "VALIDATION_ERROR"

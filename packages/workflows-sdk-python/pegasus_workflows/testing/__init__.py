@@ -155,6 +155,14 @@ _READS: dict[str, Callable[[tuple, dict], Any] | None] = {
     "validate_feedback_form": None,
     "list_feedback_forms": None,
     "list_feedback_form_versions": None,
+    # warehouse map reads (preview and validate write nothing)
+    "get_warehouse_layout": lambda a, k: _first(a, k, "key"),
+    "get_warehouse_layout_schema": None,
+    "list_warehouse_locations": None,
+    "preview_warehouse_layout": None,
+    "validate_warehouse_layout": None,
+    "list_warehouse_layouts": None,
+    "list_warehouse_layout_versions": None,
 }
 
 #: Reads whose real-server contract includes returning ``None`` — an un-cached
@@ -198,6 +206,8 @@ _MUTATIONS: dict[str, str] = {
     "put_blob": "WriteBlob",
     "publish_feedback_form": "ManageFeedbackForms",
     "rollback_feedback_form": "ManageFeedbackForms",
+    "publish_warehouse_layout": "PublishWarehouseLayout",
+    "rollback_warehouse_layout": "PublishWarehouseLayout",
     "create_feedback_request": "CreateFeedbackRequest",
     "ensure_portal_link": "ManagePortalLink",
     "revoke_portal_link": "ManagePortalLink",

@@ -4094,7 +4094,7 @@ export function getOpenApiSpec() {
         post: {
           operationId: 'previewWarehouseLayout',
           summary:
-            'Draw a warehouse layout as SVG, with its errors and warnings; no site call, no write (PublishWarehouseLayout)',
+            'Draw a warehouse layout as SVG, with its errors and warnings; no site call, no write (PublishWarehouseLayout). CLI: pegasus-workflows warehouse-layout preview',
           description:
             'Body: { layout }. Returns {data: {svg, positions, zones, errors, warnings}}. All layout text is escaped in the SVG.',
           tags: ['Warehouse'],
@@ -4139,7 +4139,7 @@ export function getOpenApiSpec() {
         post: {
           operationId: 'publishWarehouseLayout',
           summary:
-            'Publish a new version of a warehouse map; live at once (PublishWarehouseLayout)',
+            'Publish a new version of a warehouse map; live at once (PublishWarehouseLayout). CLI: pegasus-workflows warehouse-layout publish',
           description:
             "Body: { layout, company? }. layout is the warehouse layout file (formatVersion 1; GET /warehouse-layouts/schema has its JSON Schema); company is a Company code, the tenant default when omitted. A key keeps the company of its first version (409 COMPANY_MISMATCH otherwise). Keys are lowercase slugs; schema, preview and locations are reserved. Bodies over 512 KB are 413 LAYOUT_TOO_LARGE. Positions are linked to the company's MoveManager locations by name, ignoring case and outer spaces; publish never creates or renames a location, and an unlinked position is drawn as not in MoveManager. If the site cannot be reached nothing is saved.",
           tags: ['Warehouse'],
