@@ -519,3 +519,6 @@ export {
   effectiveChannel,
   channelWrites,
 } from './notifications/index'
+
+// Warehouse map: layout format, expansion and drawing (plans/in-progress/warehouse-map.md).
+export * from './warehouse-map'

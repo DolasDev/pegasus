@@ -30,7 +30,9 @@ permit (
     Pegasus::Action::"ManageTaskDefinitions",
     Pegasus::Action::"ReadReportingDataset",
     Pegasus::Action::"ReadIntegrationConfig",
-    Pegasus::Action::"PublishIntegrationConfig"
+    Pegasus::Action::"PublishIntegrationConfig",
+    Pegasus::Action::"ReadWarehouseMap",
+    Pegasus::Action::"PublishWarehouseLayout"
   ],
   resource
 );

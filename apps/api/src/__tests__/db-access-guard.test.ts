@@ -88,6 +88,10 @@ const ALLOWED_RAW_SQL_FILES: ReadonlySet<string> = new Set([
   // itinerary.act_arrived event (plans/completed/*-driver-arrived.md). Same
   // shape as above: parameterized tagged template; reads no table, no tenant data.
   'lib/itinerary/act-facts.ts',
+  // pg_advisory_xact_lock(hashtextextended($1, 0)) — serializes warehouse layout publishes per
+  // (tenant, key): versions never collide, and a key keeps its first version's company
+  // (plans/in-progress/warehouse-map.md). Same shape as above.
+  'repositories/warehouse-layout.repository.ts',
 ])
 
 describe('Guard 1: Raw SQL usage ($queryRaw / $executeRaw)', () => {

@@ -88,6 +88,8 @@ const VIEWER_PERMISSIONS = [
   // viewer reads published feedback forms for the read-only Feedback Forms
   // viewer — a non-admin business-user read (20-viewer.cedar).
   'feedback:read_forms',
+  // viewer opens a published warehouse map with its live stock (20-viewer.cedar).
+  'warehouse_map:read',
   // viewer reads an order's customer-portal link, tasks and audit trail
   // (20-viewer.cedar); ensuring/revoking one is workflow_runtime's.
   'portal:read',

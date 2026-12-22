@@ -48,6 +48,7 @@ export type ResourceType =
   | 'PaymentAccount'
   | 'LaborCrew'
   | 'Feedback'
+  | 'WarehouseMap'
   | 'Report'
   | 'Usage'
   | 'Assistant'
@@ -697,6 +698,20 @@ export const Actions = {
     id: 'ManageAssistantPrompt',
     resourceType: 'Assistant',
     permission: 'assistant:manage_prompt',
+  },
+  // Warehouse map (plans/in-progress/warehouse-map.md). ReadWarehouseMap views a published
+  // layout with live stock; viewer, warehouse, sdk_admin and workflow_developer hold it.
+  // PublishWarehouseLayout validates, publishes and rolls back layouts through the SDK;
+  // sdk_admin and workflow_developer hold it. tenant_admin holds both via permit-all.
+  ReadWarehouseMap: {
+    id: 'ReadWarehouseMap',
+    resourceType: 'WarehouseMap',
+    permission: 'warehouse_map:read',
+  },
+  PublishWarehouseLayout: {
+    id: 'PublishWarehouseLayout',
+    resourceType: 'WarehouseMap',
+    permission: 'warehouse_map:publish',
   },
 } as const satisfies Record<string, ActionDef>
 

@@ -99,6 +99,11 @@ export interface Capabilities {
    * holds `payment_account:manage`.
    */
   payments: boolean
+  /**
+   * The tenant has a published warehouse map. The SPA shows the Warehouse entry when this is
+   * true AND the user holds `warehouse_map:read` (plans/in-progress/warehouse-map.md).
+   */
+  warehouseMap: boolean
 }
 
 // Resolve tenant capability flags. Defensive: an M2M / service-account
@@ -113,18 +118,28 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   const assistant = assistantEnabled()
   const support = supportEnabled()
   const payments = paymentsEnabled()
-  if (!db || !tenantId) return { longhaul: false, reporting, assistant, support, payments }
+  if (!db || !tenantId) {
+    return { longhaul: false, reporting, assistant, support, payments, warehouseMap: false }
+  }
 
-  const tenant = await db.tenant.findUnique({
-    where: { id: tenantId },
-    select: { mssqlConnectionString: true },
-  })
+  const [tenant, layouts] = await Promise.all([
+    db.tenant.findUnique({ where: { id: tenantId }, select: { mssqlConnectionString: true } }),
+    // Fails soft: every signed-in user calls this endpoint, so a missing table (an environment
+    // whose migration hasn't run) must hide the map, not fail sign-in.
+    db.warehouseLayout.count({ where: { tenantId, status: 'PUBLISHED' } }).catch((err: unknown) => {
+      logger.warn('me: warehouse layout count failed', {
+        error: err instanceof Error ? err.message : String(err),
+      })
+      return 0
+    }),
+  ])
   return {
     longhaul: tenant?.mssqlConnectionString != null,
     reporting,
     assistant,
     support,
     payments,
+    warehouseMap: layouts > 0,
   }
 }
 

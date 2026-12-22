@@ -1,7 +1,7 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** started 2026-12-21 on Steve's go. Slice 0 built; Slice 1 plan written in movemanager, awaiting approval there.
-**Branch:** `feat/warehouse-map` (worktree `../pegasus-warehouse-map`, now on `origin/main` 3f9644d9, which includes #1073).
+**Status:** Slice 0 merged (#1074, 2026-12-21). Slice 1 built on a movemanager branch, owed Windows test runs. Slice 2 in progress.
+**Branch:** Slice 2 is `feat/warehouse-map-api` (worktree `../pegasus-warehouse-map-api`). Slice 0 landed from `feat/warehouse-map`, now removed.
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
 `pegasus-workflows warehouse-layout`, and staff see it in tenant-web with live MoveManager stock and
@@ -198,8 +198,8 @@ of its first version; publishing it for another company is a 409.
 The cloud can already read locations and units. Missing: the e-ticket on those units, a search by
 e-ticket, and a way to tell whether a site supports this.
 
-- [~] Write its plan in that repo and get it approved there. _Written: `plans/in-progress/warehouse-map-lookup.md`
-  in worktree `../movemanager-warehouse-map`, uncommitted._
+- [x] Write its plan in that repo and get it approved there. _Approved by Steve 2026-12-21; search includes
+      Staged units (`LocationRules.InBuildingStatuses`)._
 - [ ] Add `eticket` and `piece_type` to `LocationUnitRowDto` and `WarehouseLocationQuery`.
 - [ ] `GET /api/v1/pegii/warehouse/handling-units/find?eticket=|code=`: on-hand units with their
       location code. Map it inside the cloud-auth block with `.RequireAuthorization()`.
@@ -208,18 +208,35 @@ e-ticket, and a way to tell whether a site supports this.
 
 ### Slice 2: domain + API (after Slice 1's contract is agreed; can use fakes until it lands)
 
-- [ ] `packages/domain/src/warehouse-map/`: types, `expandLayout`, `layoutToShapes`, tests first.
+- [x] `packages/domain/src/warehouse-map/`: types, `expandLayout`, `layoutToShapes`, tests first.
 - [ ] Fixture: RVS's geometry with the names of other businesses removed; expect 334 positions.
-- [ ] `schema.prisma` + additive migration; `WarehouseLayout` in `TENANT_SCOPED_MODELS` (`lib/prisma.ts`).
-- [ ] `repositories/warehouse-layout.repository.ts`, `handlers/warehouse-layouts.ts`,
+      _Waits on RVS's chart file. Domain tests use an invented warehouse meanwhile._
+- [x] `schema.prisma` + additive migration; `WarehouseLayout` in `TENANT_SCOPED_MODELS` (`lib/prisma.ts`).
+- [x] `repositories/warehouse-layout.repository.ts`, `handlers/warehouse-layouts.ts`,
       `gateways/warehouse.gateway.ts` + pegII implementation + factory, mount in `app.ts`.
-- [ ] `PegiiCapabilities.WarehouseMap`. Locations, validate and publish don't need it; unit details
+- [x] `PegiiCapabilities.WarehouseMap`. Locations, validate and publish don't need it; unit details
       and search do, and return `PEGII_API_CAPABILITY_MISSING` without it.
-- [ ] Actions, `cedar.schema.json`, `viewer`, `warehouse`, `workflow_developer`, `sdk_admin`. Test
+- [x] Actions, `cedar.schema.json`, `viewer`, `warehouse`, `workflow_developer`, `sdk_admin`. Test
       that `warehouse` alone can view the map and cannot publish.
-- [ ] `openapi-spec.ts`, `me.ts` capability.
-- [ ] Tests: tenant isolation, wrong company, over 200 locations, site down on publish and on
+- [x] `openapi-spec.ts`, `me.ts` capability.
+- [x] Tests: tenant isolation, wrong company, over 200 locations, site down on publish and on
       rollback, two publishes at once, text escaping in the preview SVG.
+
+**Slice 2 as built (2026-12-21):**
+
+- **Company:** publish takes `company` (a Company code), or uses the tenant's default company.
+  `resolvePegiiCaller(c, { companyId })` routes the site call to that company's database. MoveManager's
+  `CompanyRoutingTests` confirm a cid token routes even on its no-auth `warehouse/*` routes.
+- **Concurrency:** publish takes a transaction-scoped advisory lock per (tenant, key). It is tested on
+  real Postgres with 8 concurrent publishes, and with two first publishes for different companies.
+- **Unit count:** the unlocated count comes from the site's `workspace/summary`, not by listing
+  `handling-units/unlocated` (about 9,500 rows at RVS).
+- **Old builds:** a 404 on the location list means the site's build is too old (503
+  `PEGII_CAPABILITY_MISSING`).
+- **Find:** digits are an e-ticket and `HU-`/`LOT-` is a code, both answered by the site. Other text
+  is matched against position names on the map, with no site call.
+- **Domain types:** optional layout fields accept `undefined` explicitly, so the Zod output type
+  satisfies them. A compile-time check in `warehouse-layout-schema.ts` enforces that.
 
 ### Slice 3: SDK 0.78.0 (after Slice 2 is deployed)
 
@@ -273,9 +290,13 @@ e-ticket, and a way to tell whether a site supports this.
 
 ## Resume here
 
-1. Land Slice 0 (this branch).
-2. Steve: approve the Slice 1 plan in movemanager and answer its Q1.
-3. Then Slice 2 on a fresh branch. It can start on fakes once the Slice 1 contract is agreed.
+1. **Slice 1 (movemanager):** commit 63a3e1c9 on branch `feat/warehouse-map-lookup` (pushed, not on `dev`). Owed
+   before `dev`: the Warehousing integration suite and the net48 unit suite on Windows. Then merge `origin/dev`,
+   archive its plan, and fast-forward `dev`.
+2. **Slice 2 (this branch):** domain first, then authz, storage, gateway, routes and the preview SVG. Shared
+   files (`app.ts`, `me.ts`, `pegii-capabilities.ts`, domain `index.ts`) go last.
+3. **The RVS fixture waits on RVS's chart file,** which isn't on this machine. Domain tests use an invented
+   warehouse until then.
 
-Still open from Step 0: RVS's `/version`, the test tenant, and the holds/access-side check (needs RVS's
-chart file, which isn't in this repo or on this machine under `~/repos` or `~/Downloads`).
+Still open from Step 0: RVS's `/version`, the test tenant, and the holds/access-side check (needs the chart).
+Still open for Steve: whether `documents signed` belongs in `sdk_admin`.

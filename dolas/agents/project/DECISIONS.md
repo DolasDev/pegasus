@@ -537,3 +537,19 @@ The customer portal signs a generated document without a third-party signing ser
   `ReadSigningRecord` reads a customer's signed document, which isn't publishing. The command still
   needs `tenant_admin` or the runtime key.
   Plan: `plans/in-progress/warehouse-map.md` (Slice 0).
+
+## Warehouse map API: published layouts linked by name, read live (Steve, 2026-12-21)
+
+- **A layout is data only** (`formatVersion` 1, strict keys). `GET /api/v1/warehouse-layouts/schema` is
+  public JSON Schema generated from the Zod validator publish uses. The rules a schema can't express
+  are `expandLayout`'s, in `@pegasus/domain`.
+- **Publish links positions to MoveManager locations by name** (trimmed, case ignored) and saves
+  `{name: {code, locationId}}`. It never creates or renames a location. If the site is unreachable,
+  nothing is saved. Rollback copies the saved links, so it needs no site.
+- **A key keeps the company of its first version**, enforced under a per-(tenant, key) advisory lock
+  (409 `COMPANY_MISMATCH`).
+- **Search includes Staged units; counts don't** (MoveManager `LocationRules.InBuildingStatuses` vs
+  `UnlocatedStatuses`). A bay holding only staged freight shows 0.
+- **`warehouse` gets its first Cedar grant**, `ReadWarehouseMap`. Publishing is `sdk_admin`,
+  `workflow_developer` or `tenant_admin` only.
+  Plan: `plans/in-progress/warehouse-map.md` (Slice 2).
