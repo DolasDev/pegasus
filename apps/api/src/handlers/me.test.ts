@@ -163,7 +163,20 @@ describe('GET /permissions', () => {
         capabilities: { warehouseMap: boolean }
       }
       expect(body.capabilities.warehouseMap).toBe(true)
-      expect(layoutCount).toHaveBeenCalledWith({ where: { status: 'PUBLISHED' } })
+      expect(layoutCount).toHaveBeenCalledWith({
+        where: { tenantId: 'test-tenant-id', status: 'PUBLISHED' },
+      })
+    })
+
+    it('is false, not a failed request, when the count fails (table not migrated yet)', async () => {
+      const { app, layoutCount } = buildApp(['viewer'])
+      layoutCount.mockRejectedValue(new Error('relation "warehouse_layouts" does not exist'))
+      const res = await app.request('/permissions')
+      expect(res.status).toBe(200)
+      expect(
+        ((await res.json()) as { capabilities: { warehouseMap: boolean } }).capabilities
+          .warehouseMap,
+      ).toBe(false)
     })
 
     it('is false when it has none', async () => {

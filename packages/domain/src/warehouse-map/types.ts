@@ -81,6 +81,12 @@ export interface WarehouseLayout {
 export const WAREHOUSE_LAYOUT_LIMITS = {
   positions: 5000,
   levelsPerBay: 20,
+  /** Longest position name. */
+  nameLength: 100,
+  /** Widest `{token:width}` padding. */
+  padWidth: 6,
+  /** Issues of one code kept in a result; the rest are counted in one summary issue. */
+  issuesPerCode: 50,
   /** Enforced by the API on the request body. */
   bytes: 512 * 1024,
 } as const
@@ -92,6 +98,7 @@ export type LayoutIssueCode =
   | 'TOO_MANY_POSITIONS'
   | 'TOO_MANY_LEVELS'
   | 'NO_LEVELS'
+  | 'NAME_TOO_LONG'
   | 'UNKNOWN_HOLD_RACK'
   | 'UNKNOWN_HOLD_POSITION'
   | 'HOLD_MATCHES_NOTHING'

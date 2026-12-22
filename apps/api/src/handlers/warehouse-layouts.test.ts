@@ -186,6 +186,26 @@ describe('POST /:key — publish', () => {
     expect((await json(res)).code).toBe('COMPANY_NOT_FOUND')
   })
 
+  it('validate answers valid: false with the errors, like the other validate routes', async () => {
+    const res = await app().request(
+      '/warehouse-layouts/main/validate',
+      post({ layout: { ...layout, formatVersion: 2 } }),
+    )
+    expect(res.status).toBe(200)
+    const body = await json(res)
+    expect(body.data.valid).toBe(false)
+    expect(body.data.errors[0].message).toContain('formatVersion')
+    expect(gateway.listLocations).not.toHaveBeenCalled()
+  })
+
+  it('validate reports rule errors and warnings as valid: false too', async () => {
+    const dup = { ...layout, zones: [{ location: 'a-1', rect: [300, 0, 5, 5] }] }
+    const body = await json(
+      await app().request('/warehouse-layouts/main/validate', post({ layout: dup })),
+    )
+    expect(body.data).toMatchObject({ valid: false, errors: [{ code: 'DUPLICATE_POSITION_NAME' }] })
+  })
+
   it('refuses a malformed layout with where it is wrong, calling no site', async () => {
     const res = await app().request(
       '/warehouse-layouts/main',
@@ -399,6 +419,16 @@ describe('GET /:key/find', () => {
     const body = await json(await app(['viewer']).request('/warehouse-layouts/main/find?q=lot-l1'))
     expect(gateway.find).toHaveBeenCalledWith({ code: 'LOT-L1' })
     expect(body.data.kind).toBe('code')
+  })
+
+  it('also matches an all-digit query against position names', async () => {
+    const digits = row({
+      definition: { ...layout, zones: [{ location: '12', rect: [300, 0, 5, 5] }] },
+    })
+    repo.findActive.mockResolvedValue(digits)
+    gateway.find.mockResolvedValue([])
+    const body = await json(await app(['viewer']).request('/warehouse-layouts/main/find?q=12'))
+    expect(body.data).toMatchObject({ kind: 'eticket', positions: ['12'] })
   })
 
   it('matches a location name on the map without calling the site', async () => {

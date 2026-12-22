@@ -4085,7 +4085,7 @@ export function getOpenApiSpec() {
           operationId: 'getWarehouseLayoutSchema',
           summary: 'The warehouse layout format as JSON Schema, with its limits (public)',
           description:
-            'Generated from the validator publish uses, so it cannot drift from it. Rules a schema cannot express are checked at validate/publish: unique position names (case and outer spaces ignored), at most 5,000 rack positions and 20 levels per bay, and holds that name a real rack or position. SDK: pegasus-workflows warehouse-layout; MCP: pegasus://reference/warehouse-layout.',
+            'Generated from the validator publish uses, so it cannot drift from it. Rules a schema cannot express are checked at validate/publish: unique position names (case and outer spaces ignored), at most 5,000 rack positions and 20 levels per bay, and holds that name a real rack or position.',
           tags: ['Warehouse'],
           responses: { '200': { description: '{data: {schema, limits}}' } },
         },
@@ -4111,13 +4111,12 @@ export function getOpenApiSpec() {
           summary:
             'Check a layout and its match to MoveManager locations; no write (PublishWarehouseLayout)',
           description:
-            'Body: { layout, company? }. layout is the warehouse layout file (formatVersion 1; GET /warehouse-layouts/schema has its JSON Schema); company is a Company code, the tenant default when omitted. A key keeps the company of its first version (409 COMPANY_MISMATCH otherwise). Keys are lowercase slugs; schema, preview and locations are reserved. Bodies over 512 KB are 413 LAYOUT_TOO_LARGE. Returns {data: {valid, company, report}}; report lists positions with no location, locations not on the map, and names matching more than one location.',
+            'Body: { layout, company? }. layout is the warehouse layout file (formatVersion 1; GET /warehouse-layouts/schema has its JSON Schema); company is a Company code, the tenant default when omitted. A key keeps the company of its first version (409 COMPANY_MISMATCH otherwise). Keys are lowercase slugs; schema, preview and locations are reserved. Bodies over 512 KB are 413 LAYOUT_TOO_LARGE. Returns {data: {valid: true, company, report}}, or {data: {valid: false, errors, warnings}} for a layout with errors (no site call). report lists positions with no location, locations not on the map, and names matching more than one location.',
           tags: ['Warehouse'],
           security: [{ ApiKeyAuth: [] }],
           parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
           responses: {
             '200': { description: 'The report' },
-            '400': { description: 'INVALID_LAYOUT with errors[] and warnings[]' },
             '404': { description: 'COMPANY_NOT_FOUND' },
             '502': { description: 'The site is unreachable' },
             '503': { description: 'The site is not configured or its build is too old' },

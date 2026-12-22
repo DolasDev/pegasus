@@ -43,11 +43,26 @@ function renderName(template: string, values: Record<string, string | number>): 
   )
 }
 
-function unknownTokens(template: string): string[] {
+/** Tokens that aren't known, or pad wider than the limit. */
+function badTokens(template: string): string[] {
   return [...template.matchAll(TOKEN)]
-    .map((m) => m[1]!)
-    .filter((t) => !KNOWN_TOKENS.has(t))
-    .map((t) => `{${t}}`)
+    .filter((m) => !KNOWN_TOKENS.has(m[1]!) || Number(m[2] ?? 0) > WAREHOUSE_LAYOUT_LIMITS.padWidth)
+    .map((m) => m[0])
+}
+
+/** The first `issuesPerCode` issues of each code, plus one issue counting the rest. */
+function capIssues(issues: LayoutIssue[]): LayoutIssue[] {
+  const kept: LayoutIssue[] = []
+  const dropped = new Map<LayoutIssue['code'], number>()
+  const seen = new Map<LayoutIssue['code'], number>()
+  for (const issue of issues) {
+    const n = (seen.get(issue.code) ?? 0) + 1
+    seen.set(issue.code, n)
+    if (n <= WAREHOUSE_LAYOUT_LIMITS.issuesPerCode) kept.push(issue)
+    else dropped.set(issue.code, (dropped.get(issue.code) ?? 0) + 1)
+  }
+  for (const [code, count] of dropped) kept.push({ code, message: `...and ${count} more ${code}.` })
+  return kept
 }
 
 function overlaps(a: Rect, b: Rect): boolean {
@@ -65,12 +80,12 @@ function boundsOf(rects: readonly Rect[]): Rect {
 
 function expandRack(rack: RackDefinition, errors: LayoutIssue[]) {
   const template = rack.name ?? DEFAULT_NAME
-  const bad = unknownTokens(template)
+  const bad = badTokens(template)
   if (bad.length > 0) {
     errors.push({
       code: 'UNKNOWN_NAME_TOKEN',
       rack: rack.id,
-      message: `Rack ${rack.id}: unknown name token ${bad.join(', ')}. Use {rack}, {n}, {bay} or {level}.`,
+      message: `Rack ${rack.id}: bad name token ${bad.join(', ')}. Use {rack}, {n}, {bay} or {level}, padded at most {n:${WAREHOUSE_LAYOUT_LIMITS.padWidth}}.`,
     })
     return { positions: [], bays: [] }
   }
@@ -79,6 +94,7 @@ function expandRack(rack: RackDefinition, errors: LayoutIssue[]) {
   const bays: LayoutBay[] = []
   let bay = 0
   let n = 0
+  let tooLong: string | undefined
   for (const run of rack.runs) {
     run.levels.forEach((levels, i) => {
       bay += 1
@@ -87,6 +103,10 @@ function expandRack(rack: RackDefinition, errors: LayoutIssue[]) {
       for (let level = 1; level <= levels; level++) {
         n += 1
         const name = renderName(template, { rack: rack.id, n, bay, level })
+        if (name.length > WAREHOUSE_LAYOUT_LIMITS.nameLength) {
+          tooLong ??= name
+          continue
+        }
         names.push(name)
         positions.push({ name, rack: rack.id, bay, level, n, bayId })
       }
@@ -100,6 +120,14 @@ function expandRack(rack: RackDefinition, errors: LayoutIssue[]) {
         positions: names,
       })
     })
+  }
+  if (tooLong !== undefined) {
+    errors.push({
+      code: 'NAME_TOO_LONG',
+      rack: rack.id,
+      message: `Rack ${rack.id}: ${tooLong.slice(0, 40)}... is over ${WAREHOUSE_LAYOUT_LIMITS.nameLength} characters.`,
+    })
+    return { positions: [], bays: [] }
   }
   return { positions, bays }
 }
@@ -261,5 +289,13 @@ export function expandLayout(layout: WarehouseLayout): ExpandedLayout {
   )
   const bounds = boundsOf([...shapes.map((s) => s.rect), ...featureRects])
 
-  return { layout, positions, bays, zones, bounds, errors, warnings }
+  return {
+    layout,
+    positions,
+    bays,
+    zones,
+    bounds,
+    errors: capIssues(errors),
+    warnings: capIssues(warnings),
+  }
 }

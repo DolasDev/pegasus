@@ -124,8 +124,14 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
 
   const [tenant, layouts] = await Promise.all([
     db.tenant.findUnique({ where: { id: tenantId }, select: { mssqlConnectionString: true } }),
-    // Tenant-scoped db: counts only this tenant's layouts.
-    db.warehouseLayout.count({ where: { status: 'PUBLISHED' } }),
+    // Fails soft: every signed-in user calls this endpoint, so a missing table (an environment
+    // whose migration hasn't run) must hide the map, not fail sign-in.
+    db.warehouseLayout.count({ where: { tenantId, status: 'PUBLISHED' } }).catch((err: unknown) => {
+      logger.warn('me: warehouse layout count failed', {
+        error: err instanceof Error ? err.message : String(err),
+      })
+      return 0
+    }),
   ])
   return {
     longhaul: tenant?.mssqlConnectionString != null,

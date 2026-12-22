@@ -84,6 +84,28 @@ describe('expandLayout — naming', () => {
     expect(r.positions.filter((p) => p.rack === 'A')).toEqual([])
   })
 
+  it('refuses padding wider than the limit instead of building a huge name', () => {
+    const r = expandLayout(
+      layout({ racks: [{ id: 'A', name: '{rack}-{n:300000000}', runs: layout().racks[0]!.runs }] }),
+    )
+    expect(r.errors).toEqual([
+      expect.objectContaining({
+        code: 'UNKNOWN_NAME_TOKEN',
+        rack: 'A',
+        message: expect.stringContaining('{n:300000000}'),
+      }),
+    ])
+    expect(r.positions.filter((p) => p.rack === 'A')).toEqual([])
+  })
+
+  it('refuses a name longer than the limit', () => {
+    const long = 'x'.repeat(WAREHOUSE_LAYOUT_LIMITS.nameLength)
+    const r = expandLayout(
+      layout({ racks: [{ id: 'A', name: `${long}{n}`, runs: layout().racks[0]!.runs }] }),
+    )
+    expect(r.errors).toEqual([expect.objectContaining({ code: 'NAME_TOO_LONG', rack: 'A' })])
+  })
+
   it('refuses a template with nothing unique per position', () => {
     const r = expandLayout(
       layout({ racks: [{ id: 'A', name: 'Rack A', runs: layout().racks[0]!.runs }], zones: [] }),
@@ -227,6 +249,28 @@ describe('expandLayout — duplicates and limits', () => {
 
   it('normalizes a name by trimming and ignoring case', () => {
     expect(normalizeLocationName('  Bin 8 ')).toBe('bin 8')
+  })
+})
+
+describe('expandLayout — issue lists are capped', () => {
+  it('keeps a sample of each kind of issue and says how many there were', () => {
+    // 100 bays drawn on one spot: 4,950 overlapping pairs.
+    const r = expandLayout(
+      layout({
+        racks: Array.from({ length: 100 }, (_, i) => ({
+          id: `R${i}`,
+          runs: [
+            { start: [0, 0] as const, dir: 'right' as const, bay: [10, 10] as const, levels: [1] },
+          ],
+        })),
+        zones: [],
+      }),
+    )
+    const overlaps = r.warnings.filter((w) => w.code === 'OVERLAPPING_SHAPES')
+    expect(overlaps).toHaveLength(WAREHOUSE_LAYOUT_LIMITS.issuesPerCode + 1)
+    expect(overlaps.at(-1)!.message).toContain(
+      `${4950 - WAREHOUSE_LAYOUT_LIMITS.issuesPerCode} more`,
+    )
   })
 })
 

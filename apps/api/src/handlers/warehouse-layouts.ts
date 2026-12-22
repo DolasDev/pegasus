@@ -133,25 +133,31 @@ function toFull(row: WarehouseLayoutRow) {
 }
 
 /** Parse + expand a posted layout; a failure is the 400 response. */
-function prepare(c: Ctx, raw: unknown): { expanded: ExpandedLayout } | { response: Response } {
+/**
+ * Parse + expand a posted layout. A failure is answered like the other validate routes do:
+ * validate gets 200 `{ valid: false, errors, warnings }`, publish gets 400 INVALID_LAYOUT.
+ */
+function prepare(
+  c: Ctx,
+  raw: unknown,
+  write: boolean,
+): { expanded: ExpandedLayout } | { response: Response } {
   const parsed = parseWarehouseLayout(raw)
-  if (!parsed.ok) {
-    return {
-      response: fail(c, 400, 'INVALID_LAYOUT', 'The layout file is not valid.', {
-        errors: parsed.errors,
-      }),
-    }
+  const problems = parsed.ok
+    ? (() => {
+        const expanded = expandLayout(parsed.layout)
+        return expanded.errors.length
+          ? { errors: expanded.errors, warnings: expanded.warnings, expanded: null }
+          : { errors: [], warnings: [], expanded }
+      })()
+    : { errors: parsed.errors, warnings: [], expanded: null }
+  if (problems.expanded) return { expanded: problems.expanded }
+  const { errors, warnings } = problems
+  return {
+    response: write
+      ? fail(c, 400, 'INVALID_LAYOUT', 'The layout has errors.', { errors, warnings })
+      : c.json({ data: { valid: false, errors, warnings } }),
   }
-  const expanded = expandLayout(parsed.layout)
-  if (expanded.errors.length) {
-    return {
-      response: fail(c, 400, 'INVALID_LAYOUT', 'The layout has errors.', {
-        errors: expanded.errors,
-        warnings: expanded.warnings,
-      }),
-    }
-  }
-  return { expanded }
 }
 
 export const warehouseLayoutsHandler = new Hono<AppEnv>()
@@ -213,7 +219,7 @@ async function validateOrPublish(c: Ctx, write: boolean) {
   const body = await readBody(c)
   if (!body)
     return fail(c, 400, 'VALIDATION_ERROR', 'Send { "layout": { ... }, "company": "CODE" }.')
-  const prepared = prepare(c, body['layout'])
+  const prepared = prepare(c, body['layout'], write)
   if ('response' in prepared) return prepared.response
   const { expanded } = prepared
 
@@ -385,28 +391,33 @@ warehouseLayoutsHandler.get(
         position: u.locationCode ? (nameByCode.get(u.locationCode) ?? null) : null,
       }))
 
-    if (/^\d{1,9}$/.test(q) || /^(HU|LOT)-/i.test(q)) {
-      try {
-        const gateway = await gatewayFor(c, row.companyId)
-        const units = /^\d+$/.test(q)
-          ? await gateway.find({ eticket: Number(q) })
-          : await gateway.find({ code: q.toUpperCase() })
-        return c.json({
-          data: { kind: /^\d+$/.test(q) ? 'eticket' : 'code', units: placed(units), positions: [] },
-        })
-      } catch (err) {
-        return siteFailure(c, err)
-      }
-    }
-
-    // A location name: matched on the map itself, no site call.
+    // Position names on the map always match locally, with no site call: a location can be
+    // named "12", so an all-digit query is both an e-ticket and a name.
     const wanted = normalizeLocationName(q)
     const expanded = expandLayout(row.definition as never)
     const positions = [
       ...expanded.positions.map((p) => p.name),
       ...expanded.zones.map((z) => z.name),
-    ].filter((name) => normalizeLocationName(name).includes(wanted))
-    return c.json({ data: { kind: 'location', units: [], positions: positions.slice(0, 200) } })
+    ]
+      .filter((name) => normalizeLocationName(name).includes(wanted))
+      .slice(0, 200)
+
+    if (/^\d{1,9}$/.test(q) || /^(HU|LOT)-/i.test(q)) {
+      try {
+        const gateway = await gatewayFor(c, row.companyId)
+        const isTicket = /^\d+$/.test(q)
+        // MoveManager's canonical code form is upper case (TrackingCode.TryParse).
+        const units = isTicket
+          ? await gateway.find({ eticket: Number(q) })
+          : await gateway.find({ code: q.toUpperCase() })
+        return c.json({
+          data: { kind: isTicket ? 'eticket' : 'code', units: placed(units), positions },
+        })
+      } catch (err) {
+        return siteFailure(c, err)
+      }
+    }
+    return c.json({ data: { kind: 'location', units: [], positions } })
   },
 )
 
