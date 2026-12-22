@@ -136,7 +136,7 @@ Models crew and vehicle availability.
   on every turn. Per-seat requirements are the same as the plan/execute split below (Fable 5 access,
   first-party Anthropic billing, Claude Code ≥ v2.1.170).
 - **`"env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" }`** — every spawned subagent (search, mechanical
-  edits, `gsd-*` agents) runs on Sonnet, so fan-out never burns the expensive model. Per-session
+  edits) runs on Sonnet, so fan-out never burns the expensive model. Per-session
   opt-out: launch with `CLAUDE_CODE_SUBAGENT_MODEL=inherit claude`.
 
 **Verify it's working:** run `/status` (no errors, main model = your default), then trigger a broad

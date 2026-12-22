@@ -17,7 +17,7 @@
 
 **Local AI tooling is mature; GitHub CI has zero AI.**
 
-- `.claude/settings.json` — broad local permission allowlist, Playwright MCP, and three GSD hooks: `gsd-check-update.js` (SessionStart), `gsd-context-monitor.js` (PostToolUse, context-limit warnings), `gsd-prompt-guard.js` (PreToolUse, prompt-injection scan on `.planning/` writes), plus `gsd-statusline.js`. The GSD framework ships ~51 skills. This side needs nothing — it is the strongest part of the workflow.
+- `.claude/settings.json` — broad local permission allowlist, Playwright MCP, and three GSD hooks: `gsd-check-update.js` (SessionStart), `gsd-context-monitor.js` (PostToolUse, context-limit warnings), `gsd-prompt-guard.js` (PreToolUse, prompt-injection scan on `.planning/` writes), plus `gsd-statusline.js`. The GSD framework ships ~51 skills. This side needs nothing — it is the strongest part of the workflow. **Update 2026-12-22: GSD, its hooks and its status line were removed.**
 - `.github/workflows/` — `ci.yml` (secret-scan → typecheck/lint/test/e2e), `deploy.yml` + `_deploy.yml` (path-filtered staging → E2E gate → prod), `e2e-qa-longhaul.yml` (nightly cron 07:00 UTC, self-skipping), `dependabot-auto-merge.yml`, `mobile-build.yml`, `publish-stdlib.yml`, `release-sdk-python.yml`, `temporal-worker.yml`, `publish-vpn-agent.yml`/`_publish-vpn-agent.yml`. **No AI job anywhere.** Grep for `claude` in workflows: zero hits.
 - No `.github/PULL_REQUEST_TEMPLATE.md`, no `.github/CODEOWNERS`.
 
