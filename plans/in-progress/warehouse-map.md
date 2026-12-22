@@ -1,6 +1,6 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** Slices 0 and 2 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 4 is built on `feat/warehouse-map-web`, not yet pushed. Slices 3 and 5 are not started.
+**Status:** Slices 0 and 2 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 4 is in a PR from `feat/warehouse-map-web`. Slices 3 and 5 are not started.
 **Branch:** each slice gets its own branch and worktree off `main`. Slice 0 came from `feat/warehouse-map` (#1074) and Slice 2 from `feat/warehouse-map-api` (#1082).
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
@@ -29,24 +29,34 @@ _Checkpoint 2026-12-22. This copy of the plan is newer than the one on `main` (w
 - [~] **Slice 1** (movemanager): commit 63a3e1c9 on `feat/warehouse-map-lookup`, pushed to ADO, NOT on
   `dev`. Worktree `/home/steve/repos/movemanager-warehouse-map`; one uncommitted plan edit there.
 - [x] **Slice 2**: #1082 (e67ce599), deployed to staging and prod. Only the RVS fixture item is open.
-- [ ] **Slice 3** (SDK 0.78.0): unblocked, format v1 confirmed 2026-12-22. Not started.
-- [~] **Slice 4** (tenant-web `/warehouse`): built and committed on this branch; all test suites pass. Owed: push, PR, merge.
+- [ ] **Slice 3** (SDK 0.78.0): format v1 confirmed 2026-12-22. Not started. **Settle the `ft`/`m` drawing
+      size first** (Decisions owed, item 3).
+- [~] **Slice 4** (tenant-web `/warehouse`): built, tests pass, PR opened 2026-12-22 from
+  `feat/warehouse-map-web`. Owed: merge and deploy.
 - [ ] **Slice 5** (RVS): not started.
 
 **Next action**
 
-1. Land Slice 4: push `feat/warehouse-map-web` and open its PR.
-2. Slice 3 can run beside Slice 4 in its own worktree.
+1. ~~Test the real `isCapabilityOn`~~ _Done 2026-12-22: 5 tests in `permissions.test.tsx`._
+2. ~~Rerun the two warehouse E2E specs~~ _Done 2026-12-22: 3 API and 2 browser tests pass._
+   - Recipe: `apps/e2e/README.md`, "Browser specs". `@pegasus/domain` must be built too, or the API won't start.
+   - Filter by path (`tests/browser/warehouse-map`). Plain `warehouse` matches this worktree's folder name and
+     runs the whole suite.
+   - Start `vite preview` with plain `node`: the project settings deny `exec` and `kill`.
+3. Land the Slice 4 PR (branch `feat/warehouse-map-web`), then check it deployed.
+4. Slice 3 can run beside Slice 4 in its own worktree.
 
 **Uncommitted work**
 
+- `apps/tenant-web/test-results/`: untracked output of a Playwright run started in the wrong folder. Don't
+  commit it. Look inside before removing it.
 - The movemanager plan edit described under Slice 1. It's uncommitted because this session's worktree
   guard blocks git outside its own worktree. Commit it on `feat/warehouse-map-lookup` when landing
   Slice 1.
 
 **In flight**
 
-Nothing. #1082 is merged and deployed, and every watcher has finished. To re-check:
+Slice 4's PR: `gh pr list --head feat/warehouse-map-web`. #1082 is merged and deployed, and every watcher has finished. To re-check:
 
 ```
 gh pr view 1082 --json state
@@ -66,7 +76,11 @@ gh run view 50934558014 --json conclusion
    - `access` is the side relative to the run's direction of travel; y grows downwards.
    - Feature kinds are `door|label|wall|column`; hold kinds are `leased|off-limits|other`; `units` is
      `in|ft|cm|m`.
-3. Also open:
+3. **`ft` and `m` drawings (asked 2026-12-22, not answered).** `layoutToShapes`
+   (`packages/domain/src/warehouse-map/shapes.ts`) uses a fixed `MARGIN` (20) and `MARKER` (10) in drawing
+   units. That suits inches; a map in metres would come out tiny, with oversized door markers. Claude's
+   suggestion: scale both to the size of the map, before Slice 3 publishes the format.
+4. Also open:
    - Should `documents signed` (`ReadSigningRecord`) be in `sdk_admin`? It's currently left out, Claude's
      call.
    - May we read RVS's `/api/v1/pegii/version`? It needs Steve's OK.
@@ -98,8 +112,20 @@ gh run view 50934558014 --json conclusion
   satisfies them under `exactOptionalPropertyTypes`. A compile-time check in
   `apps/api/src/lib/warehouse-layout-schema.ts` enforces it.
 
+**How Steve wants commands run (2026-12-22)**
+
+- Make slow commands finish sooner: split test suites into independent parts and run them at the same time
+  in one tool call. Still run every test and check, just as often.
+- Aim for about a minute for a measuring or checking script, unless a reliable answer needs longer.
+- Don't overload the machine, risk the project or weaken the results to save time. The API tests and the
+  E2E suite share this worktree's database, so don't run those two together.
+- Before deleting something you didn't create, look at what it contains, and ask first if it holds anything
+  Steve didn't mention.
+
 **Gotchas**
 
+- **E2E floor:** CI ran 53 tests on its last three merge-queue runs; Slice 4 adds 5, so 58 expected, floor 50.
+- **Local E2E can't test roles** on dual-auth routes (`dolas/agents/project/GOTCHAS.md`, last entry).
 - **Pre-push hook:** it runs `turbo run typecheck test --affected` and times out jsdom tests when other
   worktrees load the machine. Check `/proc/loadavg` and push only when the 1- and 5-minute averages are
   both below 8. Never `--no-verify`.
