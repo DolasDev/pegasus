@@ -1,6 +1,6 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** Slices 0 and 2 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 4 is in a PR from `feat/warehouse-map-web`. Slices 3 and 5 are not started.
+**Status:** Slices 0, 2 and 4 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slices 3 and 5 are not started.
 **Branch:** each slice gets its own branch and worktree off `main`. Slice 0 came from `feat/warehouse-map` (#1074) and Slice 2 from `feat/warehouse-map-api` (#1082).
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
@@ -13,12 +13,11 @@ typed from paper sheets and is not connected to MoveManager.
 
 ## Resume here
 
-_Checkpoint 2026-12-22. This copy of the plan is newer than the one on `main` (which #1082 carried)._
+_Checkpoint 2026-12-22._
 
 **Where**
 
-- Worktree `/home/steve/repos/pegasus-warehouse-map-web`, branch `feat/warehouse-map-web` off `origin/main`
-  (e67ce599), DB container `pegasus-pg-warehouse-map-web` on port 5458. `apps/e2e/.env.test` stays modified there
+- Worktree `/home/steve/repos/pegasus-warehouse-map-web`, branch `fix/warehouse-map-scale`, DB container `pegasus-pg-warehouse-map-web` on port 5458. `apps/e2e/.env.test` stays modified there
   (provisioning noise; never commit it).
 - The old Slice 2 worktree `/home/steve/repos/pegasus-warehouse-map-api` (branch fully merged as #1082)
   still exists. Tear it down from the primary checkout: `scripts/rm-worktree.sh warehouse-map-api`.
@@ -29,10 +28,9 @@ _Checkpoint 2026-12-22. This copy of the plan is newer than the one on `main` (w
 - [~] **Slice 1** (movemanager): commit 63a3e1c9 on `feat/warehouse-map-lookup`, pushed to ADO, NOT on
   `dev`. Worktree `/home/steve/repos/movemanager-warehouse-map`; one uncommitted plan edit there.
 - [x] **Slice 2**: #1082 (e67ce599), deployed to staging and prod. Only the RVS fixture item is open.
-- [ ] **Slice 3** (SDK 0.78.0): format v1 confirmed 2026-12-22. Not started. **Settle the `ft`/`m` drawing
-      size first** (Decisions owed, item 3).
-- [~] **Slice 4** (tenant-web `/warehouse`): built, tests pass, PR opened 2026-12-22 from
-  `feat/warehouse-map-web`. Owed: merge and deploy.
+- [ ] **Slice 3** (SDK 0.78.0): format v1 confirmed 2026-12-22. Not started. The `ft`/`m` drawing fix is on
+      `fix/warehouse-map-scale`; land it first.
+- [x] **Slice 4** (tenant-web `/warehouse`): #1084 (5a7163a7), deployed to staging and prod 2026-12-22.
 - [ ] **Slice 5** (RVS): not started.
 
 **Next action**
@@ -43,20 +41,17 @@ _Checkpoint 2026-12-22. This copy of the plan is newer than the one on `main` (w
    - Filter by path (`tests/browser/warehouse-map`). Plain `warehouse` matches this worktree's folder name and
      runs the whole suite.
    - Start `vite preview` with plain `node`: the project settings deny `exec` and `kill`.
-3. Land the Slice 4 PR (branch `feat/warehouse-map-web`), then check it deployed.
-4. Slice 3 can run beside Slice 4 in its own worktree.
+3. Land `fix/warehouse-map-scale` (`ft`/`m` drawing sizes), then start Slice 3.
 
 **Uncommitted work**
 
-- `apps/tenant-web/test-results/`: untracked output of a Playwright run started in the wrong folder. Don't
-  commit it. Look inside before removing it.
 - The movemanager plan edit described under Slice 1. It's uncommitted because this session's worktree
   guard blocks git outside its own worktree. Commit it on `feat/warehouse-map-lookup` when landing
   Slice 1.
 
 **In flight**
 
-Slice 4's PR: `gh pr list --head feat/warehouse-map-web`. #1082 is merged and deployed, and every watcher has finished. To re-check:
+#1084 is merged and deployed (run 51154295665). #1082 is merged and deployed, and every watcher has finished. To re-check:
 
 ```
 gh pr view 1082 --json state
@@ -76,10 +71,10 @@ gh run view 50934558014 --json conclusion
    - `access` is the side relative to the run's direction of travel; y grows downwards.
    - Feature kinds are `door|label|wall|column`; hold kinds are `leased|off-limits|other`; `units` is
      `in|ft|cm|m`.
-3. **`ft` and `m` drawings (asked 2026-12-22, not answered).** `layoutToShapes`
-   (`packages/domain/src/warehouse-map/shapes.ts`) uses a fixed `MARGIN` (20) and `MARKER` (10) in drawing
-   units. That suits inches; a map in metres would come out tiny, with oversized door markers. Claude's
-   suggestion: scale both to the size of the map, before Slice 3 publishes the format.
+3. ~~**`ft` and `m` drawings**~~ _Answered 2026-12-22: scale with the map._ Built on `fix/warehouse-map-scale`:
+   - Margin is 1/30 and markers 1/60 of the map's longest side; preview text is 1/60 and lines are in pixels.
+   - Coordinates within 1e-6 count as touching. Before, a rack in metres gave false overlap warnings and
+     a broken access line.
 4. Also open:
    - Should `documents signed` (`ReadSigningRecord`) be in `sdk_admin`? It's currently left out, Claude's
      call.
@@ -411,9 +406,7 @@ e-ticket, and a way to tell whether a site supports this.
 - **Nav:** `isCapabilityOn` (explicit `true`), because `hasCapability` fails open.
 - **Not verified:** live stock, unit details and e-ticket search against a real site. That needs Slice 1
   at a site and a published layout.
-- **Known limit, not fixed:** `layoutToShapes` uses a fixed margin (20) and marker size (10) in drawing
-  units. That suits inches; a layout in `m` or `ft` would draw tiny inside a wide margin, with oversized
-  door markers. Fix it in the domain before Slice 3 publishes the format.
+- **`ft`/`m` drawing sizes:** fixed after this slice, on `fix/warehouse-map-scale`.
 
 ### Slice 5: RVS
 
