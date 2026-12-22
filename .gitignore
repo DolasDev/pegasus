@@ -79,7 +79,7 @@ lerna-debug.log*
 Thumbs.db
 settings.local.json
 
-# Claude Code runtime artifacts (the rest of .claude/ — agents, commands, GSD — is tracked)
+# Claude Code runtime artifacts (the rest of .claude/ — commands, hooks, skills — is tracked)
 .claude/scheduled_tasks.lock
 .claude/worktrees/
 
