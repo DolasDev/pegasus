@@ -1,7 +1,7 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** Slice 0 merged (#1074, 2026-12-21). Slice 1 built on a movemanager branch, owed Windows test runs. Slice 2 in progress.
-**Branch:** Slice 2 is `feat/warehouse-map-api` (worktree `../pegasus-warehouse-map-api`). Slice 0 landed from `feat/warehouse-map`, now removed.
+**Status:** Slices 0 and 2 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 4 is built on `feat/warehouse-map-web`, not yet pushed. Slices 3 and 5 are not started.
+**Branch:** each slice gets its own branch and worktree off `main`. Slice 0 came from `feat/warehouse-map` (#1074) and Slice 2 from `feat/warehouse-map-api` (#1082).
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
 `pegasus-workflows warehouse-layout`, and staff see it in tenant-web with live MoveManager stock and
@@ -10,6 +10,121 @@ an e-ticket search. Phase 1 is read-only: it never writes to MoveManager.
 **Origin:** a customer (Reliable Van & Storage, RVS) built a "Warehouse Location Chart" with Claude
 Code: 17 racks, 73 bays, 313 rack positions, 21 floor zones, and a search by e-ticket. Its data was
 typed from paper sheets and is not connected to MoveManager.
+
+## Resume here
+
+_Checkpoint 2026-12-22. This copy of the plan is newer than the one on `main` (which #1082 carried)._
+
+**Where**
+
+- Worktree `/home/steve/repos/pegasus-warehouse-map-web`, branch `feat/warehouse-map-web` off `origin/main`
+  (e67ce599), DB container `pegasus-pg-warehouse-map-web` on port 5458. `apps/e2e/.env.test` stays modified there
+  (provisioning noise; never commit it).
+- The old Slice 2 worktree `/home/steve/repos/pegasus-warehouse-map-api` (branch fully merged as #1082)
+  still exists. Tear it down from the primary checkout: `scripts/rm-worktree.sh warehouse-map-api`.
+
+**Status**
+
+- [x] **Slice 0**, the `sdk_admin` role: #1074 (49c06d92). Deployed to staging and prod.
+- [~] **Slice 1** (movemanager): commit 63a3e1c9 on `feat/warehouse-map-lookup`, pushed to ADO, NOT on
+  `dev`. Worktree `/home/steve/repos/movemanager-warehouse-map`; one uncommitted plan edit there.
+- [x] **Slice 2**: #1082 (e67ce599), deployed to staging and prod. Only the RVS fixture item is open.
+- [ ] **Slice 3** (SDK 0.78.0): unblocked, format v1 confirmed 2026-12-22. Not started.
+- [~] **Slice 4** (tenant-web `/warehouse`): built and committed on this branch; all test suites pass. Owed: push, PR, merge.
+- [ ] **Slice 5** (RVS): not started.
+
+**Next action**
+
+1. Land Slice 4: push `feat/warehouse-map-web` and open its PR.
+2. Slice 3 can run beside Slice 4 in its own worktree.
+
+**Uncommitted work**
+
+- The movemanager plan edit described under Slice 1. It's uncommitted because this session's worktree
+  guard blocks git outside its own worktree. Commit it on `feat/warehouse-map-lookup` when landing
+  Slice 1.
+
+**In flight**
+
+Nothing. #1082 is merged and deployed, and every watcher has finished. To re-check:
+
+```
+gh pr view 1082 --json state
+gh run view 50934558014 --json conclusion
+```
+
+**Decisions owed by Steve** (none blocks what's deployed)
+
+1. ~~**Company scope:**~~ _Answered 2026-12-22: tenant-wide._
+   - Today any user with `ReadWarehouseMap` can name any active company of the tenant (`?company=`, body
+     `company`). That matches every other cloud read.
+   - Only desktop sessions restrict by `CompanyMembership` (`services/desktop-session.ts`
+     `desktopCompanyRefusal`).
+   - Should maps be restricted the same way? It decides Slice 4's nav and company picker.
+2. ~~**Format v1 semantics**~~ _Answered 2026-12-22: confirmed._ **Format v1 semantics, chosen without RVS's chart.** Confirm before Slice 3 publishes the format in the
+   public SDK:
+   - `access` is the side relative to the run's direction of travel; y grows downwards.
+   - Feature kinds are `door|label|wall|column`; hold kinds are `leased|off-limits|other`; `units` is
+     `in|ft|cm|m`.
+3. Also open:
+   - Should `documents signed` (`ReadSigningRecord`) be in `sdk_admin`? It's currently left out, Claude's
+     call.
+   - May we read RVS's `/api/v1/pegii/version`? It needs Steve's OK.
+   - Which test tenant?
+   - Where is RVS's chart file? It isn't on this machine.
+
+**Decisions made this session**
+
+- **Steve, 2026-12-22: company scope stays tenant-wide.** Any user with `ReadWarehouseMap` sees every
+  company's maps, like other cloud reads. No `CompanyMembership` filter; Slice 4's picker lists all
+  published layouts.
+- **Steve, 2026-12-22: format v1 confirmed as is** (`access` relative to run direction, y down; feature
+  kinds `door|label|wall|column`; hold kinds `leased|off-limits|other`; units `in|ft|cm|m`). Slice 3 is
+  unblocked.
+
+- **Steve, 2026-12-21:** don't check RVS locations. They are wrong now and will be fixed before Slice 5.
+  Name matching happens at Slice 5.
+- **Steve:** search includes Staged units; location counts don't.
+- **Validate contract:** `POST /:key/validate` returns 200 `{valid:false, errors, warnings}` for a bad
+  layout, like the feedback-form and integration validate routes. Publish returns 400.
+- **Publish concurrency:** publish takes a transaction-scoped advisory lock per (tenant, key).
+  - The FeedbackForm pattern (compute max+1, rely on the unique index) would fail one of two concurrent
+    publishes.
+  - "A key keeps its first company" is a read-then-write and must not race.
+  - The lock file is allowlisted in `apps/api/src/__tests__/db-access-guard.test.ts`.
+- **Unlocated count:** read from the site's `warehouse/workspace/summary` (`unlocated_units`), never by
+  listing `handling-units/unlocated` (about 9,500 rows at RVS).
+- **Optional fields:** the domain layout types allow `| undefined` on optional fields, so Zod's output type
+  satisfies them under `exactOptionalPropertyTypes`. A compile-time check in
+  `apps/api/src/lib/warehouse-layout-schema.ts` enforces it.
+
+**Gotchas**
+
+- **Pre-push hook:** it runs `turbo run typecheck test --affected` and times out jsdom tests when other
+  worktrees load the machine. Check `/proc/loadavg` and push only when the 1- and 5-minute averages are
+  both below 8. Never `--no-verify`.
+- **Auto-merge drops:** it switched itself off after a branch update or push on both #1074 and #1082. If a
+  PR sits `CLEAN` with an empty merge queue, re-run `gh pr merge <n> --auto --squash`.
+- **Audit gate flips:** the `audit-ci` gate in Lint flipped twice on 2026-12-21 (#1075, #1080) with no
+  code change. If Lint fails on an audit, fix it on its own branch first.
+- **Coverage floors:** test runs auto-bump `apps/api/vitest.config.ts` and
+  `packages/domain/vitest.config.ts`. Discard them with `git checkout --`; never commit them.
+- **Pinned viewer lists:** three tests list viewer's exact permissions: `apps/api/src/lib/authz.test.ts`,
+  `apps/api/src/handlers/me.test.ts` and `apps/e2e/tests/api/authz-smoke.spec.ts` (which only runs in the
+  staging gate). Update all three when changing viewer.
+- **Resource types:** a new Cedar resource type also goes in the `ResourceType` union in
+  `apps/api/src/authz/actions.ts`. vitest doesn't typecheck, so only `tsc` catches it.
+- **Locked to one worktree:** this session's worktree guard refuses git in any other worktree.
+  `EnterWorktree` only switches into worktrees it created; leave with ExitWorktree (keep) first.
+
+**Verification still owed**
+
+- **Slice 1, before `dev`:** run the Warehousing integration suite (7 new tests in
+  `Pegasus.Tests.Integration.Warehousing/Application/WarehouseLocationQueryTests.cs`) and the net48 unit
+  suite on Windows (`.\DOLAS` with PegNW).
+  - API tests (376) passed on Linux.
+  - The domain rule passed in a scratch net8 harness.
+- **Slice 2:** unit details and search return 503 until Slice 1 reaches a site.
 
 ## Phases
 
@@ -200,11 +315,12 @@ e-ticket, and a way to tell whether a site supports this.
 
 - [x] Write its plan in that repo and get it approved there. _Approved by Steve 2026-12-21; search includes
       Staged units (`LocationRules.InBuildingStatuses`)._
-- [ ] Add `eticket` and `piece_type` to `LocationUnitRowDto` and `WarehouseLocationQuery`.
-- [ ] `GET /api/v1/pegii/warehouse/handling-units/find?eticket=|code=`: on-hand units with their
+- [x] Add `eticket` and `piece_type` to `LocationUnitRowDto` and `WarehouseLocationQuery`.
+- [x] `GET /api/v1/pegii/warehouse/handling-units/find?eticket=|code=`: on-hand units with their
       location code. Map it inside the cloud-auth block with `.RequireAuthorization()`.
-- [ ] Advertise `pegii.warehouse.map.v1` in `VersionEndpoints` when cloud auth is on.
-- [ ] Tests; land on `dev`; confirm the build reaches the test tenant's site.
+- [x] Advertise `pegii.warehouse.map.v1` in `VersionEndpoints` when cloud auth is on.
+- [~] Tests; land on `dev`; confirm the build reaches the test tenant's site. _API tests pass (376);
+  Warehousing integration + net48 unit suites owed on Windows. All in 63a3e1c9, not on `dev`._
 
 ### Slice 2: domain + API (after Slice 1's contract is agreed; can use fakes until it lands)
 
@@ -252,10 +368,26 @@ e-ticket, and a way to tell whether a site supports this.
 
 ### Slice 4: tenant-web (after Slice 2; can run beside Slice 3)
 
-- [ ] `routes/warehouse.tsx`, `features/warehouse-map/`, `api/queries/warehouse-map.ts`,
+- [x] `routes/warehouse.tsx`, `features/warehouse-map/`, `api/queries/warehouse-map.ts`,
       `router.tsx`, `AppShell.tsx`.
-- [ ] Tests for shading, search, no-location message, site-down state, and hidden nav.
-- [ ] Browser spec in `apps/e2e`; check at tablet width, keyboard access and dark mode.
+- [x] Tests for shading, search, no-location message, site-down state, and hidden nav.
+- [x] Browser spec in `apps/e2e`; check at tablet width, keyboard access and dark mode.
+- [x] API E2E spec for the warehouse-layouts routes (owed from Slice 2).
+
+**Slice 4 as built (2026-12-22):**
+
+- **Name search is local.** The page matches position names itself and calls `/find` only for an
+  e-ticket or an `HU-`/`LOT-` code, so names still work while the site is down.
+- **Unknown is never drawn as empty.** Unlinked positions are dotted, and with no live stock nothing is
+  shaded and no free count is shown.
+- **No polling.** Each stock read lists every location at the site, so there is a Refresh button. If
+  stock reports a newer layout version, the page reloads the layout.
+- **Nav:** `isCapabilityOn` (explicit `true`), because `hasCapability` fails open.
+- **Not verified:** live stock, unit details and e-ticket search against a real site. That needs Slice 1
+  at a site and a published layout.
+- **Known limit, not fixed:** `layoutToShapes` uses a fixed margin (20) and marker size (10) in drawing
+  units. That suits inches; a layout in `m` or `ft` would draw tiny inside a wide margin, with oversized
+  door markers. Fix it in the domain before Slice 3 publishes the format.
 
 ### Slice 5: RVS
 
@@ -287,16 +419,3 @@ e-ticket, and a way to tell whether a site supports this.
 
 - **Staged freight looks like empty space.** The site's on-hand count covers Received and InStorage, not
   Staged. A bay holding only freight staged for shipping counts 0. See Q1 in the Slice 1 plan.
-
-## Resume here
-
-1. **Slice 1 (movemanager):** commit 63a3e1c9 on branch `feat/warehouse-map-lookup` (pushed, not on `dev`). Owed
-   before `dev`: the Warehousing integration suite and the net48 unit suite on Windows. Then merge `origin/dev`,
-   archive its plan, and fast-forward `dev`.
-2. **Slice 2 (this branch):** domain first, then authz, storage, gateway, routes and the preview SVG. Shared
-   files (`app.ts`, `me.ts`, `pegii-capabilities.ts`, domain `index.ts`) go last.
-3. **The RVS fixture waits on RVS's chart file,** which isn't on this machine. Domain tests use an invented
-   warehouse until then.
-
-Still open from Step 0: RVS's `/version`, the test tenant, and the holds/access-side check (needs the chart).
-Still open for Steve: whether `documents signed` belongs in `sdk_admin`.
