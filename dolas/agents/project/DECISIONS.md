@@ -569,3 +569,21 @@ The customer portal signs a generated document without a third-party signing ser
 - **A files-only message stores an empty body**; the API fills in "Photo", "3 photos" or the filename and sets
   `bodyIsPlaceholder`, so app builds that don't know attachments never show an empty bubble.
 - Limits: 10 files, 25 MB each, an explicit type list (`image/` would admit SVG, `text/` HTML). Plan: `plans/*/chat-files.md`.
+
+## `PRINCIPLES.md` governs; the specific Pegasus rule wins (Steve, 2026-12-23)
+
+- **Adopted from golf-with-friends** with its wording and order kept, including Flow & Lean above Security. The only
+  changes are permanent IDs, an "Enforced here" table, and `QA-3` losing "when practical", because test-first stays
+  mandatory here.
+- **Precedence:** the higher principle wins inside the file. A specific rule in `dolas/agents/` beats a principle, and
+  the clash gets reported. Specific rules are concrete; principles leave room for interpretation.
+- **`CLAUDE.md` imports the three rule files as well as `PRINCIPLES.md`.** They were only linked before, so an agent
+  could follow a principle without seeing the rule that overrides it. The long files (this one, PATTERNS, GOTCHAS) stay
+  links.
+- **Golf's refactoring rule replaced ours:** refactor beyond the plan's files, under green tests, never mixed with
+  behavior changes.
+- **Plan approval covers commit, push and PR.** The workstream commands still enable auto-merge; any other merge needs
+  Steve's OK, because merging deploys.
+- **Merge `origin/main` into a branch; never rebase or force-push.** It undoes easily, and squash merging keeps `main`
+  clean either way.
+- **Cite principles in code as we go**, only where the code would look wrong without the reason.
