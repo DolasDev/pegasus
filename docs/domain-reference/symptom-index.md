@@ -235,7 +235,7 @@ Channel mechanics, not domain. [SD §6.5]/[A8 §9 item 6]: an obligation knows W
 - **Read from:** ProjectMaintenanceForm, WarehouseShipmentMaintenanceForm (1,083 lines).
 - **Confidence:** ●○ from names
 
-COMMERCIAL warehousing, and the reference's corpus is household-goods. "Project" has no reference concept at all. Treat A5's readings as analogies here, not as mappings — and note `Pegasus.Domain` already has its own `CommercialWarehouse` context, which may be the better target.
+COMMERCIAL warehousing: storage for hire for a business depositor — the bailment [A5 §3.4(c)] puts past A5's edge, so A5's SIT readings are analogies here, not mappings. Read [A5-CW] (analysis/A5-CW-commercial-warehouse-inventory.md) first: a scoped enrichment that settles receipt, posting, movement, reversal vs return, on-hand balance, handling unit vs lot and the depositor from warehousing sources (UCC Art. 7, X12 940-947) and ERP comparators, and records in its §4 each place the pegII design diverges and what the developer decided. "Project" is still [ORIGINAL] — no source has it. None of it is in the executable specification, so `storeIn`/`storeOut` remain the only spec concepts this row can name.
 
 ### `_WarehouseHouseholdGoods/`
 
