@@ -4582,6 +4582,18 @@ these case-insensitively in JS (`lib/trip-planner-user.ts`) or with `lower(a) = 
 `lib/longhaul-cloud-user.ts` is safe only because it compares in MSSQL
 (`LOWER(win_username) = LOWER(@u)`). Found by the driver trip accept integration tests.
 
+## HEIC photos never get a thumbnail: our sharp build can't decode HEVC (2026-12-22)
+
+`lib/document-transcode.ts` lists `image/heic` as transcodable, and its test checks only that list. With a real
+HEVC-coded file the converter marks both variants FAILED: "Support for this compression format has not been built in:
+HEVC". So HEIC uploads in **Documents** have no preview either (not fixed). Chat shows HEIC as a file to download
+(`chatAttachmentKind`); clients that can should send JPEG.
+
+## Zod 4: `z.object({ x: z.unknown() })` rejects a body without `x` (2026-12-22)
+
+In Zod 3 a missing `z.unknown()` key passed. In Zod 4 the key is required, so the caller gets a generic validation
+error instead of the handler's own check. Write `z.unknown().optional()` when the key may be left out.
+
 ## Local E2E can't test roles on dual-auth routes
 
 With `SKIP_AUTH=true` (how the local E2E API runs), `dualAuthMiddleware` signs every caller in as an

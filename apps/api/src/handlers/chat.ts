@@ -24,6 +24,13 @@
 // on the caller's ChatRoomMember row (`accessCheckedAt`) and trusted for
 // ACCESS_CACHE_MS. Employees never touch the legacy database to read.
 //
+// Files: a client reserves an upload (POST …/attachments/upload-url), PUTs the
+// bytes to S3, then names the upload in the message. The bytes are Document rows
+// with entityType `chat`, which the generic documents routes refuse to serve:
+// only GET /attachments/:id/url does, after the room's access check. Messages
+// carry the files' metadata, never a URL (they expire in minutes).
+// Plan: plans/*/chat-files.md.
+//
 // Posting writes the message, the room's last-message pointer, the author's and
 // any mentioned users' follow rows and one push outbox row per recipient in a
 // single transaction, then kicks the push forwarder Lambda asynchronously
@@ -32,13 +39,19 @@
 // would crash this CommonJS Lambda at INIT.
 // ---------------------------------------------------------------------------
 
+import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { Prisma, type PrismaClient } from '@prisma/client'
 import {
   DomainError,
   parseChatRoomRef,
-  validateChatBody,
+  validateChatMessageBody,
+  validateChatAttachment,
+  chatAttachmentKind,
+  chatAttachmentHasPreview,
+  attachmentPlaceholder,
+  MAX_CHAT_ATTACHMENTS,
   isValidClientMessageId,
   parseMentions,
   resolveChatScope,
@@ -48,6 +61,7 @@ import {
   CHAT_ENTITY_TYPES,
   type ChatEntityType,
   type ChatRoomRef,
+  type ChatAttachmentInput,
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import { requirePermission } from '../middleware/rbac'
@@ -66,7 +80,7 @@ import { enqueueChatMessagePush, enqueueDriverChatMessagePush } from '../lib/pus
 import { hasOperationsRole } from '../lib/longhaul-read-scope'
 import { kickPushForwarder } from '../lib/push-forward-invoke'
 import {
-  AUTHOR_SELECT,
+  MESSAGE_INCLUDE,
   displayName,
   findRoom,
   ensureRoom,
@@ -77,11 +91,34 @@ import {
   listMessages,
   countUnread,
   unreadCountsByRoom,
+  chatDocumentEntityId,
+  findChatUploads,
+  createMessage,
+  anyUploadAttached,
+  findAttachment,
+  softDeleteMessage,
   type ChatMessageRow,
 } from '../repositories/chat.repository'
+import { CHAT_DOCUMENT_ENTITY, createPendingDocument } from '../repositories/document.repository'
+import { findVariantWithLocation } from '../repositories/document-variant.repository'
+import {
+  buildS3Key,
+  documentsBucketName,
+  headObject,
+  presignDownload,
+  presignUpload,
+} from '../lib/documents-s3'
 
 /** How long a passing driver access check is trusted (ChatRoomMember.accessCheckedAt). */
 export const ACCESS_CACHE_MS = 5 * 60_000
+/**
+ * How long after a message a missing preview still counts as "being made". The
+ * converter normally takes seconds; past this it has died or never ran.
+ */
+export const PREVIEW_WAIT_MS = 15 * 60_000
+/** Presigned URL lifetimes, as set in lib/documents-s3. */
+const UPLOAD_URL_TTL_SECONDS = 15 * 60
+const DOWNLOAD_URL_TTL_SECONDS = 5 * 60
 const DEFAULT_PAGE = 50
 const MAX_PAGE = 100
 const INBOX_LIMIT = 100
@@ -269,11 +306,31 @@ async function guarded(c: C, fn: () => Promise<Response>): Promise<Response> {
 // DTOs
 // ---------------------------------------------------------------------------
 
+/** The stored text is empty when only files were sent. */
+const hasOnlyFiles = (m: ChatMessageRow): boolean =>
+  !m.deletedAt && m.body === '' && m.attachments.length > 0
+
+/** What to show as the message's text: null once deleted, a stand-in for files only. */
+function messageText(m: ChatMessageRow): string | null {
+  if (m.deletedAt) return null
+  return hasOnlyFiles(m) ? attachmentPlaceholder(m.attachments.map((a) => a.document)) : m.body
+}
+
 function messageDto(m: ChatMessageRow) {
   return {
     id: m.id,
     clientMessageId: m.clientMessageId,
-    body: m.deletedAt ? null : m.body,
+    body: messageText(m),
+    bodyIsPlaceholder: hasOnlyFiles(m),
+    attachments: m.deletedAt
+      ? []
+      : m.attachments.map((a) => ({
+          id: a.id,
+          filename: a.document.filename,
+          mimeType: a.document.mimeType,
+          sizeBytes: a.document.sizeBytes,
+          kind: chatAttachmentKind(a.document.mimeType),
+        })),
     author: { id: m.author.id, name: displayName(m.author) },
     mentionedUserIds: m.mentionedUserIds,
     createdAt: m.createdAt.toISOString(),
@@ -373,13 +430,143 @@ chatHandler.get(`${ROOM}/messages`, requirePermission(Actions.ReadChat), (c) =>
   }),
 )
 
-const PostBody = z.object({ clientMessageId: z.unknown(), body: z.unknown() })
+/** Refuses an order the legacy database doesn't know (rooms exist only for real orders). */
+async function assertOrderExists(cs: string | null, ref: ChatRoomRef): Promise<void> {
+  if (!cs) throw new ChatHttpError(422, 'MSSQL_NOT_CONFIGURED', 'Legacy database not configured')
+  if (!(await orderExists(cs, orderNumOf(ref)))) {
+    throw new ChatHttpError(404, 'ORDER_NOT_FOUND', `Order ${ref.entityId} not found`)
+  }
+}
 
-// POST /rooms/:entityType/:entityId/messages { clientMessageId, body }
+// POST /rooms/:entityType/:entityId/attachments/upload-url
+//   { filename, mimeType, sizeBytes } — reserve one file and get its PUT URL.
+// Checked like a post, since that is what it leads to. It creates no room.
+chatHandler.post(`${ROOM}/attachments/upload-url`, requirePermission(Actions.PostChat), (c) =>
+  guarded(c, async () => {
+    const ref = parseRef(c)
+    const raw: unknown = await c.req.json().catch(() => null)
+    let file: ChatAttachmentInput
+    try {
+      file = validateChatAttachment((raw ?? {}) as Record<string, unknown>)
+    } catch (err) {
+      if (err instanceof DomainError) throw new ChatHttpError(400, err.code, err.message)
+      throw err
+    }
+    const caller = await resolveCaller(c)
+    const db = c.get('db')
+    const tenantId = c.get('tenantId')
+    const room = await findRoom(db, ref)
+    await assertAccess(c, caller, ref, room)
+    if (!room && ref.entityType === 'shipment') {
+      await assertOrderExists(await legacyConnectionString(tenantId), ref)
+    }
+
+    const uploadId = randomUUID()
+    const entityId = chatDocumentEntityId(ref)
+    const s3Key = buildS3Key({
+      tenantId,
+      entityType: CHAT_DOCUMENT_ENTITY,
+      entityId,
+      documentId: uploadId,
+      filename: file.filename,
+    })
+    await createPendingDocument(db, {
+      id: uploadId,
+      tenantId,
+      entityType: CHAT_DOCUMENT_ENTITY,
+      entityId,
+      documentType: 'chat-attachment',
+      ...file,
+      uploadedBy: caller.userId,
+      s3Bucket: documentsBucketName(),
+      s3Key,
+    })
+    const uploadUrl = await presignUpload({
+      key: s3Key,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+    })
+    return c.json({ data: { uploadId, uploadUrl, expiresInSeconds: UPLOAD_URL_TTL_SECONDS } }, 201)
+  }),
+)
+
+const uploadUsed = () =>
+  new ChatHttpError(409, 'CHAT_UPLOAD_USED', 'That file was already sent in another message')
+
+/**
+ * Checks that every id is this caller's upload for this room, unsent, with its
+ * bytes in S3. Someone else's upload reads the same as one that doesn't exist.
+ */
+async function assertUploadsReady(
+  db: PrismaClient,
+  ref: ChatRoomRef,
+  userId: string,
+  uploadIds: readonly string[],
+): Promise<void> {
+  if (uploadIds.length === 0) return
+  const found = await findChatUploads(db, ref, userId, uploadIds)
+  if (found.length !== uploadIds.length) {
+    throw new ChatHttpError(404, 'CHAT_UPLOAD_NOT_FOUND', 'An attached file was not found')
+  }
+  if (found.some((d) => d.status !== 'PENDING_UPLOAD')) throw uploadUsed()
+  const heads = await Promise.all(found.map((d) => headObject(d.s3Key)))
+  if (found.some((d, i) => heads[i]?.sizeBytes !== d.sizeBytes)) {
+    throw new ChatHttpError(
+      422,
+      'CHAT_UPLOAD_INCOMPLETE',
+      'An attached file did not finish uploading',
+    )
+  }
+}
+
+/**
+ * Turns a failed store into its answer. A concurrent resend of the same
+ * clientMessageId that won is a replay, whatever error the loser hit (the
+ * message's unique key, or its uploads already being taken). Failing that, a
+ * unique violation with files means another message took one of them. The rows
+ * are re-read rather than trusting the driver adapter's `meta.target`.
+ */
+async function answerStoreFailure(
+  c: C,
+  err: unknown,
+  ref: ChatRoomRef,
+  userId: string,
+  clientMessageId: string,
+  uploadIds: readonly string[],
+): Promise<Response> {
+  const unique = err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002'
+  if (unique || err instanceof ChatHttpError) {
+    const db = c.get('db')
+    const winner = await findMessageByClientId(db, userId, clientMessageId)
+    if (winner) return replayResponse(c, winner, ref)
+    if (unique && (await anyUploadAttached(db, uploadIds))) throw uploadUsed()
+  }
+  throw err
+}
+
+const PostBody = z.object({
+  clientMessageId: z.unknown(),
+  // May be left out when files are attached (validateChatMessageBody decides).
+  body: z.unknown().optional(),
+  attachmentUploadIds: z
+    .array(z.string().min(1).max(64))
+    .max(MAX_CHAT_ATTACHMENTS)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
+})
+
+// POST /rooms/:entityType/:entityId/messages { clientMessageId, body, attachmentUploadIds? }
 chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
   guarded(c, async () => {
     const ref = parseRef(c)
     const parsed = PostBody.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success && parsed.error.issues.some((i) => i.path[0] === 'attachmentUploadIds')) {
+      throw new ChatHttpError(
+        400,
+        'VALIDATION_ERROR',
+        `attachmentUploadIds is a list of at most ${MAX_CHAT_ATTACHMENTS} different upload ids`,
+      )
+    }
     if (!parsed.success || !isValidClientMessageId(parsed.data.clientMessageId)) {
       throw new ChatHttpError(
         400,
@@ -388,9 +575,10 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
       )
     }
     const clientMessageId = parsed.data.clientMessageId
+    const uploadIds = parsed.data.attachmentUploadIds ?? []
     let body: string
     try {
-      body = validateChatBody(parsed.data.body)
+      body = validateChatMessageBody(parsed.data.body, uploadIds.length)
     } catch (err) {
       if (err instanceof DomainError) throw new ChatHttpError(400, err.code, err.message)
       throw err
@@ -407,20 +595,20 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
 
     let room = await findRoom(db, ref)
     const subject = await assertAccess(c, caller, ref, room)
+    try {
+      await assertUploadsReady(db, ref, caller.userId, uploadIds)
+    } catch (err) {
+      return answerStoreFailure(c, err, ref, caller.userId, clientMessageId, uploadIds)
+    }
     if (ref.entityType === 'driver') {
       room ??= await ensureRoom(db, tenantId, ref)
-      return postToDriverRoom(c, caller, ref, room.id, subject, clientMessageId, body)
+      return postToDriverRoom(c, caller, ref, room.id, subject, clientMessageId, body, uploadIds)
     }
 
     const cs = await legacyConnectionString(tenantId)
     if (!room) {
       // The first post creates the room — only for an order that exists.
-      if (!cs) {
-        throw new ChatHttpError(422, 'MSSQL_NOT_CONFIGURED', 'Legacy database not configured')
-      }
-      if (!(await orderExists(cs, orderNumOf(ref)))) {
-        throw new ChatHttpError(404, 'ORDER_NOT_FOUND', `Order ${ref.entityId} not found`)
-      }
+      await assertOrderExists(cs, ref)
       room = await ensureRoom(db, tenantId, ref)
     }
 
@@ -436,8 +624,9 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
     let pushIds: string[]
     try {
       ;({ created, pushIds } = await (db as PrismaClient).$transaction(async (tx) => {
-        const created = await tx.chatMessage.create({
-          data: {
+        const created = await createMessage(
+          tx,
+          {
             tenantId,
             roomId,
             authorUserId: caller.userId,
@@ -445,8 +634,9 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
             body,
             mentionedUserIds: mentionedIds,
           },
-          include: { author: { select: AUTHOR_SELECT } },
-        })
+          uploadIds,
+        )
+        if (!created) throw uploadUsed()
         await tx.chatRoom.update({
           where: { id: roomId },
           data: { lastMessageAt: created.createdAt, lastMessageId: created.id },
@@ -503,12 +693,7 @@ chatHandler.post(`${ROOM}/messages`, requirePermission(Actions.PostChat), (c) =>
         return { created, pushIds }
       }))
     } catch (err) {
-      // A concurrent resend of the same clientMessageId lost the race.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const winner = await findMessageByClientId(db, caller.userId, clientMessageId)
-        if (winner) return replayResponse(c, winner, ref)
-      }
-      throw err
+      return answerStoreFailure(c, err, ref, caller.userId, clientMessageId, uploadIds)
     }
 
     if (pushIds.length > 0) await kickPushForwarder()
@@ -587,6 +772,7 @@ async function postToDriverRoom(
   subject: DriverSubject | null,
   clientMessageId: string,
   body: string,
+  uploadIds: readonly string[],
 ): Promise<Response> {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
@@ -600,8 +786,9 @@ async function postToDriverRoom(
   let pushIds: string[]
   try {
     ;({ created, pushIds } = await (db as PrismaClient).$transaction(async (tx) => {
-      const created = await tx.chatMessage.create({
-        data: {
+      const created = await createMessage(
+        tx,
+        {
           tenantId,
           roomId,
           authorUserId: caller.userId,
@@ -609,8 +796,9 @@ async function postToDriverRoom(
           body,
           mentionedUserIds: mentionedIds,
         },
-        include: { author: { select: AUTHOR_SELECT } },
-      })
+        uploadIds,
+      )
+      if (!created) throw uploadUsed()
       await tx.chatRoom.update({
         where: { id: roomId },
         data: { lastMessageAt: created.createdAt, lastMessageId: created.id },
@@ -657,12 +845,7 @@ async function postToDriverRoom(
       return { created, pushIds }
     }))
   } catch (err) {
-    // A concurrent resend of the same clientMessageId lost the race.
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      const winner = await findMessageByClientId(db, caller.userId, clientMessageId)
-      if (winner) return replayResponse(c, winner, ref)
-    }
-    throw err
+    return answerStoreFailure(c, err, ref, caller.userId, clientMessageId, uploadIds)
   }
   if (pushIds.length > 0) await kickPushForwarder()
   return c.json({ data: messageDto(created) }, 201)
@@ -698,7 +881,7 @@ chatHandler.get('/drivers', requirePermission(Actions.ReadChat), (c) =>
   }),
 )
 
-// DELETE /messages/:id — soft-delete your own message (tenant_admin: any).
+// DELETE /messages/:id — soft-delete your own message and its files (tenant_admin: any).
 chatHandler.delete('/messages/:id', requirePermission(Actions.PostChat), (c) =>
   guarded(c, async () => {
     const caller = await resolveCaller(c)
@@ -710,13 +893,60 @@ chatHandler.delete('/messages/:id', requirePermission(Actions.PostChat), (c) =>
       throw new ChatHttpError(403, 'CHAT_FORBIDDEN', 'You can only delete your own messages')
     }
     if (!m.deletedAt) {
-      await db.chatMessage.update({
-        where: { id: m.id },
-        data: { body: '', deletedAt: new Date() },
-      })
+      await (db as PrismaClient).$transaction((tx) => softDeleteMessage(tx, m.id))
     }
     const updated = await findMessage(db, m.id)
     return c.json({ data: messageDto(updated!) })
+  }),
+)
+
+const AttachmentVariant = z.enum(['thumb', 'web', 'original']).default('original')
+
+// GET /attachments/:id/url?variant=thumb|web|original — a short-lived URL for one
+// file. Unlike the documents routes, a preview that isn't there is `url: null`
+// (never the original), with whether asking again can help.
+chatHandler.get('/attachments/:id/url', requirePermission(Actions.ReadChat), (c) =>
+  guarded(c, async () => {
+    const parsed = AttachmentVariant.safeParse(c.req.query('variant'))
+    if (!parsed.success) {
+      throw new ChatHttpError(400, 'VALIDATION_ERROR', 'variant is thumb, web or original')
+    }
+    const variant = parsed.data
+    const caller = await resolveCaller(c)
+    const db = c.get('db')
+    const found = await findAttachment(db, c.req.param('id') ?? '')
+    if (!found) throw new ChatHttpError(404, 'NOT_FOUND', 'File not found')
+    const { message, document } = found
+    const ref: ChatRoomRef = {
+      entityType: message.room.entityType as ChatEntityType,
+      entityId: message.room.entityId,
+    }
+    await assertAccess(c, caller, ref, message.room)
+    if (message.deletedAt || document.status !== 'ACTIVE') {
+      throw new ChatHttpError(404, 'NOT_FOUND', 'File not found')
+    }
+
+    const expiresInSeconds = DOWNLOAD_URL_TTL_SECONDS
+    if (variant === 'original') {
+      const url = await presignDownload(document.s3Key, { downloadFilename: document.filename })
+      return c.json({ data: { url, variant, expiresInSeconds } })
+    }
+    const made = await findVariantWithLocation(
+      db,
+      document.id,
+      variant === 'thumb' ? 'THUMB' : 'WEB',
+    )
+    if (made?.variant.status === 'READY' && made.s3Key) {
+      const url = await presignDownload(made.s3Key)
+      return c.json({ data: { url, variant, expiresInSeconds } })
+    }
+    // No row yet means the converter hasn't started, not that it failed.
+    const pending =
+      made?.variant.status !== 'FAILED' &&
+      chatAttachmentHasPreview(document.mimeType) &&
+      Date.now() - message.createdAt.getTime() < PREVIEW_WAIT_MS
+    const variantStatus = pending ? ('pending' as const) : ('unavailable' as const)
+    return c.json({ data: { url: null, variant, variantStatus, expiresInSeconds } })
   }),
 )
 
@@ -905,7 +1135,7 @@ chatHandler.get('/inbox', requirePermission(Actions.ReadChat), (c) =>
       ),
       db.chatMessage.findMany({
         where: { id: { in: visible.map((r) => r.lastMessageId).filter((x): x is string => !!x) } },
-        include: { author: { select: AUTHOR_SELECT } },
+        include: MESSAGE_INCLUDE,
       }),
     ])
     const lastById = new Map(lastMessages.map((m) => [m.id, m]))
@@ -924,7 +1154,7 @@ chatHandler.get('/inbox', requirePermission(Actions.ReadChat), (c) =>
             ? {
                 id: last.id,
                 authorName: displayName(last.author),
-                preview: last.deletedAt ? null : last.body.slice(0, PREVIEW_CHARS),
+                preview: messageText(last)?.slice(0, PREVIEW_CHARS) ?? null,
                 createdAt: last.createdAt.toISOString(),
               }
             : null,

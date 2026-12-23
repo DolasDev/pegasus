@@ -160,6 +160,8 @@ export const TENANT_SCOPED_MODELS = new Set([
   'ChatRoom',
   'ChatMessage',
   'ChatRoomMember',
+  // Files sent in chat. The Document rows they point at are scoped above.
+  'ChatAttachment',
   // Support threads — tenant-owned. The tenant side (/support) uses the scoped
   // client; the platform operator's inbox (/api/admin/support) deliberately
   // reads across tenants on the base client, behind PLATFORM_ADMIN.

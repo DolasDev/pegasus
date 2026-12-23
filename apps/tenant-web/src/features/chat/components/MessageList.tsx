@@ -5,6 +5,7 @@ import type { ChatMessage } from '@/api/queries/chat'
 import { cn } from '@/lib/utils'
 import { dayKey, dayLabel, formatClock, initials } from '../format'
 import type { PendingMessage } from '../thread-state'
+import { MessageAttachments, OutgoingFiles } from './Attachments'
 
 // ---------------------------------------------------------------------------
 // The thread: bubbles grouped by author (mine on the right), day dividers, an
@@ -194,20 +195,30 @@ export function MessageList({
                     )}
                     <div
                       className={cn(
-                        'whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
-                        m.body == null
-                          ? 'border italic text-muted-foreground'
-                          : mine
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted',
+                        'flex min-w-0 flex-col gap-1',
+                        mine ? 'items-end' : 'items-start',
                       )}
-                      title={grouped ? formatClock(m.createdAt) : undefined}
                     >
-                      {m.body == null ? (
-                        'Message deleted'
-                      ) : (
-                        <MessageBody body={m.body} myUserId={myUserId} />
+                      {!m.bodyIsPlaceholder && (
+                        <div
+                          className={cn(
+                            'max-w-full whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
+                            m.body == null
+                              ? 'border italic text-muted-foreground'
+                              : mine
+                                ? 'bg-primary text-primary-foreground'
+                                : 'bg-muted',
+                          )}
+                          title={grouped ? formatClock(m.createdAt) : undefined}
+                        >
+                          {m.body == null ? (
+                            'Message deleted'
+                          ) : (
+                            <MessageBody body={m.body} myUserId={myUserId} />
+                          )}
+                        </div>
                       )}
+                      <MessageAttachments files={m.attachments ?? []} mine={mine} />
                     </div>
                   </div>
                 </div>
@@ -219,21 +230,28 @@ export function MessageList({
           <li key={p.clientMessageId} className="mt-1 flex flex-row-reverse gap-2">
             <div className="w-8 shrink-0" />
             <div className="flex max-w-[75%] flex-col items-end">
-              <div
-                className={cn(
-                  'whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
-                  p.status === 'failed'
-                    ? 'border border-destructive bg-background'
-                    : 'bg-primary/70 text-primary-foreground',
-                )}
-              >
-                <MessageBody body={p.body} myUserId={myUserId} />
-              </div>
+              {p.body !== '' && (
+                <div
+                  className={cn(
+                    'whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
+                    p.status === 'failed'
+                      ? 'border border-destructive bg-background'
+                      : 'bg-primary/70 text-primary-foreground',
+                  )}
+                >
+                  <MessageBody body={p.body} myUserId={myUserId} />
+                </div>
+              )}
+              {p.files.length > 0 && (
+                <div className="mt-1">
+                  <OutgoingFiles files={p.files} />
+                </div>
+              )}
               {p.status === 'sending' ? (
                 <span className="mt-0.5 text-xs text-muted-foreground">Sending…</span>
               ) : (
                 <span className="mt-0.5 flex items-center gap-2 text-xs text-destructive">
-                  <AlertCircle size={12} /> Not sent
+                  <AlertCircle size={12} /> Not sent{p.error ? `: ${p.error}` : ''}
                   <button
                     type="button"
                     className="underline"

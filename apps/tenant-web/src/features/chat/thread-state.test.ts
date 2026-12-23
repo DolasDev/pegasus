@@ -61,6 +61,7 @@ describe('threadReducer', () => {
     const pending = {
       clientMessageId: 'cid-x',
       body: 'hi',
+      files: [],
       createdAt: T2,
       status: 'sending' as const,
     }
@@ -83,6 +84,7 @@ describe('threadReducer', () => {
     const pending = {
       clientMessageId: 'cid-x',
       body: 'hi',
+      files: [],
       createdAt: T2,
       status: 'sending' as const,
     }
@@ -93,6 +95,32 @@ describe('threadReducer', () => {
     expect(s.pending[0]?.status).toBe('sending')
     s = threadReducer(s, { type: 'discard', clientMessageId: 'cid-x' })
     expect(s.pending).toEqual([])
+  })
+
+  it('remembers each finished upload, so a retry sends it without uploading again', () => {
+    const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+    const pending = {
+      clientMessageId: 'cid-x',
+      body: '',
+      files: [
+        { key: 'f1', file, mimeType: 'image/jpeg' },
+        { key: 'f2', file, mimeType: 'image/jpeg' },
+      ],
+      createdAt: T2,
+      status: 'sending' as const,
+    }
+    let s = threadReducer(loaded([]), { type: 'send', pending })
+    s = threadReducer(s, { type: 'uploaded', clientMessageId: 'cid-x', key: 'f1', uploadId: 'u1' })
+    s = threadReducer(s, { type: 'sendFailed', clientMessageId: 'cid-x', error: 'No network' })
+    expect(s.pending[0]).toMatchObject({ status: 'failed', error: 'No network' })
+    expect(s.pending[0]!.files.map((f) => f.uploadId)).toEqual(['u1', undefined])
+    s = threadReducer(s, { type: 'retry', clientMessageId: 'cid-x' })
+    expect(s.pending[0]!.error).toBeUndefined()
+    expect(s.pending[0]!.files[0]!.uploadId).toBe('u1')
+
+    // The server refused an upload: the retry must start them over.
+    s = threadReducer(s, { type: 'sendFailed', clientMessageId: 'cid-x', dropUploads: true })
+    expect(s.pending[0]!.files.map((f) => f.uploadId)).toEqual([undefined, undefined])
   })
 
   it('swaps in a deleted row in place', () => {

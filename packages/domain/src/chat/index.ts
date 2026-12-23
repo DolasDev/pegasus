@@ -82,6 +82,145 @@ export function validateChatBody(raw: unknown): string {
 }
 
 /**
+ * The body of a message that may carry files: the same rules as
+ * `validateChatBody`, except that an empty body is fine (and comes back as '')
+ * when at least one file goes with it.
+ */
+export function validateChatMessageBody(raw: unknown, attachmentCount: number): string {
+  if (attachmentCount > 0 && (raw == null || (typeof raw === 'string' && raw.trim() === ''))) {
+    return ''
+  }
+  return validateChatBody(raw)
+}
+
+// ---------------------------------------------------------------------------
+// Attachments
+// ---------------------------------------------------------------------------
+
+export const MAX_CHAT_ATTACHMENTS = 10
+export const MAX_CHAT_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const MAX_CHAT_FILENAME_LENGTH = 255
+
+/** File extension → the type a chat file is stored and sent as. */
+const TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['heic', 'image/heic'],
+  ['heif', 'image/heif'],
+  ['pdf', 'application/pdf'],
+  ['doc', 'application/msword'],
+  ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['xls', 'application/vnd.ms-excel'],
+  ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['txt', 'text/plain'],
+  ['csv', 'text/csv'],
+])
+
+/**
+ * What may be sent: an explicit list, never a prefix, because `image/` would
+ * admit SVG and `text/` would admit HTML, both of which can carry script.
+ */
+export const CHAT_ATTACHMENT_TYPES: readonly string[] = [...new Set(TYPE_BY_EXTENSION.values())]
+
+/** For a file picker's `accept`: types plus extensions, as some browsers know only one. */
+export const CHAT_ATTACHMENT_ACCEPT: string = [
+  ...CHAT_ATTACHMENT_TYPES,
+  ...[...TYPE_BY_EXTENSION.keys()].map((ext) => `.${ext}`),
+].join(',')
+
+export interface ChatAttachmentInput {
+  filename: string
+  mimeType: string
+  sizeBytes: number
+}
+
+/**
+ * The allowed type of a picked file, or null when it can't be sent. The
+ * extension wins: browsers report an empty type for HEIC and an Excel type for
+ * CSV, depending on the machine.
+ */
+export function chatAttachmentMimeType(filename: string, reportedType: string): string | null {
+  const dot = filename.lastIndexOf('.')
+  const ext = dot >= 0 ? filename.slice(dot + 1).toLowerCase() : ''
+  const byExtension = TYPE_BY_EXTENSION.get(ext)
+  if (byExtension) return byExtension
+  return CHAT_ATTACHMENT_TYPES.includes(reportedType) ? reportedType : null
+}
+
+/** Control characters, and the bidi overrides that can disguise an extension. */
+const UNSAFE_NAME_CHARS = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu
+
+/** Checks one file before an upload is offered; returns it with a cleaned name. */
+export function validateChatAttachment(raw: {
+  filename?: unknown
+  mimeType?: unknown
+  sizeBytes?: unknown
+}): ChatAttachmentInput {
+  const filename =
+    typeof raw.filename === 'string'
+      ? (raw.filename.split(/[\\/]/).pop() as string).replace(UNSAFE_NAME_CHARS, '').trim()
+      : ''
+  if (filename.length === 0 || filename.length > MAX_CHAT_FILENAME_LENGTH) {
+    throw new DomainError(
+      `File name must be 1 to ${MAX_CHAT_FILENAME_LENGTH} characters`,
+      'CHAT_ATTACHMENT_INVALID_NAME',
+    )
+  }
+  const { mimeType, sizeBytes } = raw
+  if (typeof mimeType !== 'string' || !CHAT_ATTACHMENT_TYPES.includes(mimeType)) {
+    throw new DomainError(
+      'Only photos, PDF, Word, Excel, text and CSV files can be sent',
+      'CHAT_ATTACHMENT_TYPE_NOT_ALLOWED',
+    )
+  }
+  if (typeof sizeBytes !== 'number' || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw new DomainError(
+      'The file is empty or its size is missing',
+      'CHAT_ATTACHMENT_INVALID_SIZE',
+    )
+  }
+  if (sizeBytes > MAX_CHAT_ATTACHMENT_BYTES) {
+    throw new DomainError(
+      `Files can be up to ${MAX_CHAT_ATTACHMENT_BYTES / (1024 * 1024)} MB`,
+      'CHAT_ATTACHMENT_TOO_LARGE',
+    )
+  }
+  return { filename, mimeType, sizeBytes }
+}
+
+const HEIF_TYPES: readonly string[] = ['image/heic', 'image/heif']
+
+/**
+ * How a client shows it: `image` as a thumbnail, `file` as a tile. HEIC is a
+ * file: neither our converter nor most browsers can decode it.
+ */
+export function chatAttachmentKind(mimeType: string): 'image' | 'file' {
+  return mimeType.startsWith('image/') && !HEIF_TYPES.includes(mimeType) ? 'image' : 'file'
+}
+
+/** Whether the converter is expected to make a thumbnail / web copy of this type. */
+export function chatAttachmentHasPreview(mimeType: string): boolean {
+  return chatAttachmentKind(mimeType) === 'image' || mimeType === 'application/pdf'
+}
+
+/**
+ * Stands in for the text of a message that has only files, so an app build
+ * that doesn't know about attachments never shows an empty bubble.
+ */
+export function attachmentPlaceholder(
+  files: ReadonlyArray<{ filename: string; mimeType: string }>,
+): string {
+  const [first] = files
+  if (!first) return ''
+  const allPhotos = files.every((f) => f.mimeType.startsWith('image/'))
+  if (files.length === 1) return allPhotos ? 'Photo' : first.filename
+  return `${files.length} ${allPhotos ? 'photos' : 'files'}`
+}
+
+/**
  * The client-generated id that makes a send idempotent: an offline queue can
  * resend the same message any number of times and it is stored once. A UUID
  * fits; so does any 8–64 character token of letters, digits, `_` and `-`.

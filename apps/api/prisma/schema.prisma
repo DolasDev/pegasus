@@ -334,6 +334,7 @@ model Tenant {
   chatRooms       ChatRoom[]
   chatMessages    ChatMessage[]
   chatRoomMembers ChatRoomMember[]
+  chatAttachments ChatAttachment[]
 
   // Support threads (tenant user ↔ platform operator)
   supportThreads        SupportThread[]
@@ -1456,8 +1457,9 @@ model Document {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id])
-  variants DocumentVariant[]
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+  variants       DocumentVariant[]
+  chatAttachment ChatAttachment?
 
   @@index([tenantId, entityType, entityId])
   @@index([tenantId, documentType])
@@ -4092,7 +4094,8 @@ model ChatRoom {
   @@schema("public")
 }
 
-/// A message. Business record: never purged. Deleting blanks the body and sets
+/// A message. Business record: never purged. `body` is empty when only files were
+/// sent (the API fills in a placeholder). Deleting blanks the body and sets
 /// `deletedAt`, keeping the row for audit. `clientMessageId` is the sender's
 /// idempotency key, so an offline queue's resends are stored once.
 model ChatMessage {
@@ -4110,9 +4113,31 @@ model ChatMessage {
   room   ChatRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   author TenantUser @relation(fields: [authorUserId], references: [id], onUpdate: Cascade)
 
+  attachments ChatAttachment[]
+
   @@unique([tenantId, authorUserId, clientMessageId])
   @@index([roomId, createdAt])
   @@map("chat_messages")
+  @@schema("public")
+}
+
+/// A file sent with a message. The bytes and their thumb/web copies belong to
+/// the Document (`entityType = 'chat'`), which only the chat routes serve:
+/// clients see this row's id, never the document's. `documentId` is unique, so
+/// one upload can be sent once.
+model ChatAttachment {
+  id         String @id @default(uuid())
+  tenantId   String @map("tenant_id")
+  messageId  String @map("message_id")
+  documentId String @unique @map("document_id")
+  position   Int
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  message  ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  document Document    @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([messageId, position])
+  @@map("chat_attachments")
   @@schema("public")
 }
 

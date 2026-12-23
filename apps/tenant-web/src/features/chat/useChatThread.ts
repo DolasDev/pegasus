@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@pegasus/api-http'
 import {
   chatKeys,
   deleteMessage,
   fetchMessages,
   markRead,
   postMessage,
+  uploadAttachment,
   type ChatMessage,
   type ChatRoomKey,
 } from '@/api/queries/chat'
@@ -14,6 +16,7 @@ import {
   newClientMessageId,
   newestMessage,
   threadReducer,
+  type OutgoingFile,
   type ThreadState,
 } from './thread-state'
 
@@ -30,12 +33,20 @@ export const THREAD_POLL_MS = 3_000
 export const PAGE_SIZE = 50
 const POLL_LIMIT = 100
 
+/** The API won't take these uploads (any more); only new ones can work. */
+const DEAD_UPLOAD_CODES: readonly string[] = [
+  'CHAT_UPLOAD_NOT_FOUND',
+  'CHAT_UPLOAD_INCOMPLETE',
+  'CHAT_UPLOAD_USED',
+]
+
 export type ChatThread = {
   state: ThreadState
   /** Set when the first page failed (e.g. 403: not your move). */
   error: unknown
   loadingOlder: boolean
-  send: (body: string) => void
+  /** Uploads the files, if any, then posts. */
+  send: (body: string, files?: OutgoingFile[]) => void
   retry: (clientMessageId: string) => void
   discard: (clientMessageId: string) => void
   loadOlder: () => Promise<void>
@@ -133,25 +144,53 @@ export function useChatThread(roomKey: ChatRoomKey): ChatThread {
   }, [newest, room, qc, refreshLists])
 
   const deliver = useCallback(
-    (clientMessageId: string, body: string) => {
-      postMessage(room, { clientMessageId, body })
-        .then((row: ChatMessage) => {
-          dispatch({ type: 'sent', row })
-          refreshLists()
+    async (clientMessageId: string, body: string, files: readonly OutgoingFile[]) => {
+      // Every upload is let finish, so a retry repeats only the ones that failed.
+      const uploads = await Promise.allSettled(
+        files.map(async (f) => {
+          if (f.uploadId) return f.uploadId
+          const uploadId = await uploadAttachment(room, f.file, f.mimeType)
+          dispatch({ type: 'uploaded', clientMessageId, key: f.key, uploadId })
+          return uploadId
+        }),
+      )
+      const failed = files.filter((_, i) => uploads[i]?.status === 'rejected')
+      if (failed.length > 0) {
+        const error = `couldn’t upload ${failed.map((f) => f.file.name).join(', ')}`
+        dispatch({ type: 'sendFailed', clientMessageId, error })
+        return
+      }
+      const ids = uploads.flatMap((u) => (u.status === 'fulfilled' ? [u.value] : []))
+      try {
+        const row: ChatMessage = await postMessage(room, {
+          clientMessageId,
+          body,
+          ...(ids.length > 0 ? { attachmentUploadIds: ids } : {}),
         })
-        .catch(() => dispatch({ type: 'sendFailed', clientMessageId }))
+        dispatch({ type: 'sent', row })
+        refreshLists()
+      } catch (err) {
+        const dropUploads = err instanceof ApiError && DEAD_UPLOAD_CODES.includes(err.code)
+        dispatch({ type: 'sendFailed', clientMessageId, dropUploads })
+      }
     },
     [room, refreshLists],
   )
 
   const send = useCallback(
-    (body: string) => {
+    (body: string, files: OutgoingFile[] = []) => {
       const clientMessageId = newClientMessageId()
       dispatch({
         type: 'send',
-        pending: { clientMessageId, body, createdAt: new Date().toISOString(), status: 'sending' },
+        pending: {
+          clientMessageId,
+          body,
+          files,
+          createdAt: new Date().toISOString(),
+          status: 'sending',
+        },
       })
-      deliver(clientMessageId, body)
+      void deliver(clientMessageId, body, files)
     },
     [deliver],
   )
@@ -161,7 +200,7 @@ export function useChatThread(roomKey: ChatRoomKey): ChatThread {
       const p = stateRef.current.pending.find((x) => x.clientMessageId === clientMessageId)
       if (!p) return
       dispatch({ type: 'retry', clientMessageId })
-      deliver(clientMessageId, p.body)
+      void deliver(clientMessageId, p.body, p.files)
     },
     [deliver],
   )

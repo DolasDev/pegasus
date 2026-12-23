@@ -6,6 +6,7 @@
 // the core /api/v1/customers resource and expand with each new handler.
 // ---------------------------------------------------------------------------
 
+import { CHAT_ATTACHMENT_TYPES, MAX_CHAT_ATTACHMENT_BYTES } from '@pegasus/domain'
 import { ORDER_SEARCH_DATE_FIELDS } from '../gateways/pegii/pegii-order-search.dto'
 
 /** Compact builder for a simple `vnd_`-authenticated GET path (path + query
@@ -2275,7 +2276,7 @@ export function getOpenApiSpec() {
           operationId: 'postChatMessage',
           summary: 'Post a message',
           description:
-            'Idempotent on `clientMessageId`: a resend returns the stored message with 200. The first post on an order creates its room. Mention someone with `@[Name](userId)`.',
+            'Idempotent on `clientMessageId`: a resend returns the stored message with 200. The first post on an order creates its room. Mention someone with `@[Name](userId)`. To send files, reserve each with …/attachments/upload-url, PUT the bytes, then name the uploads in `attachmentUploadIds`; `body` may then be empty.',
           parameters: [
             {
               name: 'entityType',
@@ -2298,10 +2299,21 @@ export function getOpenApiSpec() {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['clientMessageId', 'body'],
+                  required: ['clientMessageId'],
                   properties: {
                     clientMessageId: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,64}$' },
-                    body: { type: 'string', minLength: 1, maxLength: 4000 },
+                    body: {
+                      type: 'string',
+                      maxLength: 4000,
+                      description: 'Required unless files are attached',
+                    },
+                    attachmentUploadIds: {
+                      type: 'array',
+                      items: { type: 'string' },
+                      maxItems: 10,
+                      uniqueItems: true,
+                      description: 'Your own unsent uploads for this room, in display order',
+                    },
                   },
                 },
               },
@@ -2342,11 +2354,141 @@ export function getOpenApiSpec() {
             },
             '404': { $ref: '#/components/responses/NotFound' },
             '409': {
-              description: 'clientMessageId already used in a different room',
+              description:
+                'clientMessageId already used in a different room (CHAT_CLIENT_ID_REUSED), or an upload already sent in another message (CHAT_UPLOAD_USED)',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
               },
             },
+            '422': {
+              description:
+                'An upload’s bytes are missing or the wrong size (CHAT_UPLOAD_INCOMPLETE), or no legacy database is configured',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/chat/rooms/{entityType}/{entityId}/attachments/upload-url': {
+        post: {
+          operationId: 'createChatAttachmentUpload',
+          summary: 'Reserve a file upload for a chat message',
+          description:
+            'Returns a presigned PUT URL. PUT the bytes with exactly the declared Content-Type and size and no Authorization header, then post the message with this `uploadId` in `attachmentUploadIds`. Needs the same room access as posting.',
+          parameters: [
+            {
+              name: 'entityType',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', enum: ['shipment', 'driver'] },
+            },
+            {
+              name: 'entityId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+              description:
+                'shipment: the legacy order number (positive int). driver: the driver’s TenantUser id (UUID); driver rooms are for that driver and Operations roles only.',
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['filename', 'mimeType', 'sizeBytes'],
+                  properties: {
+                    filename: { type: 'string', minLength: 1, maxLength: 255 },
+                    mimeType: { type: 'string', enum: [...CHAT_ATTACHMENT_TYPES] },
+                    sizeBytes: { type: 'integer', minimum: 1, maximum: MAX_CHAT_ATTACHMENT_BYTES },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Upload reserved',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data'],
+                    properties: {
+                      data: {
+                        type: 'object',
+                        required: ['uploadId', 'uploadUrl', 'expiresInSeconds'],
+                        properties: {
+                          uploadId: { type: 'string' },
+                          uploadUrl: { type: 'string', format: 'uri' },
+                          expiresInSeconds: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/ValidationError' },
+            '403': {
+              description: 'No access to this room',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+            '404': { $ref: '#/components/responses/NotFound' },
+          },
+        },
+      },
+      '/api/v1/chat/attachments/{attachmentId}/url': {
+        get: {
+          operationId: 'getChatAttachmentUrl',
+          summary: 'A short-lived URL for a file sent in chat',
+          description:
+            'Checks access to the file’s room. `original` downloads under the file’s own name. A `thumb` or `web` copy that doesn’t exist is `url: null` with `variantStatus`: `pending` (ask again shortly) or `unavailable`.',
+          parameters: [
+            { name: 'attachmentId', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'variant',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['thumb', 'web', 'original'], default: 'original' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'The URL, or why there is none',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data'],
+                    properties: {
+                      data: {
+                        type: 'object',
+                        required: ['url', 'variant', 'expiresInSeconds'],
+                        properties: {
+                          url: { type: ['string', 'null'], format: 'uri' },
+                          variant: { type: 'string', enum: ['thumb', 'web', 'original'] },
+                          variantStatus: { type: 'string', enum: ['pending', 'unavailable'] },
+                          expiresInSeconds: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/ValidationError' },
+            '403': {
+              description: 'No access to the file’s room',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
+              },
+            },
+            '404': { $ref: '#/components/responses/NotFound' },
           },
         },
       },
@@ -2512,7 +2654,7 @@ export function getOpenApiSpec() {
           ],
           responses: {
             '200': {
-              description: 'Deleted (body is null)',
+              description: 'Deleted (body is null, its files are gone)',
               content: {
                 'application/json': {
                   schema: {
@@ -5012,6 +5154,8 @@ export function getOpenApiSpec() {
             'id',
             'clientMessageId',
             'body',
+            'bodyIsPlaceholder',
+            'attachments',
             'author',
             'mentionedUserIds',
             'createdAt',
@@ -5021,6 +5165,26 @@ export function getOpenApiSpec() {
             id: { type: 'string' },
             clientMessageId: { type: 'string' },
             body: { type: ['string', 'null'], description: 'null once deleted' },
+            bodyIsPlaceholder: {
+              type: 'boolean',
+              description:
+                'True when only files were sent: `body` is then a stand-in such as "Photo". Hide it if you show the files.',
+            },
+            attachments: {
+              type: 'array',
+              description: 'Files sent with the message; empty once deleted',
+              items: {
+                type: 'object',
+                required: ['id', 'filename', 'mimeType', 'sizeBytes', 'kind'],
+                properties: {
+                  id: { type: 'string', description: 'For /chat/attachments/{attachmentId}/url' },
+                  filename: { type: 'string' },
+                  mimeType: { type: 'string' },
+                  sizeBytes: { type: 'integer' },
+                  kind: { type: 'string', enum: ['image', 'file'] },
+                },
+              },
+            },
             author: {
               type: 'object',
               properties: { id: { type: 'string' }, name: { type: 'string' } },

@@ -10,6 +10,13 @@ function sameDay(a: Date, b: Date): boolean {
   )
 }
 
+/** A file's size, e.g. "12 KB" or "1.5 MB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 /** A message's time of day, e.g. "3:04 PM". */
 export function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })

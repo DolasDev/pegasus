@@ -37,11 +37,33 @@ export const driverRoom = (userId: string): ChatRoomKey => ({
 export const sameRoom = (a: ChatRoomKey | null, b: ChatRoomKey | null): boolean =>
   !!a && !!b && a.entityType === b.entityType && a.entityId === b.entityId
 
+/** A file sent with a message. Ask for its URL when it is needed: they expire. */
+export type ChatAttachment = {
+  id: string
+  filename: string
+  mimeType: string
+  sizeBytes: number
+  kind: 'image' | 'file'
+}
+
+export type ChatAttachmentVariant = 'thumb' | 'web' | 'original'
+export type ChatAttachmentUrl = {
+  /** null when that copy doesn't exist (yet): see `variantStatus`. */
+  url: string | null
+  variant: ChatAttachmentVariant
+  variantStatus?: 'pending' | 'unavailable'
+  expiresInSeconds: number
+}
+
 export type ChatMessage = {
   id: string
   clientMessageId: string
   /** null once deleted. */
   body: string | null
+  /** True when only files were sent: `body` stands in for them ("2 photos"). */
+  bodyIsPlaceholder?: boolean
+  /** Absent only from an API older than this client. */
+  attachments?: ChatAttachment[]
   author: { id: string; name: string }
   mentionedUserIds: string[]
   createdAt: string
@@ -106,6 +128,8 @@ export const chatKeys = {
   driverSummaries: (userIds: readonly string[]) =>
     [...chatKeys.all, 'driver-summaries', [...userIds].sort().join(',')] as const,
   drivers: () => [...chatKeys.all, 'drivers'] as const,
+  attachmentUrl: (id: string, variant: ChatAttachmentVariant) =>
+    [...chatKeys.all, 'attachment-url', id, variant] as const,
 }
 
 export const chatInboxQueryOptions = (source: InboxSource) =>
@@ -190,13 +214,70 @@ export function fetchMessages(
 
 export function postMessage(
   room: ChatRoomKey,
-  input: { clientMessageId: string; body: string },
+  input: { clientMessageId: string; body: string; attachmentUploadIds?: string[] },
 ): Promise<ChatMessage> {
   return apiFetch<ChatMessage>(`${roomPath(room)}/messages`, {
     method: 'POST',
     body: JSON.stringify(input),
   })
 }
+
+/**
+ * Uploads one file for a message in this room and returns its upload id, to be
+ * named in the post. The PUT goes straight to S3: the signed URL is its only
+ * credential, and it must carry exactly the type that was declared.
+ */
+export async function uploadAttachment(
+  room: ChatRoomKey,
+  file: File,
+  mimeType: string,
+): Promise<string> {
+  const { uploadId, uploadUrl } = await apiFetch<{ uploadId: string; uploadUrl: string }>(
+    `${roomPath(room)}/attachments/upload-url`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ filename: file.name, mimeType, sizeBytes: file.size }),
+    },
+  )
+  const res = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': mimeType },
+    body: file,
+  })
+  if (!res.ok) throw new Error(`Upload failed (${res.status})`)
+  return uploadId
+}
+
+export function fetchAttachmentUrl(
+  id: string,
+  variant: ChatAttachmentVariant,
+): Promise<ChatAttachmentUrl> {
+  return apiFetch(`/api/v1/chat/attachments/${encodeURIComponent(id)}/url?variant=${variant}`)
+}
+
+/** Previews usually take seconds; after a few quick asks, ask less often. */
+const PREVIEW_POLL_MS = 2_000
+const PREVIEW_SLOW_POLL_MS = 15_000
+const PREVIEW_QUICK_ASKS = 10
+
+/**
+ * The URL of a thumbnail or larger copy, asked for again while it is being
+ * made. Held for four minutes, as the URL itself lasts five.
+ */
+export const chatAttachmentUrlQueryOptions = (id: string, variant: 'thumb' | 'web') =>
+  queryOptions({
+    queryKey: chatKeys.attachmentUrl(id, variant),
+    queryFn: () => fetchAttachmentUrl(id, variant),
+    staleTime: 4 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+    refetchInterval: (query) => {
+      if (query.state.data?.variantStatus !== 'pending') return false
+      return query.state.dataUpdateCount < PREVIEW_QUICK_ASKS
+        ? PREVIEW_POLL_MS
+        : PREVIEW_SLOW_POLL_MS
+    },
+  })
 
 export function markRead(room: ChatRoomKey, at: string): Promise<{ lastReadAt: string | null }> {
   return apiFetch(`${roomPath(room)}/read`, { method: 'POST', body: JSON.stringify({ at }) })

@@ -11,6 +11,15 @@ import type { PrismaClient, Prisma } from '@prisma/client'
 import type { Document } from '@pegasus/domain'
 import { toDocumentId } from '@pegasus/domain'
 
+/**
+ * `entityType` of a file sent in chat. Only the chat routes may reach one: they
+ * check room access, while the generic documents routes are open to every
+ * principal in the tenant. So every by-id function here treats a chat file as
+ * missing (the converter's `findDocumentByS3Key` does not: it must see them).
+ */
+export const CHAT_DOCUMENT_ENTITY = 'chat'
+const notChat = { entityType: { not: CHAT_DOCUMENT_ENTITY } } as const
+
 type RawDocument = Prisma.DocumentGetPayload<Record<string, never>>
 
 // ---------------------------------------------------------------------------
@@ -109,7 +118,7 @@ export async function createPendingDocument(
 
 /** Promotes `PENDING_UPLOAD → ACTIVE`. Returns null if the row is missing. */
 export async function finalizeDocument(db: PrismaClient, id: string): Promise<Document | null> {
-  const exists = await db.document.findUnique({ where: { id }, select: { id: true } })
+  const exists = await db.document.findUnique({ where: { id, ...notChat }, select: { id: true } })
   if (!exists) return null
   const row = await db.document.update({
     where: { id },
@@ -127,13 +136,13 @@ export async function findDocumentByIdWithLocation(
   db: PrismaClient,
   id: string,
 ): Promise<DocumentWithLocation | null> {
-  const row = await db.document.findUnique({ where: { id } })
+  const row = await db.document.findUnique({ where: { id, ...notChat } })
   return row ? mapDocumentWithLocation(row) : null
 }
 
 /** Safe lookup for list/get response paths. Returns the domain type only. */
 export async function findDocumentById(db: PrismaClient, id: string): Promise<Document | null> {
-  const row = await db.document.findUnique({ where: { id } })
+  const row = await db.document.findUnique({ where: { id, ...notChat } })
   return row ? mapDocument(row) : null
 }
 
@@ -161,7 +170,7 @@ export async function listDocumentsForEntity(
 
 /** Soft-deletes a document. Returns null if missing. */
 export async function softDeleteDocument(db: PrismaClient, id: string): Promise<Document | null> {
-  const exists = await db.document.findUnique({ where: { id }, select: { id: true } })
+  const exists = await db.document.findUnique({ where: { id, ...notChat }, select: { id: true } })
   if (!exists) return null
   const row = await db.document.update({
     where: { id },
@@ -172,7 +181,7 @@ export async function softDeleteDocument(db: PrismaClient, id: string): Promise<
 
 /** Marks a document as ARCHIVED. Returns null if missing. */
 export async function archiveDocument(db: PrismaClient, id: string): Promise<Document | null> {
-  const exists = await db.document.findUnique({ where: { id }, select: { id: true } })
+  const exists = await db.document.findUnique({ where: { id, ...notChat }, select: { id: true } })
   if (!exists) return null
   const row = await db.document.update({
     where: { id },

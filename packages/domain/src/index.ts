@@ -241,6 +241,7 @@ export type {
   ChatScope,
   RecipientInput,
   ChatBodySegment,
+  ChatAttachmentInput,
 } from './chat/index'
 export {
   CHAT_ENTITY_TYPES,
@@ -258,6 +259,16 @@ export {
   isMappedDriver,
   splitMentions,
   formatMentionToken,
+  MAX_CHAT_ATTACHMENTS,
+  MAX_CHAT_ATTACHMENT_BYTES,
+  CHAT_ATTACHMENT_TYPES,
+  CHAT_ATTACHMENT_ACCEPT,
+  validateChatMessageBody,
+  validateChatAttachment,
+  chatAttachmentMimeType,
+  chatAttachmentKind,
+  chatAttachmentHasPreview,
+  attachmentPlaceholder,
 } from './chat/index'
 
 // Support context (tenant user ↔ platform operator threads)

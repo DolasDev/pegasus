@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type DragEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Bell, BellOff, Star } from 'lucide-react'
 import { ApiError } from '@pegasus/api-http'
@@ -13,6 +13,7 @@ import {
 } from '@/api/queries/chat'
 import { cn } from '@/lib/utils'
 import { displayShipper, formatShortDate, routeLine } from '../format'
+import { useAttachmentDraft } from '../useAttachmentDraft'
 import { useChatThread } from '../useChatThread'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
@@ -74,6 +75,8 @@ export function ConversationPane({ room: key, myUserId, isAdmin, onBack }: Props
   )
   const thread = useChatThread(key)
   const membership = useUpdateChatMembership(key)
+  const attachments = useAttachmentDraft()
+  const [dragging, setDragging] = useState(false)
 
   // Where this visit's "New" line goes: the read cursor as it was on arrival,
   // before this visit advanced it.
@@ -88,6 +91,10 @@ export function ConversationPane({ room: key, myUserId, isAdmin, onBack }: Props
   const following = room.data?.membership?.following ?? false
   const muted = room.data?.membership?.muted ?? false
   const error = room.error ?? thread.error
+  const canPost = !error && room.isSuccess
+  // Taken over the whole conversation even when posting is off: otherwise a
+  // file dropped beside the message box makes the browser leave the page.
+  const dragsFiles = (e: DragEvent) => [...e.dataTransfer.types].includes('Files')
   const dates = [
     ['Pack', formatShortDate(s?.packDate ?? null)],
     ['Load', formatShortDate(s?.loadDate ?? null)],
@@ -96,11 +103,30 @@ export function ConversationPane({ room: key, myUserId, isAdmin, onBack }: Props
 
   return (
     <section
-      className="flex h-full min-w-0 flex-col"
+      className="relative flex h-full min-w-0 flex-col"
+      onDragOver={(e) => {
+        if (!dragsFiles(e)) return
+        e.preventDefault()
+        setDragging(canPost)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={(e) => {
+        if (!dragsFiles(e)) return
+        e.preventDefault()
+        setDragging(false)
+        if (canPost) attachments.add([...e.dataTransfer.files])
+      }}
       aria-label={
         isDriverRoom ? `Driver chat with ${driver?.name ?? 'driver'}` : `Chat for order ${orderNum}`
       }
     >
+      {dragging && (
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/80 text-sm font-medium">
+          Drop files to attach
+        </div>
+      )}
       <header className="flex items-start gap-3 border-b px-4 py-3">
         <button
           type="button"
@@ -201,7 +227,8 @@ export function ConversationPane({ room: key, myUserId, isAdmin, onBack }: Props
       )}
       <Composer
         mentionable={mentionable.data ?? []}
-        disabled={!!error || !room.isSuccess}
+        disabled={!canPost}
+        attachments={attachments}
         onSend={thread.send}
       />
     </section>

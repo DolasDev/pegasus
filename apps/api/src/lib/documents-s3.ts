@@ -131,11 +131,39 @@ export async function presignUpload(args: {
   )
 }
 
-/** Issues a presigned GET URL valid for 5 minutes. */
-export async function presignDownload(key: string): Promise<string> {
-  return getSignedUrl(client(), new GetObjectCommand({ Bucket: documentsBucketName(), Key: key }), {
-    expiresIn: 5 * 60,
-  })
+/**
+ * A `Content-Disposition` that downloads as `filename`. The quoted form is
+ * reduced to safe ASCII for old clients; `filename*` (RFC 5987) carries the
+ * real name, percent-encoded, so neither can break out of the header.
+ */
+export function attachmentDisposition(filename: string): string {
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\%;]/g, '_')
+  const encoded = encodeURIComponent(filename.replace(/\p{Surrogate}/gu, '\ufffd')).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
+}
+
+/**
+ * Issues a presigned GET URL valid for 5 minutes. With `downloadFilename` the
+ * browser saves the object under that name instead of showing it.
+ */
+export async function presignDownload(
+  key: string,
+  opts: { downloadFilename?: string } = {},
+): Promise<string> {
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({
+      Bucket: documentsBucketName(),
+      Key: key,
+      ...(opts.downloadFilename !== undefined
+        ? { ResponseContentDisposition: attachmentDisposition(opts.downloadFilename) }
+        : {}),
+    }),
+    { expiresIn: 5 * 60 },
+  )
 }
 
 /**
