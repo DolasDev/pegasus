@@ -309,4 +309,169 @@ test.describe('move chat @local-only', () => {
     // The web client asks the inbox for driver rooms too.
     expect(inboxCalls.some((q) => q.includes('types=shipment,driver'))).toBe(true)
   })
+
+  // Files in chat (plans/*/chat-files.md): picking uploads nothing; sending
+  // PUTs the bytes to storage and then posts. Storage is mocked too.
+  test('sends a photo and a document, and opens the photo larger', async ({ page }) => {
+    // 1x1 PNG.
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const S3 = 'https://pegasus-documents-test.s3.us-east-1.amazonaws.com'
+    const room = `/api/v1/chat/rooms/shipment/${ORDER}`
+    type Attachment = {
+      id: string
+      filename: string
+      mimeType: string
+      sizeBytes: number
+      kind: 'image' | 'file'
+    }
+    const uploads: Array<Omit<Attachment, 'id' | 'kind'>> = []
+    const puts: Array<{ path: string; type: string | undefined; auth: string | undefined }> = []
+    const posted: Array<{ body: string; attachmentUploadIds?: string[] }> = []
+    const messages: Array<Msg & { bodyIsPlaceholder: boolean; attachments: Attachment[] }> = []
+    let thumbAsks = 0
+
+    await page.route('**/api/v1/me/permissions', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          roles: ['tenant_admin'],
+          permissions: ['chat:read', 'chat:post'],
+          capabilities: { longhaul: true, reporting: false },
+          userId: ME,
+        }),
+      }),
+    )
+
+    await page.route(`${S3}/**`, async (route) => {
+      const req = route.request()
+      const cors = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'PUT, GET',
+        'access-control-allow-headers': '*',
+      }
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+      const path = new URL(req.url()).pathname
+      if (req.method() === 'PUT') {
+        const headers = req.headers()
+        puts.push({ path, type: headers['content-type'], auth: headers['authorization'] })
+        return route.fulfill({ status: 200, headers: cors })
+      }
+      if (path.endsWith('/original')) {
+        return route.fulfill({
+          status: 200,
+          headers: { 'content-disposition': 'attachment; filename="bol.pdf"' },
+          contentType: 'application/pdf',
+          body: '%PDF-1.4',
+        })
+      }
+      return route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+    })
+
+    await page.route('**/api/v1/chat/**', async (route) => {
+      const req = route.request()
+      const url = new URL(req.url())
+      const path = url.pathname
+      if (path === '/api/v1/chat/inbox' || path === '/api/v1/chat/summaries') return json(route, [])
+      if (path === room) {
+        return json(route, {
+          room: { id: 'r', entityType: 'shipment', entityId: String(ORDER), lastMessageAt: null },
+          membership: null,
+          unreadCount: 0,
+        })
+      }
+      if (path === `${room}/mentionable`) return json(route, [])
+      if (path === `${room}/read`) return json(route, { lastReadAt: null })
+      if (path === `${room}/attachments/upload-url`) {
+        uploads.push(req.postDataJSON() as (typeof uploads)[number])
+        const uploadId = `up-${uploads.length}`
+        return json(route, { uploadId, uploadUrl: `${S3}/${uploadId}`, expiresInSeconds: 900 }, 201)
+      }
+      const file = /^\/api\/v1\/chat\/attachments\/([^/]+)\/url$/.exec(path)
+      if (file) {
+        const variant = url.searchParams.get('variant')
+        // The first thumbnail ask comes before the converter has finished.
+        if (variant === 'thumb' && ++thumbAsks === 1) {
+          return json(route, {
+            url: null,
+            variant,
+            variantStatus: 'pending',
+            expiresInSeconds: 300,
+          })
+        }
+        return json(route, { url: `${S3}/${file[1]}/${variant}`, variant, expiresInSeconds: 300 })
+      }
+      if (path === `${room}/messages` && req.method() === 'POST') {
+        const body = req.postDataJSON() as {
+          clientMessageId: string
+          body: string
+          attachmentUploadIds?: string[]
+        }
+        posted.push(body)
+        const row = {
+          id: `m-${messages.length + 1}`,
+          clientMessageId: body.clientMessageId,
+          body: body.body || '2 files',
+          bodyIsPlaceholder: !body.body,
+          attachments: (body.attachmentUploadIds ?? []).map((id) => {
+            const u = uploads[Number(id.slice(3)) - 1]!
+            const kind = u.mimeType.startsWith('image/') ? ('image' as const) : ('file' as const)
+            return { ...u, id: `at-${id}`, kind }
+          }),
+          author: { id: ME, name: 'Me' },
+          mentionedUserIds: [],
+          createdAt: new Date().toISOString(),
+          deletedAt: null,
+        }
+        messages.push(row)
+        return json(route, row, 201)
+      }
+      if (path === `${room}/messages`) {
+        return json(route, url.searchParams.has('after') ? [] : messages)
+      }
+      return route.fulfill({ status: 404, body: '{}' })
+    })
+
+    await page.goto(`${WEB_URL}/messages/shipment/${ORDER}`)
+    const thread = page.getByRole('region', { name: `Chat for order ${ORDER}` })
+    await expect(thread.getByRole('textbox', { name: 'Message' })).toBeEnabled()
+
+    await thread.getByLabel('Choose files to attach').setInputFiles([
+      { name: 'dock.png', mimeType: 'image/png', buffer: PNG },
+      { name: 'bol.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+    ])
+    await expect(thread.getByRole('button', { name: 'Remove dock.png' })).toBeVisible()
+    expect(uploads).toHaveLength(0)
+
+    await thread.getByRole('button', { name: 'Send' }).click()
+    const thumb = thread.getByRole('img', { name: 'dock.png' })
+    await expect(thumb).toBeVisible({ timeout: 15_000 })
+    // The picture really loaded, not just an <img> with a URL.
+    await expect
+      .poll(() => thumb.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+    await expect(thread.getByText('2 files')).toHaveCount(0)
+    await expect(thread.getByRole('button', { name: 'Remove dock.png' })).toHaveCount(0)
+
+    expect(puts.map((p) => p.path).sort()).toEqual(['/up-1', '/up-2'])
+    expect(puts.map((p) => p.type).sort()).toEqual(['application/pdf', 'image/png'])
+    expect(puts.every((p) => p.auth === undefined)).toBe(true)
+    expect(posted).toHaveLength(1)
+    expect(posted[0]).toMatchObject({ body: '', attachmentUploadIds: ['up-1', 'up-2'] })
+
+    await thread.getByRole('button', { name: 'View dock.png' }).click()
+    const viewer = page.getByRole('dialog', { name: 'dock.png' })
+    await expect(viewer.getByRole('img')).toHaveAttribute('src', `${S3}/at-up-1/web`)
+    await page.keyboard.press('Escape')
+    await expect(viewer).toHaveCount(0)
+
+    const download = page.waitForEvent('download')
+    await thread.getByRole('button', { name: 'Download bol.pdf' }).click()
+    expect((await download).suggestedFilename()).toBe('bol.pdf')
+    // Still in the conversation: a download must not navigate away.
+    await expect(page).toHaveURL(new RegExp(`/messages/shipment/${ORDER}$`))
+  })
 })

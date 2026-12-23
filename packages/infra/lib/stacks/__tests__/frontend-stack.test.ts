@@ -5,7 +5,11 @@ import { FrontendStack } from '../frontend-stack'
 
 function synthFrontendStack() {
   const app = new cdk.App()
-  const stack = new FrontendStack(app, 'TestFrontend')
+  // A concrete env, like staging and prod: the CSP names the documents bucket,
+  // whose name holds the account and region.
+  const stack = new FrontendStack(app, 'TestFrontend', {
+    env: { account: '123456789012', region: 'us-east-1' },
+  })
   return Template.fromStack(stack)
 }
 
@@ -231,6 +235,25 @@ describe('FrontendStack — ResponseHeadersPolicy', () => {
         }),
       }),
     )
+  })
+
+  // Chat uploads PUT to, and thumbnails load from, presigned documents-bucket
+  // URLs. The host is asserted against the presigner in
+  // apps/api/src/lib/__tests__/documents-s3-disposition.test.ts.
+  it.each(['connect-src', 'img-src'])('lets %s reach the documents bucket', (directive) => {
+    synthFrontendStack().hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        CustomHeadersConfig: {
+          Items: [
+            Match.objectLike({
+              Value: Match.stringLikeRegexp(
+                `${directive}[^;]*https://pegasus-documents-123456789012-us-east-1\\.s3\\.us-east-1\\.amazonaws\\.com[ ;]`,
+              ),
+            }),
+          ],
+        },
+      }),
+    })
   })
 })
 

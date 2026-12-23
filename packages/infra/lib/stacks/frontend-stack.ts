@@ -71,6 +71,11 @@ export class FrontendStack extends cdk.Stack {
     // call so we create it once and reuse it across all cache behaviors.
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(this.siteBucket)
 
+    // Chat files are uploaded to and shown from presigned documents-bucket URLs.
+    // The name mirrors DocumentsStack's; built here rather than passed in, so the
+    // frontend keeps deploying before (and without) that stack.
+    const documentsOrigin = `https://pegasus-documents-${this.account}-${this.region}.s3.${this.region}.amazonaws.com`
+
     const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'SecurityHeaders', {
       securityHeadersBehavior: {
         strictTransportSecurity: {
@@ -89,8 +94,7 @@ export class FrontendStack extends cdk.Stack {
         customHeaders: [
           {
             header: 'Content-Security-Policy-Report-Only',
-            value:
-              "default-src 'self'; connect-src 'self' https://*.pegasus.dolas.dev https://*.pegasus-qa.dolas.dev https://*.amazoncognito.com https://cognito-idp.us-east-1.amazonaws.com https://*.lambda-url.us-east-1.on.aws; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+            value: `default-src 'self'; connect-src 'self' https://*.pegasus.dolas.dev https://*.pegasus-qa.dolas.dev https://*.amazoncognito.com https://cognito-idp.us-east-1.amazonaws.com https://*.lambda-url.us-east-1.on.aws ${documentsOrigin}; img-src 'self' data: blob: ${documentsOrigin}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'`,
             override: true,
           },
         ],

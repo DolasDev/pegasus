@@ -11,11 +11,22 @@ import type { ChatMessage } from '@/api/queries/chat'
 // the POST's answer or the next poll.
 // ---------------------------------------------------------------------------
 
+/** A file to send. `uploadId` is set once its bytes are in storage. */
+export type OutgoingFile = {
+  key: string
+  file: File
+  mimeType: string
+  uploadId?: string
+}
+
 export type PendingMessage = {
   clientMessageId: string
   body: string
+  files: OutgoingFile[]
   createdAt: string
   status: 'sending' | 'failed'
+  /** Why it failed, when there is something useful to say. */
+  error?: string
 }
 
 export type ThreadState = {
@@ -32,7 +43,9 @@ export type ThreadAction =
   | { type: 'newer'; rows: ChatMessage[] }
   | { type: 'send'; pending: PendingMessage }
   | { type: 'sent'; row: ChatMessage }
-  | { type: 'sendFailed'; clientMessageId: string }
+  | { type: 'uploaded'; clientMessageId: string; key: string; uploadId: string }
+  /** `dropUploads`: the API refused them, so a retry must upload again. */
+  | { type: 'sendFailed'; clientMessageId: string; error?: string; dropUploads?: boolean }
   | { type: 'retry'; clientMessageId: string }
   | { type: 'discard'; clientMessageId: string }
   | { type: 'replaced'; row: ChatMessage }
@@ -66,6 +79,17 @@ function confirm(pending: PendingMessage[], rows: readonly ChatMessage[]): Pendi
   return pending.filter((p) => !confirmed.has(p.clientMessageId))
 }
 
+function updatePending(
+  state: ThreadState,
+  clientMessageId: string,
+  change: (p: PendingMessage) => PendingMessage,
+): ThreadState {
+  return {
+    ...state,
+    pending: state.pending.map((p) => (p.clientMessageId === clientMessageId ? change(p) : p)),
+  }
+}
+
 export function threadReducer(state: ThreadState, action: ThreadAction): ThreadState {
   switch (action.type) {
     case 'loaded':
@@ -95,20 +119,23 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
         messages: mergeMessages(state.messages, [action.row]),
         pending: confirm(state.pending, [action.row]),
       }
+    case 'uploaded':
+      return updatePending(state, action.clientMessageId, (p) => ({
+        ...p,
+        files: p.files.map((f) => (f.key === action.key ? { ...f, uploadId: action.uploadId } : f)),
+      }))
     case 'sendFailed':
-      return {
-        ...state,
-        pending: state.pending.map((p) =>
-          p.clientMessageId === action.clientMessageId ? { ...p, status: 'failed' } : p,
-        ),
-      }
+      return updatePending(state, action.clientMessageId, ({ error: _old, ...p }) => ({
+        ...p,
+        status: 'failed',
+        ...(action.error ? { error: action.error } : {}),
+        files: action.dropUploads ? p.files.map(({ uploadId: _id, ...f }) => f) : p.files,
+      }))
     case 'retry':
-      return {
-        ...state,
-        pending: state.pending.map((p) =>
-          p.clientMessageId === action.clientMessageId ? { ...p, status: 'sending' } : p,
-        ),
-      }
+      return updatePending(state, action.clientMessageId, ({ error: _old, ...p }) => ({
+        ...p,
+        status: 'sending',
+      }))
     case 'discard':
       return {
         ...state,

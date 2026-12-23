@@ -15,6 +15,15 @@ import {
   driverChatPushContent,
   driverRoomAccess,
   isMappedDriver,
+  CHAT_ATTACHMENT_TYPES,
+  MAX_CHAT_ATTACHMENTS,
+  MAX_CHAT_ATTACHMENT_BYTES,
+  validateChatAttachment,
+  validateChatMessageBody,
+  chatAttachmentKind,
+  chatAttachmentHasPreview,
+  chatAttachmentMimeType,
+  attachmentPlaceholder,
 } from '../index'
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -282,5 +291,109 @@ describe('driverChatPushContent (never the message text)', () => {
         recipientIsDriver: false,
       }),
     ).toEqual({ title: 'Driver chat · a driver', body: 'New message from a teammate' })
+  })
+})
+
+describe('validateChatAttachment', () => {
+  const ok = { filename: 'photo.jpg', mimeType: 'image/jpeg', sizeBytes: 1000 }
+
+  it('accepts a listed type within the size limit and trims the name', () => {
+    expect(validateChatAttachment({ ...ok, filename: '  photo.jpg ' })).toEqual(ok)
+    expect(MAX_CHAT_ATTACHMENTS).toBe(10)
+    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(25 * 1024 * 1024)
+    expect(validateChatAttachment({ ...ok, sizeBytes: MAX_CHAT_ATTACHMENT_BYTES }).sizeBytes).toBe(
+      MAX_CHAT_ATTACHMENT_BYTES,
+    )
+  })
+
+  it('keeps only the last path segment and drops control characters from the name', () => {
+    expect(validateChatAttachment({ ...ok, filename: 'C:\\tmp\\a\r\n.jpg' }).filename).toBe('a.jpg')
+    expect(validateChatAttachment({ ...ok, filename: '../../b.jpg' }).filename).toBe('b.jpg')
+  })
+
+  it.each([
+    'image/svg+xml',
+    'text/html',
+    'video/mp4',
+    'application/zip',
+    'application/octet-stream',
+    'image/jpeg; charset=x',
+    '',
+    undefined,
+  ])('rejects the type %j', (mimeType) => {
+    expect(codeOf(() => validateChatAttachment({ ...ok, mimeType }))).toBe(
+      'CHAT_ATTACHMENT_TYPE_NOT_ALLOWED',
+    )
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, '10', undefined])('rejects the size %j', (sizeBytes) => {
+    expect(codeOf(() => validateChatAttachment({ ...ok, sizeBytes }))).toBe(
+      'CHAT_ATTACHMENT_INVALID_SIZE',
+    )
+  })
+
+  it('rejects a file over the limit and a missing or overlong name', () => {
+    expect(
+      codeOf(() => validateChatAttachment({ ...ok, sizeBytes: MAX_CHAT_ATTACHMENT_BYTES + 1 })),
+    ).toBe('CHAT_ATTACHMENT_TOO_LARGE')
+    for (const filename of ['', '  ', 'a/', undefined, 'x'.repeat(256)]) {
+      expect(codeOf(() => validateChatAttachment({ ...ok, filename }))).toBe(
+        'CHAT_ATTACHMENT_INVALID_NAME',
+      )
+    }
+  })
+})
+
+describe('chat attachment types', () => {
+  it('shows browser-readable pictures as images, everything else as a file', () => {
+    expect(chatAttachmentKind('image/png')).toBe('image')
+    // HEIC can't be decoded by the converter or most browsers: a file tile.
+    expect(chatAttachmentKind('image/heic')).toBe('file')
+    expect(chatAttachmentKind('application/pdf')).toBe('file')
+  })
+
+  it('expects a rendered preview for images and PDFs only', () => {
+    expect(chatAttachmentHasPreview('image/jpeg')).toBe(true)
+    expect(chatAttachmentHasPreview('application/pdf')).toBe(true)
+    expect(chatAttachmentHasPreview('image/heif')).toBe(false)
+    expect(chatAttachmentHasPreview('text/csv')).toBe(false)
+  })
+
+  it('works out the type from the extension when the browser gives none', () => {
+    expect(chatAttachmentMimeType('IMG_1.HEIC', '')).toBe('image/heic')
+    expect(chatAttachmentMimeType('a.JPG', 'image/jpeg')).toBe('image/jpeg')
+    // Windows browsers report CSV as an Excel type when Excel is installed.
+    expect(chatAttachmentMimeType('a.csv', 'application/vnd.ms-excel')).toBe('text/csv')
+    expect(chatAttachmentMimeType('a.exe', '')).toBeNull()
+    expect(chatAttachmentMimeType('a.svg', 'image/svg+xml')).toBeNull()
+    expect(chatAttachmentMimeType('noext', '')).toBeNull()
+    expect(chatAttachmentMimeType('constructor', '')).toBeNull()
+  })
+
+  it('lists exactly the agreed types', () => {
+    expect(CHAT_ATTACHMENT_TYPES).toHaveLength(13)
+  })
+})
+
+describe('validateChatMessageBody', () => {
+  it('allows an empty body only when there are files', () => {
+    expect(validateChatMessageBody('  ', 1)).toBe('')
+    expect(validateChatMessageBody(undefined, 2)).toBe('')
+    expect(validateChatMessageBody(' hi ', 1)).toBe('hi')
+    expect(codeOf(() => validateChatMessageBody('  ', 0))).toBe('CHAT_BODY_EMPTY')
+    expect(codeOf(() => validateChatMessageBody('x'.repeat(4001), 1))).toBe('CHAT_BODY_TOO_LONG')
+  })
+})
+
+describe('attachmentPlaceholder', () => {
+  const img = { filename: 'a.jpg', mimeType: 'image/jpeg' }
+  const pdf = { filename: 'bol.pdf', mimeType: 'application/pdf' }
+  it('describes what was sent', () => {
+    expect(attachmentPlaceholder([img])).toBe('Photo')
+    expect(attachmentPlaceholder([img, img, img])).toBe('3 photos')
+    expect(attachmentPlaceholder([pdf])).toBe('bol.pdf')
+    expect(attachmentPlaceholder([pdf, img])).toBe('2 files')
+    expect(attachmentPlaceholder([{ filename: 'x.heic', mimeType: 'image/heic' }])).toBe('Photo')
+    expect(attachmentPlaceholder([])).toBe('')
   })
 })

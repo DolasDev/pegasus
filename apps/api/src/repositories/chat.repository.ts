@@ -8,6 +8,7 @@
 
 import { Prisma, type PrismaClient } from '@prisma/client'
 import type { ChatRoomRef } from '@pegasus/domain'
+import { CHAT_DOCUMENT_ENTITY } from './document.repository'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -22,7 +23,17 @@ export function displayName(user: { email: string; crewMember: { name: string } 
   return user.crewMember?.name ?? user.email
 }
 
-const MESSAGE_INCLUDE = { author: { select: AUTHOR_SELECT } } as const
+/** A message with everything its DTO needs: the author and the files' metadata. */
+export const MESSAGE_INCLUDE = {
+  author: { select: AUTHOR_SELECT },
+  attachments: {
+    orderBy: { position: 'asc' },
+    select: {
+      id: true,
+      document: { select: { filename: true, mimeType: true, sizeBytes: true } },
+    },
+  },
+} as const satisfies Prisma.ChatMessageInclude
 export type ChatMessageRow = Prisma.ChatMessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>
 
 export function findRoom(db: Db, ref: ChatRoomRef) {
@@ -79,6 +90,109 @@ export function findMessageByClientId(db: Db, authorUserId: string, clientMessag
 
 export function findMessage(db: Db, id: string) {
   return db.chatMessage.findFirst({ where: { id }, include: MESSAGE_INCLUDE })
+}
+
+// ── Attachments ─────────────────────────────────────────────────────────────
+
+/**
+ * The `Document.entityId` of files sent in a room. It names the room by its
+ * subject, not its id: a move's room doesn't exist until the first post, and
+ * uploads come before that.
+ */
+export const chatDocumentEntityId = (ref: ChatRoomRef): string =>
+  `${ref.entityType}-${ref.entityId}`
+
+/** The caller's own uploads for this room among `ids`; any other id is absent. */
+export function findChatUploads(
+  db: Db,
+  ref: ChatRoomRef,
+  uploadedBy: string,
+  ids: readonly string[],
+) {
+  return db.document.findMany({
+    where: {
+      id: { in: [...ids] },
+      entityType: CHAT_DOCUMENT_ENTITY,
+      entityId: chatDocumentEntityId(ref),
+      uploadedBy,
+    },
+    select: { id: true, s3Key: true, sizeBytes: true, status: true },
+  })
+}
+
+/**
+ * Stores a message and hands it its uploads, making them ACTIVE. Returns null
+ * when an upload was taken by another message meanwhile: the caller must then
+ * roll the transaction back.
+ */
+export async function createMessage(
+  tx: Prisma.TransactionClient,
+  data: {
+    tenantId: string
+    roomId: string
+    authorUserId: string
+    clientMessageId: string
+    body: string
+    mentionedUserIds: string[]
+  },
+  uploadIds: readonly string[],
+): Promise<ChatMessageRow | null> {
+  const created = await tx.chatMessage.create({
+    data: {
+      ...data,
+      attachments: {
+        create: uploadIds.map((documentId, position) => ({
+          tenantId: data.tenantId,
+          documentId,
+          position,
+        })),
+      },
+    },
+    include: MESSAGE_INCLUDE,
+  })
+  if (uploadIds.length > 0) {
+    const { count } = await tx.document.updateMany({
+      where: { id: { in: [...uploadIds] }, status: 'PENDING_UPLOAD' },
+      data: { status: 'ACTIVE' },
+    })
+    if (count !== uploadIds.length) return null
+  }
+  return created
+}
+
+/** Whether any of these uploads already belongs to a message. */
+export async function anyUploadAttached(db: Db, uploadIds: readonly string[]): Promise<boolean> {
+  if (uploadIds.length === 0) return false
+  return (await db.chatAttachment.count({ where: { documentId: { in: [...uploadIds] } } })) > 0
+}
+
+/** An attachment with its message, room and stored file. S3 keys: never serialize. */
+export function findAttachment(db: Db, id: string) {
+  return db.chatAttachment.findFirst({
+    where: { id },
+    select: {
+      message: {
+        select: {
+          createdAt: true,
+          deletedAt: true,
+          room: { select: { id: true, entityType: true, entityId: true } },
+        },
+      },
+      document: {
+        select: { id: true, s3Key: true, filename: true, mimeType: true, status: true },
+      },
+    },
+  })
+}
+
+/** Blanks a message, keeping the row, and soft-deletes the files sent with it. */
+export async function softDeleteMessage(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  const deletedAt = new Date()
+  await tx.chatMessage.update({ where: { id }, data: { body: '', deletedAt } })
+  await tx.document.updateMany({
+    where: { chatAttachment: { is: { messageId: id } } },
+    data: { status: 'PENDING_DELETION', deletedAt },
+  })
 }
 
 /**

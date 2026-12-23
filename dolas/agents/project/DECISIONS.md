@@ -553,3 +553,18 @@ The customer portal signs a generated document without a third-party signing ser
 - **`warehouse` gets its first Cedar grant**, `ReadWarehouseMap`. Publishing is `sdk_admin`,
   `workflow_developer` or `tenant_admin` only.
   Plan: `plans/in-progress/warehouse-map.md` (Slice 2).
+
+## Files in chat: `Document` rows that only the chat routes serve (Steve, 2026-12-22)
+
+- **A chat file is a `Document` with `entityType = 'chat'`**, `entityId = shipment-<order_num>` or `driver-<userId>`,
+  joined to its message by `chat_attachments`. The converter makes its thumb/web copies unchanged. It is never
+  `'shipment'`: chat files stay out of the move's Documents tab and the driver task facts.
+- **The generic documents routes answer 404 for it.** `ReadDocument` / `UploadDocument` are granted to every principal,
+  so those routes would expose a driver room's photos tenant-wide. The guard is in `document.repository.ts`'s by-id
+  functions, ahead of any write; `GET /chat/attachments/:id/url` checks the room instead.
+- **Messages carry metadata, never URLs** (they last 5 minutes). A missing preview is `url: null` with `pending` or
+  `unavailable`, never the original. Uploads are reserved against the room's subject, as a move's room doesn't exist
+  until its first post.
+- **A files-only message stores an empty body**; the API fills in "Photo", "3 photos" or the filename and sets
+  `bodyIsPlaceholder`, so app builds that don't know attachments never show an empty bubble.
+- Limits: 10 files, 25 MB each, an explicit type list (`image/` would admit SVG, `text/` HTML). Plan: `plans/*/chat-files.md`.

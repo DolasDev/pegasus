@@ -16,19 +16,36 @@ import type { PrismaClient } from '@prisma/client'
 
 vi.mock('../lib/mssql-executor-client', () => ({ executeSql: vi.fn() }))
 vi.mock('../lib/push-forward-invoke', () => ({ kickPushForwarder: vi.fn() }))
+vi.mock('../lib/documents-s3', async (original) => ({
+  ...(await original<typeof DocumentsS3>()),
+  documentsBucketName: () => 'docs-test',
+  presignUpload: vi.fn(async (a: { key: string }) => `https://s3.test/put/${a.key}`),
+  presignDownload: vi.fn(
+    async (key: string, o?: { downloadFilename?: string }) =>
+      `https://s3.test/get/${key}${o?.downloadFilename ? `?as=${o.downloadFilename}` : ''}`,
+  ),
+  headObject: vi.fn(async (key: string) => {
+    const sizeBytes = s3Objects.get(key)
+    return sizeBytes === undefined ? null : { sizeBytes }
+  }),
+}))
 
 import type { AppEnv } from '../types'
+import type * as DocumentsS3 from '../lib/documents-s3'
 import { db } from '../db'
 import { createTenantDb } from '../lib/prisma'
 import { registerTestErrorHandler } from '../test-helpers'
 import { executeSql } from '../lib/mssql-executor-client'
 import { kickPushForwarder } from '../lib/push-forward-invoke'
-import { chatHandler, ACCESS_CACHE_MS } from './chat'
+import { chatHandler, ACCESS_CACHE_MS, PREVIEW_WAIT_MS } from './chat'
 import { localDriversHandler } from './local-drivers'
 
 const hasDb = Boolean(process.env['DATABASE_URL'])
 const exec = executeSql as unknown as Mock
 const kick = kickPushForwarder as unknown as Mock
+
+/** What the fake bucket holds: key → size. Filled by `putFile`. */
+const s3Objects = new Map<string, number>()
 
 const SLUG_A = 'test-move-chat-a'
 const SLUG_B = 'test-move-chat-b'
@@ -154,6 +171,14 @@ type Msg = {
   mentionedUserIds: string[]
   deletedAt: string | null
   author: { id: string; name: string }
+  bodyIsPlaceholder: boolean
+  attachments: Array<{
+    id: string
+    filename: string
+    mimeType: string
+    sizeBytes: number
+    kind: 'image' | 'file'
+  }>
 }
 
 let seq = 0
@@ -175,7 +200,8 @@ async function data<T>(res: Response): Promise<T> {
 }
 
 async function wipeTenant(tenantId: string) {
-  await db.chatMessage.deleteMany({ where: { tenantId } })
+  await db.chatMessage.deleteMany({ where: { tenantId } }) // cascades to chat_attachments
+  await db.document.deleteMany({ where: { tenantId } })
   await db.chatRoomMember.deleteMany({ where: { tenantId } })
   await db.chatRoom.deleteMany({ where: { tenantId } })
   await db.pushNotificationOutbox.deleteMany({ where: { tenantId } })
@@ -212,6 +238,7 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
     legacy.local = new Map([[200, [9]]])
     legacy.crews = []
     legacy.salesDown = false
+    s3Objects.clear()
 
     await wipeTenant(tenantA)
     await wipeTenant(tenantB)
@@ -847,6 +874,355 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
       expect.objectContaining({ userId: U['driver']!.id, name: 'driver@chat.test' }),
     ])
     expect(exec).not.toHaveBeenCalled()
+  })
+
+  // ── attachments (plans/*/chat-files.md) ───────────────────────────────────
+
+  const JPG = { filename: 'dock.jpg', mimeType: 'image/jpeg', sizeBytes: 1000 }
+  const PDF = { filename: 'bol 12.pdf', mimeType: 'application/pdf', sizeBytes: 2000 }
+  const S100 = '/chat/rooms/shipment/100'
+  type Reserved = { uploadId: string; uploadUrl: string; expiresInSeconds: number }
+
+  const reserve = (who: string, room: string, file: object = JPG) =>
+    appAs(who).request(`${room}/attachments/upload-url`, json(file))
+
+  /** Reserves an upload and "PUTs" the bytes (unless size is null). */
+  async function putFile(
+    who: string,
+    room: string,
+    file = JPG,
+    size: number | null = file.sizeBytes,
+  ) {
+    const res = await reserve(who, room, file)
+    expect(res.status).toBe(201)
+    const { uploadId } = await data<Reserved>(res)
+    const doc = await db.document.findUniqueOrThrow({ where: { id: uploadId } })
+    if (size !== null) s3Objects.set(doc.s3Key, size)
+    return uploadId
+  }
+  const send = (
+    who: string,
+    room: string,
+    attachmentUploadIds: unknown,
+    body: string | undefined = '',
+    clientMessageId = cid(),
+  ) => appAs(who).request(`${room}/messages`, json({ clientMessageId, body, attachmentUploadIds }))
+  const getUrl = (who: string, id: string, variant = 'original') =>
+    appAs(who).request(`/chat/attachments/${id}/url?variant=${variant}`)
+  const docOf = (id: string) => db.document.findUniqueOrThrow({ where: { id } })
+
+  it('sends files with a message: metadata only, documents made active', async () => {
+    const res = await reserve('sales', S100)
+    const reserved = await data<Reserved>(res)
+    expect(reserved).toEqual({
+      uploadId: expect.any(String),
+      uploadUrl: expect.stringContaining('https://s3.test/put/'),
+      expiresInSeconds: 900,
+    })
+    const doc = await docOf(reserved.uploadId)
+    expect(doc).toMatchObject({
+      entityType: 'chat',
+      entityId: 'shipment-100',
+      status: 'PENDING_UPLOAD',
+      uploadedBy: U['sales']!.id,
+    })
+    // The converter reads tenant/type/entity/document from this exact layout.
+    expect(doc.s3Key).toBe(`${tenantA}/chat/shipment-100/${doc.id}/original/dock.jpg`)
+    // An upload alone posts nothing and creates no room.
+    expect(await db.chatRoom.count({ where: { tenantId: tenantA } })).toBe(0)
+    s3Objects.set(doc.s3Key, 1000)
+
+    const pdf = await putFile('sales', S100, PDF)
+    const posted = await send('sales', S100, [pdf, doc.id], 'see these')
+    expect(posted.status).toBe(201)
+    const text = await posted.clone().text()
+    for (const secret of ['s3Key', 's3Bucket', 'docs-test', doc.id, pdf]) {
+      expect(text).not.toContain(secret)
+    }
+    const msg = await data<Msg>(posted)
+    expect(msg.body).toBe('see these')
+    expect(msg.bodyIsPlaceholder).toBe(false)
+    expect(msg.attachments).toEqual([
+      { id: expect.any(String), ...PDF, kind: 'file' },
+      { id: expect.any(String), ...JPG, kind: 'image' },
+    ])
+    expect((await docOf(doc.id)).status).toBe('ACTIVE')
+
+    const list = await data<Msg[]>(await appAs('driver').request(`${S100}/messages`))
+    expect(list).toEqual([msg])
+  })
+
+  it('a plain message has no attachments and is not a placeholder', async () => {
+    const msg = await data<Msg>(await post('sales', 100, 'hi'))
+    expect(msg.attachments).toEqual([])
+    expect(msg.bodyIsPlaceholder).toBe(false)
+    expect((await send('sales', S100, [], 'hi again')).status).toBe(201)
+    expect(await codeOf(await send('sales', S100, [], '  '))).toBe('CHAT_BODY_EMPTY')
+  })
+
+  it('fills in the text of a files-only message, in the thread and the inbox', async () => {
+    const ids = [await putFile('sales', S100), await putFile('sales', S100)]
+    const res = await send('sales', S100, ids, '')
+    expect(res.status).toBe(201)
+    expect(await data<Msg>(res)).toMatchObject({ body: '2 photos', bodyIsPlaceholder: true })
+    const inbox = await data<Array<{ lastMessage: { preview: string } }>>(
+      await appAs('sales').request('/chat/inbox'),
+    )
+    expect(inbox[0]!.lastMessage.preview).toBe('2 photos')
+    const one = await appAs('sales').request(
+      `${S100}/messages`,
+      json({ clientMessageId: cid(), attachmentUploadIds: [await putFile('sales', S100, PDF)] }),
+    )
+    expect(await data<Msg>(one)).toMatchObject({ body: 'bol 12.pdf', bodyIsPlaceholder: true })
+  })
+
+  it('refuses files that are not allowed, before reserving anything', async () => {
+    const cases: Array<[object, string]> = [
+      [{ ...JPG, mimeType: 'image/svg+xml' }, 'CHAT_ATTACHMENT_TYPE_NOT_ALLOWED'],
+      [{ ...JPG, mimeType: 'text/html' }, 'CHAT_ATTACHMENT_TYPE_NOT_ALLOWED'],
+      [{ ...JPG, sizeBytes: 25 * 1024 * 1024 + 1 }, 'CHAT_ATTACHMENT_TOO_LARGE'],
+      [{ ...JPG, sizeBytes: 0 }, 'CHAT_ATTACHMENT_INVALID_SIZE'],
+      [{ ...JPG, filename: '' }, 'CHAT_ATTACHMENT_INVALID_NAME'],
+      [[], 'CHAT_ATTACHMENT_INVALID_NAME'],
+    ]
+    for (const [file, code] of cases) {
+      const res = await reserve('sales', S100, file)
+      expect(res.status).toBe(400)
+      expect(await codeOf(res)).toBe(code)
+    }
+    expect(await db.document.count({ where: { tenantId: tenantA } })).toBe(0)
+  })
+
+  it('reserves an upload only in a room the caller can use', async () => {
+    expect((await reserve('otherDriver', S100)).status).toBe(403)
+    expect((await reserve('driver', S100)).status).toBe(201)
+    expect(await codeOf(await reserve('sales', '/chat/rooms/shipment/999'))).toBe('ORDER_NOT_FOUND')
+    expect((await reserve('sales', droom('driver'))).status).toBe(403)
+    expect((await reserve('otherDriver', droom('driver'))).status).toBe(403)
+    expect((await reserve('driver', droom('driver'))).status).toBe(201)
+    const api = await appAs('sales', { apiClient: true }).request(
+      `${S100}/attachments/upload-url`,
+      json(JPG),
+    )
+    expect(await codeOf(api)).toBe('CHAT_HUMANS_ONLY')
+  })
+
+  it('accepts only the caller’s own upload, reserved for this room and tenant', async () => {
+    const mine = await putFile('sales', S100)
+    const foreign = await db.document.create({
+      data: {
+        tenantId: tenantB,
+        entityType: 'chat',
+        entityId: 'shipment-100',
+        documentType: 'chat-attachment',
+        s3Bucket: 'b',
+        s3Key: 'foreign',
+        filename: 'x.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 5,
+        uploadedBy: U['sales']!.id,
+      },
+    })
+    s3Objects.set('foreign', 5)
+    const shipmentDoc = await db.document.create({
+      data: {
+        tenantId: tenantA,
+        entityType: 'shipment',
+        entityId: 'shipment-100',
+        documentType: 'bol',
+        s3Bucket: 'b',
+        s3Key: 'ship',
+        filename: 'x.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 5,
+        uploadedBy: U['sales']!.id,
+      },
+    })
+    s3Objects.set('ship', 5)
+
+    for (const [who, room, id] of [
+      ['ops', S100, mine], // someone else's upload
+      ['sales', '/chat/rooms/shipment/200', mine], // another room
+      ['sales', S100, foreign.id], // another tenant
+      ['sales', S100, shipmentDoc.id], // not a chat file
+      ['sales', S100, 'nope'],
+    ] as const) {
+      const res = await send(who, room, [id], 'hi')
+      expect(res.status).toBe(404)
+      expect(await codeOf(res)).toBe('CHAT_UPLOAD_NOT_FOUND')
+    }
+    // Nothing was stored, and no room was created along the way.
+    expect(await db.chatMessage.count({ where: { tenantId: tenantA } })).toBe(0)
+    expect(await db.chatRoom.count({ where: { tenantId: tenantA } })).toBe(0)
+    expect((await docOf(mine)).status).toBe('PENDING_UPLOAD')
+  })
+
+  it('refuses an upload whose bytes are missing or the wrong size', async () => {
+    for (const size of [null, 999]) {
+      const id = await putFile('sales', S100, JPG, size)
+      const res = await send('sales', S100, [id])
+      expect(res.status).toBe(422)
+      expect(await codeOf(res)).toBe('CHAT_UPLOAD_INCOMPLETE')
+      expect((await docOf(id)).status).toBe('PENDING_UPLOAD')
+    }
+  })
+
+  it('takes at most 10 different uploads per message', async () => {
+    const id = await putFile('sales', S100)
+    for (const bad of [
+      Array.from({ length: 11 }, (_, i) => `id-${i}`),
+      [id, id],
+      'not-a-list',
+      [1],
+      [''],
+    ]) {
+      const res = await send('sales', S100, bad, 'hi')
+      expect(res.status).toBe(400)
+      expect(await codeOf(res)).toBe('VALIDATION_ERROR')
+    }
+    const ten = await Promise.all(Array.from({ length: 10 }, () => putFile('sales', S100)))
+    const res = await send('sales', S100, ten)
+    expect((await data<Msg>(res)).attachments).toHaveLength(10)
+  })
+
+  it('sends an upload once: a reuse is 409, in both room kinds', async () => {
+    for (const [who, room] of [
+      ['sales', S100],
+      ['ops', droom('driver')],
+    ] as const) {
+      const id = await putFile(who, room)
+      expect((await send(who, room, [id])).status).toBe(201)
+      const again = await send(who, room, [id])
+      expect(again.status).toBe(409)
+      expect(await codeOf(again)).toBe('CHAT_UPLOAD_USED')
+
+      // Two different messages racing for the same upload: exactly one gets it.
+      const raced = await putFile(who, room)
+      const both = await Promise.all([send(who, room, [raced]), send(who, room, [raced])])
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+      expect(await db.chatAttachment.count({ where: { documentId: raced } })).toBe(1)
+    }
+  })
+
+  it('answers a resend with the stored message and its files, even when racing', async () => {
+    for (const [who, room] of [
+      ['sales', S100],
+      ['ops', droom('driver')],
+    ] as const) {
+      const id = await putFile(who, room)
+      const key = cid()
+      const both = await Promise.all([
+        send(who, room, [id], '', key),
+        send(who, room, [id], '', key),
+      ])
+      expect(both.map((r) => r.status).sort()).toEqual([200, 201])
+      const [a, b] = await Promise.all(both.map((r) => data<Msg>(r)))
+      expect(a).toEqual(b)
+      const later = await send(who, room, [id], '', key)
+      expect(later.status).toBe(200)
+      expect(await data<Msg>(later)).toEqual(a)
+      expect(a!.attachments).toHaveLength(1)
+    }
+  })
+
+  it('serves originals as downloads under their own name', async () => {
+    const msg = await data<Msg>(await send('sales', S100, [await putFile('sales', S100, PDF)]))
+    const res = await getUrl('driver', msg.attachments[0]!.id)
+    expect(res.status).toBe(200)
+    expect(await data(res)).toEqual({
+      url: expect.stringMatching(/original\/bol_12\.pdf\?as=bol 12\.pdf$/),
+      variant: 'original',
+      expiresInSeconds: 300,
+    })
+    expect((await getUrl('sales', msg.attachments[0]!.id, 'huge')).status).toBe(400)
+    expect((await getUrl('sales', 'nope')).status).toBe(404)
+  })
+
+  it('reports a preview as pending, ready or unavailable, never as the original', async () => {
+    const [jpg, heic] = [
+      await putFile('sales', S100),
+      await putFile('sales', S100, { ...JPG, filename: 'a.heic', mimeType: 'image/heic' }),
+    ]
+    const msg = await data<Msg>(await send('sales', S100, [jpg, heic]))
+    const [a, h] = msg.attachments
+    expect(h!.kind).toBe('file')
+    const thumb = async (id: string) => data(await getUrl('sales', id, 'thumb'))
+    const none = (variantStatus: string) => ({
+      url: null,
+      variant: 'thumb',
+      variantStatus,
+      expiresInSeconds: 300,
+    })
+
+    // The converter hasn't started yet: worth asking again.
+    expect(await thumb(a!.id)).toEqual(none('pending'))
+    // HEIC never gets one.
+    expect(await thumb(h!.id)).toEqual(none('unavailable'))
+
+    const variant = await db.documentVariant.create({
+      data: { documentId: jpg, variant: 'THUMB', status: 'PENDING' },
+    })
+    expect(await thumb(a!.id)).toEqual(none('pending'))
+    await db.documentVariant.update({
+      where: { id: variant.id },
+      data: { status: 'READY', s3Key: 'the/thumb.jpg' },
+    })
+    expect(await thumb(a!.id)).toEqual({
+      url: 'https://s3.test/get/the/thumb.jpg',
+      variant: 'thumb',
+      expiresInSeconds: 300,
+    })
+    await db.documentVariant.update({
+      where: { id: variant.id },
+      data: { status: 'FAILED', s3Key: null },
+    })
+    expect(await thumb(a!.id)).toEqual(none('unavailable'))
+
+    // A converter that died stops being "pending" eventually.
+    await db.documentVariant.delete({ where: { id: variant.id } })
+    await db.chatMessage.update({
+      where: { id: msg.id },
+      data: { createdAt: new Date(Date.now() - PREVIEW_WAIT_MS - 1000) },
+    })
+    expect(await thumb(a!.id)).toEqual(none('unavailable'))
+  })
+
+  it('serves a file only to people who can use its room', async () => {
+    const move = await data<Msg>(await send('sales', S100, [await putFile('sales', S100)]))
+    const moveFile = move.attachments[0]!.id
+    expect((await getUrl('driver', moveFile)).status).toBe(200)
+    expect((await getUrl('otherDriver', moveFile)).status).toBe(403)
+    expect((await getUrl('outsider', moveFile)).status).toBe(404)
+
+    const room = droom('driver')
+    const priv = await data<Msg>(await send('driver', room, [await putFile('driver', room)]))
+    const privFile = priv.attachments[0]!.id
+    expect((await getUrl('ops', privFile)).status).toBe(200)
+    expect((await getUrl('driver', privFile)).status).toBe(200)
+    for (const who of ['sales', 'otherDriver']) {
+      expect((await getUrl(who, privFile)).status).toBe(403)
+    }
+    expect((await getUrl('outsider', privFile)).status).toBe(404)
+  })
+
+  it('deleting a message removes its files', async () => {
+    const upload = await putFile('sales', S100)
+    const msg = await data<Msg>(await send('sales', S100, [upload], 'oops'))
+    const del = await appAs('sales').request(`/chat/messages/${msg.id}`, { method: 'DELETE' })
+    expect(await data(del)).toMatchObject({
+      body: null,
+      attachments: [],
+      bodyIsPlaceholder: false,
+    })
+    expect(await docOf(upload)).toMatchObject({
+      status: 'PENDING_DELETION',
+      deletedAt: expect.any(Date),
+    })
+    for (const v of ['original', 'thumb']) {
+      expect((await getUrl('sales', msg.attachments[0]!.id, v)).status).toBe(404)
+    }
+    const list = await data<Msg[]>(await appAs('ops').request(`${S100}/messages`))
+    expect(list[0]).toMatchObject({ body: null, attachments: [] })
   })
 
   // ── local-drivers picker ──────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { SendHorizontal } from 'lucide-react'
-import { MAX_CHAT_BODY_LENGTH } from '@pegasus/domain'
+import { Paperclip, SendHorizontal } from 'lucide-react'
+import { CHAT_ATTACHMENT_ACCEPT, MAX_CHAT_BODY_LENGTH } from '@pegasus/domain'
 import type { ChatMentionable } from '@/api/queries/chat'
 import { cn } from '@/lib/utils'
 import {
@@ -10,26 +10,33 @@ import {
   insertMention,
   type PickedMention,
 } from '../mention-input'
+import type { OutgoingFile } from '../thread-state'
+import type { AttachmentDraft } from '../useAttachmentDraft'
+import { OutgoingFiles } from './Attachments'
 
 // ---------------------------------------------------------------------------
 // The message box. Enter sends, Shift+Enter starts a new line. Typing "@"
 // opens a picker of the room's mentionable people (arrows + Enter/Tab to pick,
 // Esc to close); a picked name becomes a real mention when the message is sent.
+// Files come from the paperclip or a paste here, or a drop anywhere on the
+// conversation (ConversationPane); they upload when the message is sent.
 // ---------------------------------------------------------------------------
 
 type Props = {
   mentionable: readonly ChatMentionable[]
   disabled?: boolean
-  onSend: (body: string) => void
+  attachments: AttachmentDraft
+  onSend: (body: string, files: OutgoingFile[]) => void
 }
 
-export function Composer({ mentionable, disabled, onSend }: Props) {
+export function Composer({ mentionable, disabled, attachments, onSend }: Props) {
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
   const [picked, setPicked] = useState<PickedMention[]>([])
   const [highlight, setHighlight] = useState(0)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
 
   const active = activeMentionQuery(text, caret)
   const options =
@@ -38,10 +45,12 @@ export function Composer({ mentionable, disabled, onSend }: Props) {
 
   const trimmed = text.trim()
   const tooLong = text.length > MAX_CHAT_BODY_LENGTH
+  const empty = !trimmed && attachments.files.length === 0
 
   function send() {
-    if (!trimmed || tooLong || disabled) return
-    onSend(encodeMentions(trimmed, picked))
+    if (empty || tooLong || disabled) return
+    onSend(encodeMentions(trimmed, picked), attachments.files)
+    attachments.clear()
     setText('')
     setCaret(0)
     setPicked([])
@@ -119,7 +128,35 @@ export function Composer({ mentionable, disabled, onSend }: Props) {
           ))}
         </ul>
       )}
+      {attachments.files.length > 0 && (
+        <div className="mb-2">
+          <OutgoingFiles files={attachments.files} onRemove={attachments.remove} />
+        </div>
+      )}
       <div className="flex items-end gap-2">
+        <input
+          ref={filePicker}
+          type="file"
+          multiple
+          hidden
+          accept={CHAT_ATTACHMENT_ACCEPT}
+          aria-label="Choose files to attach"
+          onChange={(e) => {
+            attachments.add([...(e.target.files ?? [])])
+            // So picking the same file again still counts as a change.
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => filePicker.current?.click()}
+          disabled={disabled}
+          aria-label="Attach files"
+          title="Attach photos or files"
+          className="flex h-10 w-10 items-center justify-center rounded-md border hover:bg-accent disabled:opacity-50"
+        >
+          <Paperclip size={16} />
+        </button>
         <textarea
           ref={box}
           value={text}
@@ -134,19 +171,33 @@ export function Composer({ mentionable, disabled, onSend }: Props) {
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onPaste={(e) => {
+            // Copied spreadsheet cells carry a picture as well: paste the text.
+            const { files, types } = e.clipboardData
+            if (files.length === 0 || [...types].includes('text/plain')) return
+            e.preventDefault()
+            attachments.add([...files])
+          }}
           className="max-h-40 min-h-[40px] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           style={{ fieldSizing: 'content' } as CSSProperties}
         />
         <button
           type="button"
           onClick={send}
-          disabled={!trimmed || tooLong || disabled}
+          disabled={empty || tooLong || disabled}
           aria-label="Send"
           className="flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           <SendHorizontal size={16} />
         </button>
       </div>
+      {attachments.errors.length > 0 && (
+        <div role="alert" className="mt-1 text-xs text-destructive">
+          {attachments.errors.map((message, i) => (
+            <p key={i}>{message}</p>
+          ))}
+        </div>
+      )}
       {tooLong && (
         <p className="mt-1 text-xs text-destructive">
           {text.length - MAX_CHAT_BODY_LENGTH} characters over the {MAX_CHAT_BODY_LENGTH} limit
