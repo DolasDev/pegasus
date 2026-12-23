@@ -112,7 +112,7 @@ def documents_signing_record_command(
 
     The signed copy is the original with the customer's values stamped on and a
     completion certificate appended, kept under Object Lock for 3 years. The link
-    expires in 5 minutes. Needs ReadSigningRecord.
+    expires in 5 minutes. Needs ReadSigningRecord (an SDK Admin key has it).
     """
     client = _client(token, base_url, profile)
     try:

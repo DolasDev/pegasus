@@ -60,7 +60,11 @@ describe('authorize — offline (cedar-wasm)', () => {
       expect(await isAllowed(principal(['sdk_admin']), Actions.ReadFeedbackForms)).toBe(true)
     })
 
-    it('is refused every runtime-only action', async () => {
+    it('can read signed documents, for `documents signing-record`', async () => {
+      expect(await isAllowed(principal(['sdk_admin']), Actions.ReadSigningRecord)).toBe(true)
+    })
+
+    it('is refused every other runtime-only action', async () => {
       const held = await allowedActionIds(principal(['sdk_admin']))
       const narrower = await allowedActionIds(
         principal(['workflow_developer', 'integration_publisher']),
@@ -71,7 +75,7 @@ describe('authorize — offline (cedar-wasm)', () => {
       expect(runtimeOnly).toEqual(
         expect.arrayContaining(['ReadWorkflowSecret', 'SendSms', 'SendEmail', 'WriteOrder']),
       )
-      expect(runtimeOnly.filter((id) => held.includes(id))).toEqual([])
+      expect(runtimeOnly.filter((id) => held.includes(id))).toEqual(['ReadSigningRecord'])
     })
   })
 

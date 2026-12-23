@@ -1,6 +1,6 @@
 # Warehouse map, Phase 1: publish a map through the SDK, view it in web
 
-**Status:** Slices 0, 2 and 4 merged and deployed. Slice 1 is built on a movemanager branch and owes Windows test runs. Slice 3 (SDK 0.78.0) is in the PR that carries this line; its PyPI tag follows the merge. Slice 5 is not started.
+**Status:** Slices 0, 2 and 4 merged and deployed. Slice 1 is on movemanager `dev` and waits to reach a site. Slice 3 (SDK 0.78.0) is merged, deployed and on PyPI (#1089). Slice 5 is not started.
 **Branch:** each slice gets its own branch and worktree off `main`. Slice 0 came from `feat/warehouse-map` (#1074) and Slice 2 from `feat/warehouse-map-api` (#1082).
 
 **Goal:** a tenant describes a commercial warehouse as a data file, publishes it with
@@ -27,10 +27,10 @@ _Checkpoint 2026-12-22._
 **Status**
 
 - [x] **Slice 0**, the `sdk_admin` role: #1074 (49c06d92). Deployed to staging and prod.
-- [~] **Slice 1** (movemanager): commit 63a3e1c9 on `feat/warehouse-map-lookup`, pushed to ADO, NOT on
-  `dev`. Worktree `/home/steve/repos/movemanager-warehouse-map`; one uncommitted plan edit there.
+- [~] **Slice 1** (movemanager): on `dev` since 2026-12-23 (50bbd530; code 63a3e1c9). Windows runs pass (Steve).
+  Owed: confirm a site's `/version` lists `pegii.warehouse.map.v1`.
 - [x] **Slice 2**: #1082 (e67ce599), deployed to staging and prod. Only the RVS fixture item is open.
-- [~] **Slice 3** (SDK 0.78.0): merged with the PR that carries this line. Owed: the `sdk-python-v0.78.0` tag, and `locations`/`validate`/`publish` against a real site.
+- [~] **Slice 3** (SDK 0.78.0): merged as #1089 (15502e2a), on PyPI and deployed 2026-12-23. Owed: `locations`/`validate`/`publish` against a real site.
 - [x] **Slice 4** (tenant-web `/warehouse`): #1084 (5a7163a7), deployed to staging and prod 2026-12-22.
 - [ ] **Slice 5** (RVS): not started.
 
@@ -43,14 +43,12 @@ _Checkpoint 2026-12-22._
      runs the whole suite.
    - Start `vite preview` with plain `node`: the project settings deny `exec` and `kill`.
 3. ~~Land `fix/warehouse-map-scale`~~ _Done 2026-12-22: #1088 (205eede5), deployed._
-4. Push `feat/warehouse-map-sdk`, open its PR and merge it. Only after the merge commit is confirmed, tag it
-   `sdk-python-v0.78.0`: the tag publishes to public PyPI.
+4. ~~Merge and tag Slice 3~~ _Done 2026-12-23: #1089, `sdk-python-v0.78.0` on PyPI._
+5. Run `locations` and `validate` against RVS production, reads only. Needs an RVS key with the `viewer` role.
 
 **Uncommitted work**
 
-- The movemanager plan edit described under Slice 1. It's uncommitted because this session's worktree
-  guard blocks git outside its own worktree. Commit it on `feat/warehouse-map-lookup` when landing
-  Slice 1.
+- None.
 
 **In flight**
 
@@ -79,10 +77,10 @@ gh run view 50934558014 --json conclusion
    - Coordinates within 1e-6 count as touching. Before, a rack in metres gave false overlap warnings and
      a broken access line.
 4. Also open:
-   - Should `documents signed` (`ReadSigningRecord`) be in `sdk_admin`? It's currently left out, Claude's
-     call.
-   - May we read RVS's `/api/v1/pegii/version`? It needs Steve's OK.
-   - Which test tenant?
+   - ~~Should `documents signed` (`ReadSigningRecord`) be in `sdk_admin`?~~ _Answered 2026-12-23: yes._
+   - ~~May we read RVS's `/api/v1/pegii/version`? Which test tenant?~~ _Answered 2026-12-23: yes, and RVS
+     production may be used for testing as long as nothing is deleted or changed: no `publish` or
+     `rollback` there._
    - Where is RVS's chart file? It isn't on this machine.
 
 **Decisions made this session**
@@ -143,11 +141,7 @@ gh run view 50934558014 --json conclusion
 
 **Verification still owed**
 
-- **Slice 1, before `dev`:** run the Warehousing integration suite (7 new tests in
-  `Pegasus.Tests.Integration.Warehousing/Application/WarehouseLocationQueryTests.cs`) and the net48 unit
-  suite on Windows (`.\DOLAS` with PegNW).
-  - API tests (376) passed on Linux.
-  - The domain rule passed in a scratch net8 harness.
+- **Slice 1:** done; landed on `dev` 2026-12-23.
 - **Slice 2:** unit details and search return 503 until Slice 1 reaches a site.
 
 ## Phases
@@ -313,7 +307,8 @@ of its first version; publishing it for another company is a 409.
 - It holds everything `workflow_developer` and `integration_publisher` hold, plus `ReadFeedbackForms`
   (needed by `feedback-form pull`) and the two new warehouse actions. Both existing roles stay, so
   current keys keep working.
-- It holds no runtime-only action: it can write workflow secrets but not read them back, and it can't
+- It can read signed customer documents (`ReadSigningRecord`; Steve, 2026-12-23).
+- It holds no other runtime-only action: it can write workflow secrets but not read them back, and it can't
   send texts or emails, or edit orders, directly.
 - **It is a powerful key.** It can upload workflow code, which then runs with the runtime's access. A
   key issued only for warehouse maps carries that too, so give it to people trusted with all SDK work.
@@ -343,8 +338,8 @@ e-ticket, and a way to tell whether a site supports this.
 - [x] `GET /api/v1/pegii/warehouse/handling-units/find?eticket=|code=`: on-hand units with their
       location code. Map it inside the cloud-auth block with `.RequireAuthorization()`.
 - [x] Advertise `pegii.warehouse.map.v1` in `VersionEndpoints` when cloud auth is on.
-- [~] Tests; land on `dev`; confirm the build reaches the test tenant's site. _API tests pass (376);
-  Warehousing integration + net48 unit suites owed on Windows. All in 63a3e1c9, not on `dev`._
+- [~] Tests; land on `dev`; confirm the build reaches the test tenant's site. _On `dev` 2026-12-23;
+  Windows runs pass (Steve). Not yet seen at a site._
 
 ### Slice 2: domain + API (after Slice 1's contract is agreed; can use fakes until it lands)
 

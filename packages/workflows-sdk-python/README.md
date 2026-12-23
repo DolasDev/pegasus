@@ -2620,6 +2620,8 @@ event types, ingress, and secrets and config.
 - Two narrower roles still work: `workflow_developer` (all of the above except
   integration configs, and reading forms back with `feedback-form pull` / `versions`) and `integration_publisher`
   (integration configs only).
+- `sdk_admin` can also read signed customer documents (`documents signing-record`). The two
+  narrower roles can't.
 - `sdk_admin` can't call runtime-only methods such as `send_sms`, `update_order` or
   `get_secret`. Those run inside an Automation, on the key the platform gives it.
 - It is a powerful key: code it uploads runs with the Automation runtime's access.
