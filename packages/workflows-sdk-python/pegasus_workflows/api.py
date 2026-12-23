@@ -139,6 +139,19 @@ class SmsChannelNotConnected(PegasusApiError):
 
 
 @dataclass
+class WarehouseLayoutInvalid(PegasusApiError):
+    """A warehouse layout was refused (HTTP 400 ``INVALID_LAYOUT``). Nothing was saved.
+
+    Attributes:
+        errors: ``[{code, message, rack?}]``: what to fix.
+        warnings: ``[{code, message, rack?}]``: these alone never block a publish.
+    """
+
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
 class WorkflowInUse(PegasusApiError):
     """A retire was refused because the workflow is still in use (HTTP 409).
 
@@ -434,6 +447,24 @@ def _raise_for_status(response: httpx.Response) -> None:
     )
 
 
+def _raise_for_invalid_layout(response: httpx.Response) -> None:
+    """Raise :class:`WarehouseLayoutInvalid` for a 400 ``INVALID_LAYOUT``."""
+    if response.status_code != 400:
+        return
+    try:
+        body = response.json()
+    except ValueError:
+        return
+    if isinstance(body, dict) and body.get("code") == "INVALID_LAYOUT":
+        raise WarehouseLayoutInvalid(
+            status_code=400,
+            code="INVALID_LAYOUT",
+            message=body.get("error"),
+            errors=body.get("errors") or [],
+            warnings=body.get("warnings") or [],
+        )
+
+
 def _raise_for_workflow_state_conflict(response: httpx.Response) -> None:
     """Raise :class:`WorkflowStateConflict` for a 409 from the workflow-state API."""
     if response.status_code != 409:
@@ -450,6 +481,10 @@ def _raise_for_workflow_state_conflict(response: httpx.Response) -> None:
         message=body.get("error") if isinstance(body, dict) else None,
         current=data.get("current") if isinstance(data, dict) else None,
     )
+
+
+def _warehouse_layout_body(layout: dict[str, Any], company: str | None) -> dict[str, Any]:
+    return {"layout": layout, **({"company": company} if company else {})}
 
 
 def _integration_config_body(
@@ -2384,6 +2419,184 @@ class PegasusClient:
             return captured
         with self._client() as client:
             response = client.post(f"/api/v1/feedback-forms/{form_key}/rollback/{version}")
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    # -- warehouse maps -------------------------------------------------------
+    #
+    # A tenant describes a commercial warehouse as a layout (data only) and
+    # publishes it; staff see it in the web app with live MoveManager stock.
+    # See apps/api/src/handlers/warehouse-layouts.ts.
+
+    def get_warehouse_layout_schema(self) -> dict[str, Any]:
+        """The warehouse layout format, live from the API.
+
+        Returns:
+            ``{schema, limits}``: the layout file's JSON Schema, and the limits the
+            schema can't express (positions, levels per bay, name length, bytes).
+        """
+        return self._get_json("/api/v1/warehouse-layouts/schema")["data"]
+
+    def list_warehouse_locations(self, *, company: str | None = None) -> list[dict[str, Any]]:
+        """A company's MoveManager warehouse locations, read live from its site.
+
+        Use the names in a layout: positions are linked to locations by name, ignoring
+        case and outer spaces. Requires ``ReadWarehouseMap``.
+
+        Args:
+            company: Company code. Omit for the tenant's default company.
+
+        Returns:
+            ``[{id, code, name, onHandUnits}]``, every location.
+
+        Raises:
+            PegasusApiError: 404 ``COMPANY_NOT_FOUND``; 502/503 when the MoveManager
+                site is unreachable, not configured or too old.
+        """
+        params = {"company": company} if company else {}
+        return self._get_json("/api/v1/warehouse-layouts/locations", **params)["data"]
+
+    def preview_warehouse_layout(self, layout: dict[str, Any]) -> dict[str, Any]:
+        """Draw a layout as SVG. No write, and no call to the MoveManager site.
+
+        Requires ``PublishWarehouseLayout``.
+
+        Args:
+            layout: The layout (see :meth:`get_warehouse_layout_schema`).
+
+        Returns:
+            ``{svg, positions, zones, errors, warnings}``. ``positions`` and ``zones``
+            are counts. A layout can be drawn and still have ``errors``
+            (``[{code, message, rack?}]``) that would block a publish.
+
+        Raises:
+            WarehouseLayoutInvalid: The layout doesn't fit the format, so it can't be
+                drawn. Its ``errors`` say where.
+            PegasusApiError: On any other non-2xx (413 over 512 KB).
+        """
+        with self._client() as client:
+            response = client.post("/api/v1/warehouse-layouts/preview", json={"layout": layout})
+        _raise_for_invalid_layout(response)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def validate_warehouse_layout(
+        self, key: str, layout: dict[str, Any], *, company: str | None = None
+    ) -> dict[str, Any]:
+        """Check a layout and match its names to MoveManager locations. No write.
+
+        Requires ``PublishWarehouseLayout`` and a reachable MoveManager site (a layout
+        with errors is answered without calling the site).
+
+        Args:
+            key: The warehouse's key, a lowercase slug you choose (e.g. ``"main"``).
+            layout: The layout (see :meth:`get_warehouse_layout_schema`).
+            company: Company code. Omit for the tenant's default company.
+
+        Returns:
+            ``{valid: True, company, report}`` or ``{valid: False, errors, warnings}``.
+            ``report`` is ``{positions, zones, linked, unmatched, ambiguous,
+            locationsNotOnMap, warnings}``; its warnings don't block a publish.
+
+        Raises:
+            PegasusApiError: 400 (bad key), 404 ``COMPANY_NOT_FOUND``, 502/503 (site).
+        """
+        with self._client() as client:
+            response = client.post(
+                f"/api/v1/warehouse-layouts/{_seg(key)}/validate",
+                json=_warehouse_layout_body(layout, company),
+            )
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def publish_warehouse_layout(
+        self, key: str, layout: dict[str, Any], *, company: str | None = None
+    ) -> dict[str, Any]:
+        """Publish a new version of a warehouse map. It is live at once.
+
+        Links positions to the company's MoveManager locations by name. It never creates
+        or renames a location; a position with no location is drawn as "not in
+        MoveManager" and linked by the next publish. :meth:`rollback_warehouse_layout` is
+        the undo. Requires ``PublishWarehouseLayout``.
+
+        Args:
+            key: The warehouse's key. It keeps the company of its first version.
+            layout: The layout (see :meth:`get_warehouse_layout_schema`).
+            company: Company code. Omit for the tenant's default company.
+
+        Returns:
+            ``{key, version, status, title, companyId, publishedBy, createdAt, report}``.
+
+        Raises:
+            WarehouseLayoutInvalid: The layout has errors. Nothing was saved.
+            PegasusApiError: 409 ``COMPANY_MISMATCH`` (pass the key's own ``company``);
+                502/503 when the site is unreachable (nothing was saved); other non-2xx.
+        """
+        captured = self._capture_mutation(
+            "PublishWarehouseLayout",
+            "publish_warehouse_layout",
+            {"key": key, "company": company},
+            {"key": key, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(
+                f"/api/v1/warehouse-layouts/{_seg(key)}",
+                json=_warehouse_layout_body(layout, company),
+            )
+        _raise_for_invalid_layout(response)
+        _raise_for_status(response)
+        return response.json()["data"]
+
+    def list_warehouse_layouts(self) -> list[dict[str, Any]]:
+        """List the tenant's published warehouses. Requires ``ReadWarehouseMap``.
+
+        Returns:
+            ``[{key, version, status, title, companyId, publishedBy, createdAt}]``.
+        """
+        return self._get_json("/api/v1/warehouse-layouts")["data"]
+
+    def get_warehouse_layout(self, key: str) -> dict[str, Any]:
+        """Fetch a warehouse's live version. Requires ``ReadWarehouseMap``.
+
+        Live stock and search have no helper; read them with :meth:`api_get`:
+        ``/api/v1/warehouse-layouts/{key}/stock``, ``.../stock/{code}`` and
+        ``.../find?q=``.
+
+        Returns:
+            The :meth:`list_warehouse_layouts` fields plus ``definition`` (the layout you
+            published, ready to edit and publish again), ``bindings`` (position name to
+            ``{code, locationId}``), ``report``, ``positions``, ``zones`` and ``drawing``.
+
+        Raises:
+            PegasusApiError: On 404 (no published warehouse with that key).
+        """
+        return self._get_json(f"/api/v1/warehouse-layouts/{_seg(key)}")["data"]
+
+    def list_warehouse_layout_versions(self, key: str) -> list[dict[str, Any]]:
+        """List a warehouse's versions, newest first. Requires ``ReadWarehouseMap``."""
+        return self._get_json(f"/api/v1/warehouse-layouts/{_seg(key)}/versions")["data"]
+
+    def rollback_warehouse_layout(self, key: str, version: int) -> dict[str, Any]:
+        """Publish an older version again, as a new version. It is live at once.
+
+        Reuses that version's saved location links, so it works while the MoveManager
+        site is down. Requires ``PublishWarehouseLayout``.
+
+        Raises:
+            PegasusApiError: On 404 (version not found).
+        """
+        captured = self._capture_mutation(
+            "PublishWarehouseLayout",
+            "rollback_warehouse_layout",
+            {"key": key, "version": version},
+            {"key": key, "dryRun": True},
+        )
+        if captured is not _NOT_CAPTURED:
+            return captured
+        with self._client() as client:
+            response = client.post(f"/api/v1/warehouse-layouts/{_seg(key)}/rollback/{version}")
         _raise_for_status(response)
         return response.json()["data"]
 

@@ -3,6 +3,32 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## 0.78.0
+
+### Added — warehouse maps
+
+- `pegasus-workflows warehouse-layout`: describe a commercial warehouse as a `layout.json`,
+  preview it and publish it. Staff see it in the web app at `/warehouse` with live
+  MoveManager stock. Commands: `init`, `locations`, `preview [--watch]`, `validate`,
+  `publish`, `list`, `pull`, `versions`, `rollback`. A publish is live at once; `rollback`
+  undoes it.
+- `PegasusClient` methods: `get_warehouse_layout_schema`, `list_warehouse_locations`,
+  `preview_warehouse_layout`, `validate_warehouse_layout`, `publish_warehouse_layout`,
+  `list_warehouse_layouts`, `get_warehouse_layout`, `list_warehouse_layout_versions` and
+  `rollback_warehouse_layout`. The offline test harness knows them all.
+- `WarehouseLayoutInvalid` (a `PegasusApiError`): a refused layout, with its `errors` and
+  `warnings`.
+- MCP: resources `pegasus://guide/warehouse-layout` (turning a drawing into a layout) and
+  `pegasus://reference/warehouse-layout` (the live format), and tools
+  `preview_warehouse_layout` and `validate_warehouse_layout`. There is no publish tool:
+  a person publishes.
+- Drawing and publishing need `PublishWarehouseLayout`; reading needs `ReadWarehouseMap`.
+
+### Docs — the `sdk_admin` role
+
+- `sdk_admin` ("SDK Admin" in Settings → Developer) is the one API key role for everything
+  this SDK publishes. `workflow_developer` and `integration_publisher` still work.
+
 ## 0.77.2
 
 ### Docs — the `itinerary.act_arrived` event

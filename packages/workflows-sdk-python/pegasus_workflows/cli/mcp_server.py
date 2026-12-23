@@ -36,6 +36,10 @@ Resources
 ``pegasus://reference/task-facts``
     Live task fact catalog: what a task predicate (a definition's appliesWhen /
     satisfiedWhen, or create_task's satisfied_when) may read, and the operators.
+``pegasus://guide/warehouse-layout``
+    How to turn a warehouse drawing into a layout file, check it and hand it over.
+``pegasus://reference/warehouse-layout``
+    The warehouse layout file's JSON Schema and limits (live).
 ``pegasus://reference/openapi``
     The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint.
 
@@ -53,6 +57,10 @@ Tools
     Package declared Automations into ``dist/`` (wraps ``pegasus-workflows package``).
 ``validate_integration_config(integration_id, mapping, rules, corpus, base_url, token)``
     Dry-run the publish gate — no write (wraps ``PegasusClient.validate_integration_config``).
+``preview_warehouse_layout(project_dir, profile=None)``
+    Draw ``layout.json`` to ``preview.svg`` and return its errors and warnings.
+``validate_warehouse_layout(key, project_dir, company=None, profile=None)``
+    Check ``layout.json`` and match its names to MoveManager locations (no publish).
 ``list_deployments(project_dir)``
     Read the project's ``deployments.toml`` ledger (read-only, no network).
 ``list_profiles()``
@@ -68,10 +76,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import httpx
 import typer
 
-from ..api import PegasusClient
+from ..api import PegasusApiError, PegasusClient, WarehouseLayoutInvalid
 from ..credentials import ProfileError, list_profile_summaries
+from ..credentials import resolve as resolve_profile
 from ..deployments import read_deployments
 from ..manifest import (
     DEFAULT_MAX_LIFETIME_DAYS,
@@ -91,6 +101,7 @@ from ..manifest import (
 from .diagram import WORKFLOW_DIAGRAM_CONVENTIONS, build_diagram_prompt, gather_source
 from .init import render_project
 from .package import package_project as _pkg_project
+from .warehouse_layout import PREVIEW_FILE, STARTER_LAYOUT, _load_layout
 
 __all__ = [
     "mcp_command",
@@ -99,11 +110,15 @@ __all__ = [
     "resource_guide_secrets_config",
     "resource_reference_manifest",
     "resource_reference_api",
+    "resource_guide_warehouse_layout",
+    "resource_reference_warehouse_layout",
     "tool_scaffold_workflow",
     "tool_validate_manifest",
     "tool_diagram_prompt",
     "tool_package_project",
     "tool_validate_integration_config",
+    "tool_preview_warehouse_layout",
+    "tool_validate_warehouse_layout",
     "tool_list_deployments",
     "tool_list_profiles",
 ]
@@ -235,8 +250,8 @@ To read per-tenant secrets or config at runtime, declare ``ReadWorkflowSecret``
 ## Which API key role to publish with
 
 ``sdk_admin`` ("SDK Admin" in Settings -> Developer) is the one role for everything the
-CLI publishes: Automations and Workflows, integration configs, feedback forms, task
-definitions, event types, ingress, secrets and config. ``workflow_developer`` and
+CLI publishes: Automations and Workflows, integration configs, feedback forms, warehouse
+maps, task definitions, event types, ingress, secrets and config. ``workflow_developer`` and
 ``integration_publisher`` are narrower and still work. No publishing key can call
 runtime-only methods (``send_sms``, ``update_order``, ``get_secret``, ...); those run
 inside an Automation. Code pushed with an ``sdk_admin`` key runs with the Automation
@@ -1291,6 +1306,95 @@ def resource_reference_task_facts() -> str:
     )
 
 
+def resource_guide_warehouse_layout() -> str:
+    """How to turn a warehouse drawing into a layout file."""
+    return (
+        _WAREHOUSE_GUIDE
+        + "\n## The starter layout (invented)\n\n```json\n"
+        + json.dumps(STARTER_LAYOUT, indent=2)
+        + "\n```\n"
+    )
+
+
+_WAREHOUSE_GUIDE = """\
+# Drawing a warehouse map
+
+A layout file (``layout.json``) describes one warehouse. Published, it shows in the web app
+at ``/warehouse`` with live MoveManager stock and an e-ticket search. It is data only: no
+HTML, CSS or script. The exact format is ``pegasus://reference/warehouse-layout``.
+
+## Steps
+
+1. The person runs ``pegasus-workflows warehouse-layout init``. It writes a starter
+   ``layout.json``, and ``locations.csv`` with the real MoveManager location names.
+2. Read the drawing or chart. Pick one unit (``in``, ``ft``, ``cm`` or ``m``) and one corner as
+   the origin. **x grows to the right and y grows down the page**, as in SVG.
+3. Write the racks, then floor zones, holds, and doors and walls.
+4. Call the ``preview_warehouse_layout`` tool, fix every error, and look at ``preview.svg``.
+5. **Ask the person to compare the preview with the building.** Names are checked for you, but
+   nothing can tell that a rack is in the wrong place. Say which measurements you guessed.
+6. Call ``validate_warehouse_layout`` to match names to MoveManager, and go through its warnings.
+7. The person publishes: ``pegasus-workflows warehouse-layout publish <key>``. It is live at
+   once, and ``rollback <key> <version>`` undoes it. There is no publish tool here on purpose.
+
+## Racks
+
+- A rack has an ``id`` and one or more ``runs``. A run is a straight line of equal bays.
+- ``start`` is where the first bay begins and ``dir`` is the way the run goes. ``bay`` is
+  ``[length along the run, depth across it]``.
+- **``start`` is a different corner for each direction.** Depth always goes down the page on a
+  ``right`` or ``left`` run, and to the right on a ``down`` or ``up`` run. So ``start`` is the
+  whole run's top-left corner for ``right`` and ``down``, its top-right for ``left``, and its
+  bottom-left for ``up``. ``access`` doesn't move the rack.
+- ``levels`` has one number per bay: how many levels it has, counting the ground.
+- ``access`` is the side people work from, facing along ``dir``: ``left``, ``right`` or ``both``.
+  Going right, left is the top edge. Going down, left is the right-hand edge.
+- For a rack whose numbering turns a corner or skips an aisle, use several runs. The count
+  carries on from one run to the next.
+
+## Names must match MoveManager
+
+- ``name`` is a template. ``{n}`` counts from the ground up in a bay, then moves to the next bay.
+  ``{bay}``, ``{level}`` and ``{rack}`` also work, and ``{n:2}`` pads to two digits. The default is
+  ``{rack}-{n}``.
+- Use the names in ``locations.csv``. Matching ignores case and outer spaces, nothing else.
+- Publishing never creates or renames a location. A position with no location is drawn as
+  "not in MoveManager", and the next publish links it once the location exists.
+- Two positions can't share a name.
+
+## Zones, holds and features
+
+- A zone is a floor area that is itself one location:
+  ``{"location": "Staging East", "rect": [x, y, width, height]}``.
+- A hold labels space as ``leased``, ``off-limits`` or ``other``. Point it at a ``rack`` (add a
+  ``level`` for one level) or at a list of ``positions``. It is a label only and blocks nothing.
+- A feature is a ``door``, ``label``, ``wall`` or ``column`` at a point. A wall also needs ``to``.
+
+## Companies
+
+A key belongs to the company of its first version. If that isn't the tenant's default company,
+pass ``company`` every time.
+"""
+
+
+def resource_reference_warehouse_layout() -> str:
+    """The warehouse layout file's JSON Schema and limits. Fetched from the API."""
+    body = _fetch_public("/api/v1/warehouse-layouts/schema")
+    header = (
+        "# Warehouse layout format (live)\n\n"
+        "``schema`` is the JSON Schema of ``layout.json``. Every object is strict: an unknown "
+        "key is an error. ``limits`` are the rules a schema can't express. How to use it: "
+        "``pegasus://guide/warehouse-layout``.\n\n"
+        f"Source: ``GET {_public_base_url()}/api/v1/warehouse-layouts/schema``\n\n"
+    )
+    if body:
+        return header + "```json\n" + body + "\n```\n"
+    return header + (
+        "_(Unreachable from this server — set ``PEGASUS_BASE_URL`` or call "
+        "``client.get_warehouse_layout_schema()`` directly.)_\n"
+    )
+
+
 def resource_reference_openapi() -> str:
     """The API's OpenAPI 3.1 spec (live), so an agent can inspect every endpoint."""
     body = _fetch_public("/openapi.json")
@@ -1522,6 +1626,63 @@ def tool_validate_integration_config(
         return {"ok": False, "error": str(exc)}
 
 
+def _warehouse_client(profile: str | None) -> PegasusClient:
+    """A client from the named profile, the env vars or the [default] profile."""
+    token, base_url = resolve_profile(token=None, base_url=None, profile=profile)
+    if not token:
+        raise ValueError("no credentials: pass profile (see list_profiles) or run `setup`")
+    return PegasusClient(base_url=base_url, token=token)
+
+
+def _warehouse_failure(exc: Exception) -> dict[str, Any]:
+    out: dict[str, Any] = {"ok": False, "error": str(exc)}
+    if isinstance(exc, WarehouseLayoutInvalid):
+        out.update(errors=exc.errors, warnings=exc.warnings)
+    return out
+
+
+#: What a warehouse tool reports as ``{"ok": False}`` instead of raising: bad JSON or no
+#: credentials (ValueError), an unknown profile, an API error, no network, a disk error.
+_WAREHOUSE_ERRORS = (ValueError, ProfileError, PegasusApiError, httpx.HTTPError, OSError)
+
+
+def tool_preview_warehouse_layout(project_dir: str, profile: str | None = None) -> dict[str, Any]:
+    """Draw ``project_dir/layout.json`` to ``preview.svg`` beside it. Publishes nothing.
+
+    Returns:
+        ``{"ok": bool, "svg_path", "positions", "zones", "errors", "warnings"}``, where
+        ``ok`` is False when the drawing has errors; or ``{"ok": False, "error": str}``
+        (with ``errors`` when the file doesn't fit the format).
+    """
+    directory = Path(project_dir).resolve()
+    try:
+        layout = _load_layout(directory)
+        result = _warehouse_client(profile).preview_warehouse_layout(layout)
+        svg_path = directory / PREVIEW_FILE
+        svg_path.write_text(result.pop("svg"), encoding="utf-8")
+    except _WAREHOUSE_ERRORS as exc:
+        return _warehouse_failure(exc)
+    return {"ok": not result.get("errors"), "svg_path": str(svg_path), **result}
+
+
+def tool_validate_warehouse_layout(
+    key: str, project_dir: str, company: str | None = None, profile: str | None = None
+) -> dict[str, Any]:
+    """Check ``project_dir/layout.json`` and match its names to MoveManager. No write.
+
+    Returns:
+        ``{"ok": bool, "result": {...}}`` with the API's verdict (see
+        :meth:`~pegasus_workflows.api.PegasusClient.validate_warehouse_layout`), or
+        ``{"ok": False, "error": str}``.
+    """
+    try:
+        layout = _load_layout(Path(project_dir).resolve())
+        result = _warehouse_client(profile).validate_warehouse_layout(key, layout, company=company)
+    except _WAREHOUSE_ERRORS as exc:
+        return _warehouse_failure(exc)
+    return {"ok": bool(result.get("valid")), "result": result}
+
+
 def tool_list_deployments(project_dir: str) -> dict[str, Any]:
     """Read a project's ``deployments.toml`` ledger. Read-only — no network, no write.
 
@@ -1573,7 +1734,8 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
         instructions=(
             "Use the resources to understand Pegasus Automation authoring rules "
             "and the tools to scaffold, validate, package, and dry-run-gate "
-            "Automations without triggering any network writes."
+            "Automations without triggering any network writes. They can also draw and "
+            "check a warehouse map (pegasus://guide/warehouse-layout)."
         ),
     )
 
@@ -1615,6 +1777,14 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
     @server.resource("pegasus://reference/task-facts")
     def _res_reference_task_facts() -> str:
         return resource_reference_task_facts()
+
+    @server.resource("pegasus://guide/warehouse-layout")
+    def _res_guide_warehouse_layout() -> str:
+        return resource_guide_warehouse_layout()
+
+    @server.resource("pegasus://reference/warehouse-layout")
+    def _res_reference_warehouse_layout() -> str:
+        return resource_reference_warehouse_layout()
 
     @server.resource("pegasus://reference/openapi")
     def _res_reference_openapi() -> str:
@@ -1659,6 +1829,22 @@ def _build_server(FastMCP: type) -> Any:  # type: ignore[type-arg]
         return tool_validate_integration_config(
             integration_id, mapping, rules, corpus, base_url, token, floor, inbound
         )
+
+    @server.tool()
+    def preview_warehouse_layout(project_dir: str, profile: str | None = None) -> dict:  # type: ignore[type-arg]
+        """Draw project_dir/layout.json to preview.svg; returns its errors and warnings.
+
+        Read pegasus://guide/warehouse-layout first. A person must compare the drawing
+        with the building. profile names a credential profile (see list_profiles).
+        """
+        return tool_preview_warehouse_layout(project_dir, profile)
+
+    @server.tool()
+    def validate_warehouse_layout(
+        key: str, project_dir: str, company: str | None = None, profile: str | None = None
+    ) -> dict:  # type: ignore[type-arg]
+        """Check project_dir/layout.json and match its names to MoveManager. No write."""
+        return tool_validate_warehouse_layout(key, project_dir, company, profile)
 
     @server.tool()
     def list_deployments(project_dir: str) -> dict:  # type: ignore[type-arg]

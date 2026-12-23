@@ -466,6 +466,8 @@ def test_registered_tools_are_only_safe_actions() -> None:
         "validate_manifest",
         "diagram_prompt",
         "package_project",
+        "preview_warehouse_layout",
+        "validate_warehouse_layout",
         "validate_integration_config",
         "list_deployments",
         "list_profiles",
