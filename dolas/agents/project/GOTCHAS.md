@@ -171,9 +171,11 @@ came from the one-time historical triage, not from pre-merge PRs.)
 **For a false positive introduced by a PR, use an inline allow-comment instead** — `// gitleaks:allow`
 (TS/JS) or `# gitleaks:allow` (Python) on the same line as the value, ideally with a short reason.
 It travels with the line through squash-merge, so it's SHA-independent; CI runs plain `betterleaks
-git .` (no `--ignore-gitleaks-allow`), so it's honored. You must **amend** the commit that introduced
-the line (force-push) — a _new_ commit adding the comment leaves the original commit's patch still
-flagged in the full-history scan. Keep the reason short: the SDK's `Ruff (SDK)` step (`ruff check .`,
+git .` (no `--ignore-gitleaks-allow`), so it's honored. A _new_ commit adding the comment is not
+enough: the original commit's patch stays flagged in the full-history scan. We never force-push, so
+once the branch is pushed, put the cleaned-up work on a **new branch** from `origin/main`, open a
+replacement PR, then close the old PR and delete its branch (the scan covers every pushed branch).
+Keep the reason short: the SDK's `Ruff (SDK)` step (`ruff check .`,
 line-length 100) will fail E501 on a long trailing comment. Note also that `generic-api-key` is
 suppressed by stopwords — a fixture value containing `secret`/`token`/`example` won't be flagged at
 all, so you often only need to comment the values that lack one.
@@ -188,12 +190,12 @@ example is allowed with a trailing `<!-- gitleaks:allow -->`. That is the markdo
 only looks for the literal string anywhere on the matched line, and an HTML comment renders as
 nothing.
 
-**After amending, a local full scan still reports the old finding — that is the stale
-remote-tracking ref, not a failed fix.** `betterleaks git .` walks every reachable ref, and
-`origin/<branch>` still points at the pre-amend commit until you force-push. Check your own commits
-first with `./betterleaks git . --log-opts=-3 -v`; the full scan clears once the force-push moves
-the ref. `-v` prints File/Line/RuleID/Fingerprint straight to stdout, which is usually quicker than
-the JSON report above — worth knowing because the CI log only ever prints `leaks found: N`, never
+**A local full scan still reports the old finding until the old branch is gone — that is a stale
+ref, not a failed fix.** `betterleaks git .` walks every reachable ref, including the old local
+branch and its `origin/<branch>`. Check your own commits first with
+`./betterleaks git . --log-opts=-3 -v`; the full scan clears once both refs are deleted
+(`git fetch --prune` drops the remote-tracking one). `-v` prints File/Line/RuleID/Fingerprint
+straight to stdout, which is usually quicker than the JSON report above — worth knowing because the CI log only ever prints `leaks found: N`, never
 the finding itself.
 
 **If you find a real, live secret:**
@@ -255,7 +257,7 @@ other, and the second one through pays:
 Symptom: a PR enters the queue (`AWAITING_CHECKS`), disappears from it minutes later
 without merging, and auto-merge reads OFF. Seen twice on #451 on 2026-07-16.
 
-Fix: rebase onto `main`, re-run `npx vitest run --coverage` from `apps/api`, and re-pin the
+Fix: merge `origin/main` into the branch, re-run `npx vitest run --coverage` from `apps/api`, and re-pin the
 floors to the **measured** combined values. Verify they are still ≥ `main`'s floors — then
 it is an honest ratchet, not a regression. (If a parallel PR added a migration, run
 `npm run db:migrate` AND `npm run db:generate` from `apps/api` first, or the stale Prisma
@@ -1329,7 +1331,7 @@ calls for. Verify the split landed with `npm ls <pkg>` — here, 7.6.3 at root f
 `npx audit-ci --config ./audit-ci.jsonc`, since clearing advisories was the whole
 point of the override.
 
-## A dependency bump can lower measured coverage — rebase before touching the ratchet
+## A dependency bump can lower measured coverage — merge `main` before touching the ratchet
 
 `apps/api/vitest.config.ts` sets `thresholds.autoUpdate: true`, which **only ever
 raises** a floor. #665 bumped 57 packages, changed zero source lines, passed
@@ -1347,7 +1349,7 @@ floor change shipped. Hand-lowering it earlier would have committed a spurious
 downward ratchet that the next PR would have had to notice and undo.
 
 **How to apply:** on a dependency-only PR with a sub-0.1% floor miss and every
-test green, rebase onto current `main` and re-measure before editing thresholds.
+test green, merge current `origin/main` and re-measure before editing thresholds.
 Only lower by hand if the miss survives that, and then by exactly the measured
 value with the reason in the commit. Do not chase a per-file diff against main
 for the **api** suite: a local main run is not a valid baseline there (its

@@ -1,5 +1,21 @@
 # Pegasus — Move Management Platform
 
+## Guiding Principles
+
+@PRINCIPLES.md
+
+`PRINCIPLES.md` governs every action in this repo: design, code, review, tooling and operations. When principles conflict, the higher one wins.
+
+The files in `dolas/agents/` say how we apply them here. Where one gives a specific rule, follow it. If that rule seems to contradict a principle, follow the rule and report the clash so we can fix one of them.
+
+@dolas/agents/company/engineering-principles.md
+
+@dolas/agents/team/workflow.md
+
+@dolas/agents/project/context.md
+
+Cite a principle by ID in a code comment, e.g. `(PRINCIPLES SEC-2)`, only when the code would look wrong or unnecessary without the reason. Write the reason too, not just the ID. Do it in files you are already changing; no bulk retrofits.
+
 ## Project Overview
 
 Pegasus is a cloud-native move management SaaS platform replacing a legacy VB.NET WinForms desktop application. It modernizes the full lifecycle of a residential/commercial move: lead capture, quoting, crew scheduling, dispatch, inventory tracking, and billing — all as a multi-tenant web application backed by a serverless AWS infrastructure.

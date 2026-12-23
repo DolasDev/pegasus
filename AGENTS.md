@@ -5,6 +5,8 @@ Please defer to `CLAUDE.md` to get oriented without duplication.
 
 ## Agent Files
 
+- [PRINCIPLES.md](./PRINCIPLES.md) — Governs every action in this repo. Read it first. Precedence rules are in `CLAUDE.md`.
+
 **Company** (universal DolasDev principles)
 
 - [dolas/agents/company/engineering-principles.md](./dolas/agents/company/engineering-principles.md) — Plan before code, TDD, non-breaking increments, safety rails, observability standards, output format.

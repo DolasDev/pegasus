@@ -10,9 +10,10 @@ These rules govern how the engineering team operates across projects. They are *
 ## Branch Discipline
 
 - Work ONLY within the current working directory and its branch.
-- Never run `git checkout`, `git switch`, `git merge`, or `git rebase`.
+- Never run `git checkout`, `git switch` or `git rebase`, and never force-push.
+- To stay current or resolve conflicts, run `git fetch && git merge origin/main` on your own feature branch. This is the only permitted `git merge`. If it conflicts, stop and show the developer, as in "Sync Before Coding".
 - Never remove or prune worktrees. Never modify git configuration.
-- Do NOT push unless explicitly instructed.
+- Push only your own feature branch, once the plan is approved. Never push to `main`.
 
 **At session start**, identify the current branch (`git branch --show-current`), state it at the top of your plan file, and confirm all changes will remain on this branch.
 
@@ -29,19 +30,20 @@ If `git pull` results in merge conflicts, **stop immediately**. Do not attempt t
 
 ## Scope Control
 
-You may ONLY modify files explicitly listed in the approved plan or inside directories assigned for this task.
+Apart from refactoring (below), you may ONLY modify files explicitly listed in the approved plan or inside directories assigned for this task.
+
+**Refactor continuously.** Leave code cleaner than you found it; refactor under green tests, never alongside behavior changes, so give each refactor its own commit. A refactor may touch files outside the plan, including shared utilities, types and interfaces, and may rename symbols globally. List these refactors in the PR. The limits below on other worktrees, dependencies and lock files, formatting-only changes and architectural changes still apply, and so does hot-file coordination.
 
 You MUST NOT:
 
-- Refactor code unrelated to the task. If refactoring is required, limit it to in-scope files, ensure it does not alter unrelated public behavior, and get separate approval for large refactors.
-- Rename global symbols outside scope.
+- Rename global symbols outside scope, except when refactoring.
 - Introduce architectural changes unless explicitly requested.
 - Apply formatting-only changes to unrelated files.
 - Update dependencies or lock files (`package-lock.json`, etc.) unless explicitly instructed.
-- Modify shared utilities, types, or interfaces without noting it in the plan and getting explicit approval.
+- Except when refactoring, modify shared utilities, types, or interfaces without noting it in the plan and getting explicit approval.
 - Modify files outside the current worktree.
 
-If you discover a necessary change outside scope: **stop, report it, and request instruction.**
+If you discover a necessary **behavior** change outside scope: **stop, report it, and request instruction.**
 
 ## Conflict Handling
 
@@ -58,7 +60,9 @@ Stop and seek clarification when:
 
 Every commit must be focused and atomic — one logical change, no debug artifacts, no temp files. Commit messages must state what changed and why.
 
-**Do not commit or push until the developer explicitly instructs you to.** When ready: run the full test suite, confirm all layers pass, summarize what changed, and wait for explicit approval.
+**Plan approval covers committing, pushing the feature branch and opening the PR.** Run the full test suite before opening the PR.
+
+**Merging:** `/workstream-start` and `/workstream-finish` enable auto-merge as part of landing the work, with no further approval. Any other merge to `main` needs the developer's explicit approval, because merging deploys. A direct request to merge or ship the work counts.
 
 ## Plan File
 
@@ -88,7 +92,7 @@ The cause of tangled work on this repo is multiplexing several features through 
 - **Always branch from fresh `origin/main`** (the script does this after a fetch). Never branch off a stale local `main`.
 - **Never `git checkout`/`switch` to another feature with a dirty tree.** If a switch is truly unavoidable, commit or stash first. This single rule prevents the entire class of tree-bleed tangles. (Agents are already forbidden from `checkout`/`switch` outright — see Branch Discipline.)
 - **Branch naming `<type>/<slug>`**, type ∈ {`feat`,`fix`,`chore`,`docs`}. The worktree dir + DB container use the flat `<slug>`.
-- **Hot-file coordination.** Merge-magnet files — `apps/api/src/authz/cedar.schema.json`, `authz/actions.ts`, persona `*.cedar`, `apps/tenant-web/src/router.tsx`, `AppShell.tsx`, `apps/api/prisma/schema.prisma` — collide _semantically_ (test breaks) even when git merges cleanly. When two active streams must both touch one: serialize — land one, then `git fetch && git rebase origin/main` the other before continuing.
+- **Hot-file coordination.** Merge-magnet files — `apps/api/src/authz/cedar.schema.json`, `authz/actions.ts`, persona `*.cedar`, `apps/tenant-web/src/router.tsx`, `AppShell.tsx`, `apps/api/prisma/schema.prisma` — collide _semantically_ (test breaks) even when git merges cleanly. When two active streams must both touch one: serialize — land one, then `git fetch && git merge origin/main` the other before continuing.
 - **Tear down on merge.** `scripts/rm-worktree.sh <slug>` removes the worktree, its branch, and its DB. Then prune dangling branches and keep `main` synced.
 
 ### Landing work — canonical path
@@ -104,11 +108,11 @@ The cause of tangled work on this repo is multiplexing several features through 
    required checks are all deterministic, so this is the only thing that reads
    the diff for intent; it is a self-review, not an independent one, and says so.
 2. Open a PR for the branch: `gh pr create`.
-3. Enable auto-merge: `gh pr merge --auto --squash` (or `--merge`/`--rebase` per project convention). This enqueues the PR.
+3. Enable auto-merge: `gh pr merge --auto --squash` (or `--merge`/`--rebase` per project convention). This enqueues the PR. See "Merging" under Commits for when this needs approval.
 4. GitHub's native **merge queue** rebases each PR against the current tip of `main`, runs the required-check matrix, and merges serially. Multiple enqueued PRs are processed in order — no manual cross-session coordination needed. Note: rapid queue merges can still trigger the deploy-cancellation race described in project memory (`feedback_rapid_main_pushes_cancel_deploy.md`); if several PRs merge in quick succession, check `gh run list --workflow deploy.yml` and re-dispatch if a run was cancelled.
 5. "Merged" means the queue finished, not the instant `--auto` was set. The PR page shows queue position.
 
-**Agents do not run `git merge`, `git rebase`, or `git push origin main` themselves.** Those operations are forbidden by Branch Discipline. Drive the merge exclusively through `gh pr merge --auto` — this is a GitHub API call via the `gh` CLI, not a git push, and is explicitly permitted within these rules.
+**Changes reach `main` only through the merge queue.** Never run `git push origin main`, except in the break-glass case below. Use `gh pr merge --auto`, which is a GitHub API call rather than a git push.
 
 ### Direct push to `main` — break-glass only
 

@@ -15,7 +15,7 @@ Before writing any code, produce a plan containing:
 
 1. The task restated in your own words.
 2. A step-by-step implementation plan.
-3. Every file to be modified and every new file to be created.
+3. Every file to be modified and every new file to be created. Refactors may go beyond this list; see Scope Control in `workflow.md`.
 4. Potential side effects or risks.
 
 Wait for explicit developer approval before implementing anything.
@@ -30,6 +30,8 @@ For every feature, endpoint, or component being built:
 2. Run the tests and confirm they fail for the right reason (the implementation does not exist yet).
 3. Write the minimum implementation needed to make the tests pass.
 4. Refactor if necessary, keeping tests green throughout.
+
+**A bug fix begins with a failing test** that reproduces the bug. Confirm it fails because of the bug, then fix the code.
 
 **Plans and individual checklist items must reflect this order.** Each step in a plan that introduces new behavior must list the test file as the item to implement first, with the implementation item immediately following. Example:
 

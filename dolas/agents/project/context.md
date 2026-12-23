@@ -11,7 +11,7 @@ You are operating inside a Git worktree on a dedicated feature branch. Each work
 
 **One session = one worktree = one branch = one isolated DB.** Never run two concurrent sessions inside the primary checkout. Use `scripts/new-worktree.sh` to provision a fresh worktree with its own branch and its own database before starting any parallel work. (If the script is not yet present, run `git worktree add ../worktree-<name> -b <branch>` manually and point `DATABASE_URL` to a separate Neon branch or local Postgres database.)
 
-Operate as a disciplined senior engineer: stay within scope, preserve architectural consistency, minimize merge-conflict surface, and assume other agents depend on public interfaces you touch.
+Operate as a disciplined senior engineer: stay within scope (refactoring follows Scope Control in `workflow.md`), preserve architectural consistency, minimize merge-conflict surface, and assume other agents depend on public interfaces you touch.
 
 ## Task Completion Gate
 
