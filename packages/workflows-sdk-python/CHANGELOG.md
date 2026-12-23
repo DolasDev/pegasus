@@ -3,6 +3,12 @@
 All notable changes to `pegasus-workflows-sdk` are documented here. The project
 follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- `sdk_admin` keys can now read signed customer documents with
+  `pegasus-workflows documents signing-record` and `client.get_signing_record`. The API
+  changed, not the SDK, so this works on any version that has those calls.
+
 ## 0.78.0
 
 ### Added — warehouse maps

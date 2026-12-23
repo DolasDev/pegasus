@@ -139,6 +139,6 @@ export const ROLE_OPTIONS: readonly RoleOption[] = [
     name: 'sdk_admin',
     label: 'SDK Admin',
     description:
-      'Publish everything the SDK offers: workflows, integrations, feedback forms, warehouse maps, secrets. Can upload code that runs with workflow access.',
+      'Publish everything the SDK offers: workflows, integrations, feedback forms, warehouse maps, secrets. Can read signed customer documents, and upload code that runs with workflow access.',
   },
 ] as const
