@@ -2,9 +2,20 @@ import { Outlet, useRouterState } from '@tanstack/react-router'
 import { AppShell } from '@/components/AppShell'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 
-/** Routes that render without the AppShell sidebar/header. */
+/**
+ * Routes that render without the AppShell sidebar/header: the landing and
+ * sign-in pages, and the public token links (feedback form, crew link, customer
+ * portal), which people outside the company open with no login.
+ */
 function isShellFree(pathname: string): boolean {
-  return pathname === '/' || pathname === '/login' || pathname.startsWith('/login/')
+  return (
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname.startsWith('/login/') ||
+    pathname.startsWith('/f/') ||
+    pathname.startsWith('/c/') ||
+    pathname.startsWith('/portal/')
+  )
 }
 
 export function RootLayout() {

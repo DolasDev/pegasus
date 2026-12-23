@@ -551,6 +551,16 @@ survives). Regression coverage lives in `src/__tests__/AppShell.test.tsx` (mocks
 the unit test guards the match logic, not the reactivity — the preview-build check is the
 reactivity proof.
 
+## A new public (no-login) tenant-web route gets the staff sidebar unless you exempt it
+
+Hanging a route off `rootRoute` instead of `authLayout` removes the sign-in check, **not**
+the staff shell: `RootLayout` (`routes/__root.tsx`) wraps every path in `AppShell` except
+those `isShellFree` lists. `/f`, `/c` and `/portal` all shipped without being listed, so
+customers saw the staff sidebar and, on a phone, a card 70px wide. Page-level tests render
+the page alone and cannot see this. When adding a public route, add its prefix to
+`isShellFree` **and** to `isPublicPath` (`features/support/context.ts`, which keeps link
+tokens out of support threads), and add the path to `src/__tests__/RootLayout.test.tsx`.
+
 ## A CDK deploy silently wipes every tenant's SSO — CFN resets `SupportedIdentityProviders`
 
 Changing **any** property of the tenant `AWS::Cognito::UserPoolClient` in
