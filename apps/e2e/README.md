@@ -34,7 +34,7 @@ the loader at the top of `playwright.config.ts`.
   Core-flow tenant-web specs (`shell-nav`, `customers-list`, `quote-detail`,
   page objects in `tests/browser/pages/`) run wherever `WEB_URL` points at a
   served **e2e-mode** tenant-web build (see below). Feature specs that mock
-  their API (`move-chat`, `support`) run there too.
+  their API (`move-chat`, `support`, `warehouse-map`) run there too.
 
 ## Browser specs (local mode)
 
@@ -87,8 +87,8 @@ Full tagging rules: [REMOTE.md](./REMOTE.md).
 
 Both CI runs (`ci.yml` e2e job, `deploy.yml` `e2e-staging` job) run Playwright
 with a JSON reporter and fail if fewer than `E2E_MIN_EXECUTED_TESTS` tests
-actually executed (passed/flaky, i.e. not skipped) — floors are `33` (CI;
-actual is 35 = 30 API + 5 browser, so the guard also fires if the browser
+actually executed (passed/flaky, i.e. not skipped) — floors are `50` (CI;
+actual is 58 = 40 API + 18 browser, so the guard also fires if the browser
 specs silently skip) and `8` (staging gate), set as env vars at the top of
 each job. This catches the
 `E2E_SKIP` / missing-env false-positive class where the suite "passes" by

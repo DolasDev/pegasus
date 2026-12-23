@@ -65,8 +65,16 @@ function capIssues(issues: LayoutIssue[]): LayoutIssue[] {
   return kept
 }
 
+/**
+ * Coordinates closer than this are the same place, in any unit. Layouts in feet or metres have
+ * decimals, and adding those up leaves neighbouring bays a rounding error apart.
+ */
+export const TOUCHING = 1e-6
+
 function overlaps(a: Rect, b: Rect): boolean {
-  return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+  const crosses = (i: 0 | 1) =>
+    Math.min(a[i] + a[i + 2]!, b[i] + b[i + 2]!) - Math.max(a[i], b[i]) > TOUCHING
+  return crosses(0) && crosses(1)
 }
 
 function boundsOf(rects: readonly Rect[]): Rect {

@@ -168,6 +168,11 @@ hold no permit entries), and `apps/e2e/tests/api/authz-smoke.spec.ts` covers
 neither those routes nor the dispatch roles. Where an authz-smoke pin _does_
 exist, it must move in the same PR — that suite runs only after merge.
 
+**Capability gates: pick the direction it fails.** `usePermissions().hasCapability` fails open, so a
+feature every tenant has isn't hidden while an older API is live. For a feature most tenants don't
+have, use `isCapabilityOn` (or `capabilityOn` on an `AppShell` nav item): only an explicit `true`
+shows it. The Warehouse entry is the example.
+
 ## Password Fields (`PasswordInput`)
 
 Every password field should be a `PasswordInput`, never a bare `type="password"` input — it carries the show/hide eye toggle, the right-padding that keeps text clear of the icon, and the `aria-label`/`aria-pressed` wiring. The toggle is `type="button"` so it never submits the surrounding form, and each instance owns its own visibility so a "new / confirm" pair reveals independently.

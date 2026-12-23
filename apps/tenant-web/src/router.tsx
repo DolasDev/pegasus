@@ -34,6 +34,7 @@ import { CustomersPage } from '@/routes/customers.index'
 import { CustomerDetailPage } from '@/routes/customers.$customerId'
 import { DispatchPage } from '@/routes/dispatch.index'
 import { InvoicesPage } from '@/routes/invoices.index'
+import { WarehousePage } from '@/routes/warehouse'
 import { ReportingPage } from '@/routes/reporting'
 import { ReportingEditPage } from '@/routes/reporting.edit'
 import { IntegrationsIndexPage } from '@/routes/integrations.index'
@@ -281,6 +282,19 @@ const invoicesRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/invoices',
   component: InvoicesPage,
+})
+
+// The warehouse map. No role guard, like Reporting: `warehouse_map:read` and the
+// `warehouseMap` capability hide the nav entry, Cedar guards the API, and the
+// page explains itself when there is no map or no access.
+const warehouseRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: '/warehouse',
+  component: WarehousePage,
+  // ?map=<key> links to one warehouse. An unknown key falls back to the first.
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search['map'] === 'string' ? { map: search['map'] } : {}),
+  }),
 })
 
 // Reporting deliberately carries NO requireRole guard. The action is granted to
@@ -678,6 +692,7 @@ const routeTree = rootRoute.addChildren([
     customersDetailRoute,
     dispatchRoute,
     invoicesRoute,
+    warehouseRoute,
     reportingRoute,
     reportingNewRoute,
     reportingEditRoute,

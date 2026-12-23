@@ -75,6 +75,7 @@ vi.mock('@/auth/permissions', () => ({
     permissions: new Set<string>(),
     roles: mockPermissions.roles,
     hasCapability: (c: string) => mockPermissions.capabilities?.[c] !== false,
+    isCapabilityOn: (c: string) => mockPermissions.capabilities?.[c] === true,
   }),
 }))
 
@@ -594,5 +595,35 @@ describe('AppShell — read-only Automations nav', () => {
     mockPermissions = { isLoading: false, roles }
     renderShell()
     expect(workflowsLink()).toBeNull()
+  })
+})
+
+describe('AppShell — Warehouse nav visibility', () => {
+  const renderNav = (over: Partial<typeof mockPermissions>) => {
+    mockPermissions = { isLoading: false, roles: ['warehouse'], ...over }
+    render(
+      <AppShell>
+        <div />
+      </AppShell>,
+    )
+    return screen.queryByRole('link', { name: 'Warehouse' })
+  }
+
+  it('shows once the tenant has a published map', () => {
+    expect(renderNav({ capabilities: { warehouseMap: true } })).toHaveAttribute(
+      'href',
+      '/warehouse',
+    )
+  })
+
+  it('stays hidden when there is no map, or an older API sends no flag', () => {
+    expect(renderNav({ capabilities: { warehouseMap: false } })).toBeNull()
+    expect(renderNav({ capabilities: {} })).toBeNull()
+  })
+
+  it('stays hidden without warehouse_map:read', () => {
+    expect(
+      renderNav({ capabilities: { warehouseMap: true }, denied: ['warehouse_map:read'] }),
+    ).toBeNull()
   })
 })

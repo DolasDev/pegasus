@@ -26,6 +26,7 @@ import {
   ChevronRight,
   ChevronDown,
   Sparkles,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
@@ -184,6 +185,18 @@ const NAV_ITEMS = [
     // 422 without a `mssqlConnectionString`. Hide the whole section on tenants
     // that have no legacy DB — see `hasCapability` (fails open on absence).
     capability: 'longhaul' as const,
+  },
+  {
+    // The warehouse map (plans/*/warehouse-map.md): only for tenants that have
+    // published one, so the capability must be an explicit `true`.
+    to: '/warehouse' as const,
+    label: 'Warehouse',
+    icon: Warehouse,
+    exact: false,
+    roles: null,
+    permission: 'warehouse_map:read' as const,
+    capabilityOn: 'warehouseMap' as const,
+    children: null,
   },
   {
     // Read-only mapping/ruleset viewer for published integrations. Shown to the
@@ -517,10 +530,12 @@ export function AppShell({ children }: AppShellProps) {
         // (only Operations today) is hidden when the tenant lacks it, even for
         // an admin. `hasCapability` fails open, so untagged items are unaffected.
         const capOk = !('capability' in item) || perms.hasCapability(item.capability)
+        // The fail-closed variant, for a feature most tenants don't have (Warehouse).
+        const onOk = !('capabilityOn' in item) || perms.isCapabilityOn(item.capabilityOn)
         // Permission gate, for items whose audience is a permission rather than
         // a role list (Reporting). Untagged items are unaffected.
         const permOk = !('permission' in item) || perms.has(item.permission)
-        return roleOk && capOk && permOk
+        return roleOk && capOk && onOk && permOk
       })
   const visibleSettingsItems = perms.isLoading
     ? []
