@@ -238,7 +238,7 @@ a {
 }
 
 .hero-inner {
-  padding-block: clamp(60px, 11vw, 120px);
+  padding-block: clamp(48px, 7vw, 76px) clamp(36px, 5vw, 52px);
   max-width: 46rem;
   margin-inline: auto;
   text-align: center;
@@ -328,6 +328,90 @@ h3 {
 }
 
 .card p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 0.96rem;
+}
+
+.card-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+/* ── Videos ─────────────────────────────────────────────────────────── */
+
+/*
+ * The CSP allows no JavaScript, so these are the browser's own player. The play
+ * button is part of each poster image, which disappears once the video starts.
+ */
+.video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0b1425;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* Keep videos clear of the sticky header when a link jumps to them. */
+.tour,
+#driver-app,
+#watch-reporting,
+#watch-automation {
+  scroll-margin-top: 90px;
+}
+
+/* The header wraps onto three rows on a phone. */
+@media (max-width: 40rem) {
+  .tour,
+  #driver-app,
+  #watch-reporting,
+  #watch-automation {
+    scroll-margin-top: 184px;
+  }
+}
+
+.tour {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding-bottom: clamp(48px, 8vw, 88px);
+}
+
+.tour figcaption {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--fg-muted);
+}
+
+.feature {
+  display: grid;
+  gap: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+
+@media (min-width: 56rem) {
+  .feature {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.video-pair {
+  margin-top: 40px;
+  display: grid;
+  gap: 32px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+.video-pair h3 {
+  margin-top: 18px;
+}
+
+.video-pair p {
   margin: 0;
   color: var(--fg-muted);
   font-size: 0.96rem;
