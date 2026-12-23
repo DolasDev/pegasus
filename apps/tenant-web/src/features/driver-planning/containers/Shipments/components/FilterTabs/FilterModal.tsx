@@ -66,10 +66,10 @@ const FilterModal: React.FC<FilterModalProps> = ({ modalIsOpen, closeModal }: Fi
   const deleteSelectedFilter = async () => {
     try {
       await dispatch(deleteShipmentFilter(selectedFilter?.id))
-      console.log('Succesfully deleted filter')
+      console.log('Successfully deleted filter')
       setShowSnackbar({
         show: true,
-        message: 'Succesfully deleted filter',
+        message: 'Successfully deleted filter',
         type: 'success',
       })
     } catch (e) {

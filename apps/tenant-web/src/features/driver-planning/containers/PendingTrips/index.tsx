@@ -245,10 +245,10 @@ const PendingTripsInternal = (_props: any) => {
   const saveTrip = async (trip: any) => {
     try {
       await dispatch(saveTripAction(trip) as any)
-      console.log('Succesfully saved trip')
+      console.log('Successfully saved trip')
       setShowSnackbar({
         show: true,
-        message: 'Succesfully saved trip',
+        message: 'Successfully saved trip',
         type: 'success',
       })
     } catch (e: any) {

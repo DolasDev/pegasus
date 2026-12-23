@@ -76,7 +76,7 @@ save an update, which is how you exercise both paths in one session.
   trip?"** dialog and _returns without saving_ — click "Save without recording"
   to let the save through. Its overlay also swallows clicks, and `saveDisabled`
   stays true while it is open, so a missed dialog silently kills every later save.
-- Wait for the "Succesfully saved trip" snackbar to hide between saves; it
+- Wait for the "Successfully saved trip" snackbar to hide between saves; it
   intercepts pointer events. `click({ force: true })` for good measure.
 - Drivers from the list carry `driver_id` and **no `id`** — mirror that exactly
   in stubs, or you will reproduce the bug that `id`-shaped fixtures hid.
