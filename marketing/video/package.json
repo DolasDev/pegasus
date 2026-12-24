@@ -1,0 +1,27 @@
+{
+  "name": "pegasus-marketing-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "capture": "node capture/capture.mjs",
+    "stills": "node capture/stills.mjs",
+    "typecheck": "tsc --noEmit",
+    "sheet": "node capture/sheet.mjs",
+    "capture:web": "for f in capture/web/*.mjs; do case $f in *office*|*longhaul*) ;; *) node $f || exit 1 ;; esac; done",
+    "render": "node capture/render.mjs",
+    "site": "node capture/site.mjs"
+  },
+  "dependencies": {
+    "@fontsource/noto-color-emoji": "5.3.4",
+    "@fontsource/roboto": "5.3.1",
+    "@remotion/cli": "4.0.551",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "7.1.2"
+  }
+}
