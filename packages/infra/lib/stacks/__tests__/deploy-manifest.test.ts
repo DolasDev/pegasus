@@ -4,11 +4,14 @@
  * without updating the manifest will fail CI with an exact set diff.
  *
  * Runs in the infra vitest suite (lib/**\/__tests__\/**\/*.test.ts).
- * `cdk ls` is called 3× (dev / staging / prod) via execSync.
+ * `cdk ls` is called 3× (dev / staging / prod) via execSync, plus once with
+ * dependencies for the staging E2E gate check at the bottom.
  */
 
 import { execSync } from 'node:child_process'
-import { describe, test, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { beforeAll, describe, test, expect } from 'vitest'
 import manifest from '../../../../../.github/deploy-manifest.json'
 
 type EnvName = 'dev' | 'staging' | 'prod'
@@ -75,5 +78,54 @@ describe('deploy-manifest.json drift guard', () => {
     },
     // cdk ls synthesises the full app — give it generous time per env.
     120_000,
+  )
+})
+
+/** A stack from `cdk ls --show-dependencies --json`; ids look like "PegasusStaging-ApiStack (pegasus-staging-api)". */
+type StackNode = { id: string; dependencies: StackNode[] }
+
+/**
+ * deploy.yml's staging E2E gate reads the CDK outputs file, and `cdk deploy
+ * <subset>` writes outputs only for the named stacks and their dependencies.
+ * So whichever single component changed, the staging deploy must still reach
+ * every stack the gate reads, or the gate fails and prod is skipped.
+ */
+describe('staging E2E gate outputs', () => {
+  const infraDir = resolve(__dirname, '../../..')
+  const workflow = readFileSync(resolve(infraDir, '../../.github/workflows/deploy.yml'), 'utf8')
+  const gateStacks = [
+    ...new Set(
+      [...workflow.matchAll(/\["(pegasus-staging-[a-z0-9-]+)"\]/g)].map((m) => m[1] ?? ''),
+    ),
+  ]
+  const outputStacks = new Map<string, string[]>()
+  const collect = (node: StackNode): string[] => {
+    const name = /\(([^)]+)\)/.exec(node.id)?.[1] ?? node.id
+    return [name, ...node.dependencies.flatMap(collect)]
+  }
+
+  beforeAll(() => {
+    const raw = execSync(
+      'npx cdk ls -c env=staging --app "npx tsx bin/app.ts" --show-dependencies --json',
+      { cwd: infraDir, encoding: 'utf8' },
+    )
+    for (const node of JSON.parse(raw) as StackNode[]) {
+      const suffix = (node.id.split(' ')[0] ?? '').replace(/^PegasusStaging-/, '')
+      outputStacks.set(suffix, collect(node))
+    }
+  }, 120_000)
+
+  test('finds the stacks the gate reads', () => {
+    expect(gateStacks).toContain('pegasus-staging-api')
+    expect(gateStacks).toContain('pegasus-staging-frontend')
+  })
+
+  test.each(Object.entries(manifest.components))(
+    'a staging deploy of only %s writes every output the gate reads',
+    (_name, component) => {
+      const deployed = [...component.stacks, ...manifest.envExtraStacks.staging]
+      const written = new Set(deployed.flatMap((s) => outputStacks.get(s) ?? []))
+      expect(gateStacks.filter((s) => !written.has(s))).toEqual([])
+    },
   )
 })

@@ -2549,6 +2549,12 @@ The api deps are now built on every deploy. Before #761 no deploy had been compa
 nothing had exercised that path. The site still went live because the next deploy (#710) ran
 `--all`.
 
+**Second half, #1093 (run 51456017589, 2026-12-23):** the next company-web-only push got past the
+bundle, then failed the staging E2E gate with `API_URL missing`. `cdk deploy <subset>` writes outputs
+only for the named stacks and their dependencies, and nothing in that subset reached ApiStack. It is
+now in `envExtraStacks.staging`, and `deploy-manifest.test.ts` checks every component on its own
+against the stacks the gate reads.
+
 ## A RingCentral MMS is `type: 'SMS'` — filtering on type never excludes it
 
 **Symptom (prod 2026-09-25):** picture messages reached on-prem as their caption only; the image was

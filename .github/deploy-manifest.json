@@ -34,7 +34,7 @@
     ".github/deploy-manifest.json",
     "package-lock.json"
   ],
-  "envExtraStacks": { "staging": ["E2EStagingRoleStack"] },
+  "envExtraStacks": { "staging": ["E2EStagingRoleStack", "ApiStack"] },
   "envConditionalStacks": {
     "CompanySiteStack": ["staging", "prod"],
     "TemporalWorkerStack": ["staging", "prod"],
