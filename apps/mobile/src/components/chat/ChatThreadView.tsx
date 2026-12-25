@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -8,17 +8,18 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { ApiError } from '@pegasus/api-http'
-import { MAX_CHAT_BODY_LENGTH, splitMentions } from '@pegasus/domain'
+import { splitMentions } from '@pegasus/domain'
 import { useChat } from '../../chat/ChatContext'
 import { useChatThread } from '../../chat/useChatThread'
 import type { PendingMessage } from '../../chat/thread-state'
 import { dayKey, dayLabel, formatClock, initials } from '../../chat/format'
 import type { ChatMessage, RoomKey } from '../../services/chatService'
 import { borderRadius, colors, fontSize, spacing } from '../../theme/colors'
+import { LocalFiles, MessageAttachments } from './Attachments'
+import { Composer } from './Composer'
 
 // ---------------------------------------------------------------------------
 // One conversation (a move's, or the driver's Dispatch room), laid out like a
@@ -82,19 +83,11 @@ export function ChatThreadView({ room }: { room: RoomKey }) {
   const { myUserId, refreshInbox } = useChat()
   const thread = useChatThread(room, myUserId, () => void refreshInbox())
   const { state } = thread
-  const [draft, setDraft] = useState('')
 
   const rows = useMemo(
     () => buildRows(state.messages, state.pending, myUserId),
     [state.messages, state.pending, myUserId],
   )
-
-  const submit = () => {
-    const body = draft.trim()
-    if (!body) return
-    thread.send(body)
-    setDraft('')
-  }
 
   const confirmDelete = (m: ChatMessage) => {
     Alert.alert('Delete message?', 'It will show as deleted for everyone.', [
@@ -176,27 +169,7 @@ export function ChatThreadView({ room }: { room: RoomKey }) {
         />
       )}
 
-      <View style={styles.composer}>
-        <TextInput
-          style={styles.input}
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Message"
-          placeholderTextColor={colors.textDisabled}
-          multiline
-          maxLength={MAX_CHAT_BODY_LENGTH}
-          accessibilityLabel="Message"
-        />
-        <Pressable
-          style={[styles.send, !draft.trim() && styles.sendDisabled]}
-          onPress={submit}
-          disabled={!draft.trim()}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-        >
-          <Text style={styles.sendText}>Send</Text>
-        </Pressable>
-      </View>
+      <Composer onSend={thread.send} />
     </KeyboardAvoidingView>
   )
 }
@@ -247,7 +220,10 @@ function MessageBubble({
         {deleted ? (
           <Text style={[styles.deleted, mine && styles.bodyMine]}>Message deleted</Text>
         ) : (
-          <Body body={message.body as string} mine={mine} />
+          <>
+            <MessageAttachments files={message.attachments ?? []} onLongPress={onLongPress} />
+            {message.bodyIsPlaceholder ? null : <Body body={message.body as string} mine={mine} />}
+          </>
         )}
         <Text style={[styles.time, mine && styles.timeMine]}>{formatClock(message.createdAt)}</Text>
       </Pressable>
@@ -274,7 +250,8 @@ function PendingBubble({
     <View style={[styles.row, styles.rowMine]}>
       <View style={styles.pendingWrap}>
         <View style={[styles.bubble, styles.bubbleMine, styles.bubblePending]}>
-          <Body body={pending.body} mine />
+          <LocalFiles files={pending.files ?? []} />
+          {pending.body ? <Body body={pending.body} mine /> : null}
         </View>
         <View style={styles.pendingActions}>
           <Text style={[styles.pendingLabel, pending.status === 'failed' && styles.failed]}>
@@ -359,34 +336,4 @@ const styles = StyleSheet.create({
   pendingLabel: { fontSize: fontSize.small, color: colors.textSecondary },
   failed: { color: colors.error },
   action: { fontSize: fontSize.small, fontWeight: '700', color: colors.info },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
-    padding: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  input: {
-    flex: 1,
-    minHeight: 48,
-    maxHeight: 140,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderDark,
-    borderRadius: borderRadius.xl,
-    fontSize: fontSize.large,
-    color: colors.textPrimary,
-  },
-  send: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: borderRadius.xl,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-  },
-  sendDisabled: { opacity: 0.4 },
-  sendText: { color: colors.textLight, fontSize: fontSize.large, fontWeight: '700' },
 })

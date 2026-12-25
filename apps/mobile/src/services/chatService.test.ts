@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy'
 import { ChatService } from './chatService'
 
 const mockFetch = jest.fn()
@@ -27,6 +28,29 @@ describe('ChatService', () => {
     )
     await ChatService.getMessages({ entityType: 'shipment', entityId: '4242' })
     expect(mockFetch).toHaveBeenLastCalledWith('/api/v1/chat/rooms/shipment/4242/messages')
+  })
+
+  it('uploads a file straight to storage with exactly the signed headers', async () => {
+    const put = FileSystem.uploadAsync as jest.Mock
+    const room = { entityType: 'shipment' as const, entityId: '4242' }
+    const file = { filename: 'a.jpg', mimeType: 'image/jpeg', sizeBytes: 5, key: 'k', path: 'x' }
+    mockFetch.mockResolvedValue({ uploadId: 'up-1', uploadUrl: 'https://s3.test/up-1' })
+    expect(await ChatService.uploadAttachment(room, file, 'file:///a')).toBe('up-1')
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/v1/chat/rooms/shipment/4242/attachments/upload-url',
+      {
+        method: 'POST',
+        body: JSON.stringify({ filename: 'a.jpg', mimeType: 'image/jpeg', sizeBytes: 5 }),
+      },
+    )
+    expect(put).toHaveBeenCalledWith('https://s3.test/up-1', 'file:///a', {
+      httpMethod: 'PUT',
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: { 'Content-Type': 'image/jpeg' },
+    })
+
+    put.mockResolvedValueOnce({ status: 403, body: '' })
+    await expect(ChatService.uploadAttachment(room, file, 'file:///a')).rejects.toThrow('403')
   })
 
   it('posts with the clientMessageId the API dedupes on', async () => {

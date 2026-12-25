@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy'
 import { getApiClient } from '../api/client'
 import type { DriverMapping } from '../types/longhaul'
 
@@ -26,11 +27,31 @@ export const driverRoom = (userId: string): RoomKey => ({ entityType: 'driver', 
 export const sameRoom = (a: RoomKey, b: RoomKey): boolean =>
   a.entityType === b.entityType && a.entityId === b.entityId
 
+export type ChatAttachment = {
+  id: string
+  filename: string
+  mimeType: string
+  sizeBytes: number
+  /** `image` has a thumbnail; anything else is a file to open. */
+  kind: 'image' | 'file'
+}
+
+export type ChatAttachmentVariant = 'thumb' | 'web' | 'original'
+
+export type ChatAttachmentUrl = {
+  /** null when that copy doesn't exist (yet): see `variantStatus`. */
+  url: string | null
+  variantStatus?: 'pending' | 'unavailable'
+}
+
 export type ChatMessage = {
   id: string
   clientMessageId: string
   /** null once deleted. */
   body: string | null
+  /** True when only files were sent: `body` stands in for them ("2 photos"). */
+  bodyIsPlaceholder?: boolean
+  attachments?: ChatAttachment[]
   author: { id: string; name: string }
   mentionedUserIds: string[]
   createdAt: string
@@ -117,12 +138,51 @@ export class ChatService {
   /** Idempotent on `clientMessageId`: a replay returns the row already stored. */
   static postMessage(
     room: RoomKey,
-    input: { clientMessageId: string; body: string },
+    input: { clientMessageId: string; body: string; attachmentUploadIds?: string[] },
   ): Promise<ChatMessage> {
     return getApiClient().fetch<ChatMessage>(`${roomPath(room)}/messages`, {
       method: 'POST',
       body: JSON.stringify(input),
     })
+  }
+
+  /**
+   * Puts one file in S3 and returns the upload id to name in the message. The
+   * signed URL fixes the type and length, so `sizeBytes` must be the file's
+   * real size; it carries its own authorization, so no token is sent.
+   */
+  static async uploadAttachment(
+    room: RoomKey,
+    file: { filename: string; mimeType: string; sizeBytes: number },
+    uri: string,
+  ): Promise<string> {
+    const { uploadId, uploadUrl } = await getApiClient().fetch<{
+      uploadId: string
+      uploadUrl: string
+    }>(`${roomPath(room)}/attachments/upload-url`, {
+      method: 'POST',
+      body: JSON.stringify({
+        filename: file.filename,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+      }),
+    })
+    const put = await FileSystem.uploadAsync(uploadUrl, uri, {
+      httpMethod: 'PUT',
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: { 'Content-Type': file.mimeType },
+    })
+    if (put.status < 200 || put.status >= 300) {
+      throw new Error(`Upload failed (storage returned ${put.status})`)
+    }
+    return uploadId
+  }
+
+  /** A URL for one copy of a file. It works for about 5 minutes. */
+  static getAttachmentUrl(id: string, variant: ChatAttachmentVariant): Promise<ChatAttachmentUrl> {
+    return getApiClient().fetch<ChatAttachmentUrl>(
+      `/api/v1/chat/attachments/${encodeURIComponent(id)}/url?variant=${variant}`,
+    )
   }
 
   static markRead(room: RoomKey, at: string): Promise<{ lastReadAt: string | null }> {

@@ -569,6 +569,11 @@ The customer portal signs a generated document without a third-party signing ser
 - **A files-only message stores an empty body**; the API fills in "Photo", "3 photos" or the filename and sets
   `bodyIsPlaceholder`, so app builds that don't know attachments never show an empty bubble.
 - Limits: 10 files, 25 MB each, an explicit type list (`image/` would admit SVG, `text/` HTML). Plan: `plans/*/chat-files.md`.
+- **Driver app: Android has the `CAMERA` permission** (Steve, 2026-12-22), asked for only by Take photo in chat.
+- **Driver app: the GPS position is removed from every image sent in chat** (Steve, 2026-12-25), so the privacy page's "no
+  location" stays true. A photo it can't be removed from isn't sent. Not covered: photos sent from the web app.
+- **Driver app: a queued message whose upload fails doesn't hold back the texts behind it**, so messages sent on a weak
+  signal can arrive out of order. Text-only messages still go in order.
 
 ## `PRINCIPLES.md` governs; the specific Pegasus rule wins (Steve, 2026-12-23)
 
