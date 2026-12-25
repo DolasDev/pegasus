@@ -266,6 +266,13 @@ describe('CompanySiteStack — demo request form', () => {
     expect(actions.sort()).toEqual(['s3:ListBucket', 's3:PutObject'])
   })
 
+  it('cannot use up the concurrency the product API shares', () => {
+    synth().hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ DEMO_REQUESTS_BUCKET: Match.anyValue() }) },
+      ReservedConcurrentExecutions: 5,
+    })
+  })
+
   it('alarms on failed and crashed requests', () => {
     const template = synth()
     template.resourceCountIs('AWS::CloudWatch::Alarm', 2)

@@ -190,14 +190,17 @@ function handler(event) {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     })
 
-    // No reserved concurrency: its throttles would set off the account-wide
-    // Lambda Throttles alarm. The handler's daily cap bounds a flood instead.
     const requestFunction = new nodejs.NodejsFunction(this, 'DemoRequestFunction', {
       runtime: lambda.Runtime.NODEJS_24_X,
       entry: path.join(__dirname, '../../../../apps/api/src/lambda-demo-request.ts'),
       handler: 'handler',
       memorySize: 256,
       timeout: cdk.Duration.seconds(15),
+      // The URL is public and has no throttle of its own; without this a flood
+      // could use up the concurrency the product API shares. The handler's daily
+      // cap bounds email and storage, not calls. Throttles here set off the
+      // account-wide Throttles alarm, which is wanted: they mean a flood.
+      reservedConcurrentExecutions: 5,
       logGroup: requestLogs,
       environment: {
         NODE_ENV: 'production',
@@ -240,7 +243,7 @@ function handler(event) {
 
     // Public on purpose. CloudFront's signed access to a function URL needs the
     // browser to send a hash of a POST body, which a form without JavaScript
-    // cannot do. Going round CloudFront gains nothing: same handler, same cap.
+    // cannot do. Going round CloudFront gains nothing: same handler, same limits.
     const requestUrl = requestFunction.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
     })

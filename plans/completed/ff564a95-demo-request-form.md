@@ -45,10 +45,10 @@ A plain-text email in one fixed inbox with the visitor's details. Pressing Reply
 
 ### Spam and abuse
 
-- Hidden trap field, hidden by a class in `styles.css` (inline styles are blocked). Filled in: show thanks, save and send nothing.
+- Hidden trap field, hidden by a class in `styles.css` (inline styles are blocked). Filled in: show the error page (it has our email address, in case autofill ever fills it for a real person), save and send nothing.
 - **Hard cap of 50 requests a day**, by the numbered keys. Over it: error page with the email address, plus one alarm. This matters because the form shares its sending account with customer portal sign-in codes.
 - Length limits on every field, body size limit, and line breaks stripped from anything reaching Subject or Reply-To.
-- No reserved concurrency: throttles would set off the account-wide Lambda alarm.
+- At most 5 copies of the function run at once, so a flood can't slow the product. (Changed while building: throttles setting off the account-wide alarm is what we want here.)
 - Logs carry a request id and outcome, never the visitor's details.
 
 ## Files

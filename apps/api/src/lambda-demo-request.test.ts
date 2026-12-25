@@ -43,7 +43,7 @@ const VALID = {
   email: 'pat@example.com',
   phone: '',
   message: '',
-  website: '',
+  reference: '',
 }
 
 function post(fields: Record<string, string>, base64 = true): LambdaFunctionURLEvent {
@@ -150,9 +150,9 @@ describe('demo request — refused', () => {
     expect(log.error).not.toHaveBeenCalled()
   })
 
-  it('thanks a bot that fills the trap field, and does nothing', async () => {
-    const bot = { ...VALID, website: 'http://spam.example' }
-    expect((await submit(bot)).location).toBe('/thanks.html')
+  it('saves and sends nothing when the trap field is filled', async () => {
+    const bot = { ...VALID, reference: 'http://spam.example' }
+    expect((await submit(bot)).location).toBe('/demo-error.html')
     expect(s3Send).not.toHaveBeenCalled()
     expect(sesSend).not.toHaveBeenCalled()
   })

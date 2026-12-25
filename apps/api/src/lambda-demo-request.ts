@@ -9,8 +9,9 @@
 // A request is saved first, then emailed. One S3 write does both the saving and
 // the daily cap: requests take numbered slots (requests/<day>/<nn>.json) and
 // the put is refused if the slot is taken, so a day can never hold more than
-// DAILY_CAP. The cap is what bounds a flood, because the function URL is public
-// and the email shares its SES account with the customer portal's sign-in codes.
+// DAILY_CAP. The function URL is public and the email shares its SES account with
+// the customer portal's sign-in codes, so the cap bounds a flood's email and
+// storage; the stack's reserved concurrency bounds its calls.
 //
 // ERROR lines are alarmed on (CompanySiteStack). Never log what a visitor typed.
 // ---------------------------------------------------------------------------
@@ -30,7 +31,7 @@ export const DAILY_CAP = 50
 /** Room for every field at its limit, percent-encoded. */
 export const MAX_BODY_BYTES = 32 * 1024
 /** The hidden field people never see. Matches apps/company-web/index.html. */
-export const TRAP_FIELD = 'website'
+export const TRAP_FIELD = 'reference'
 
 const THANKS = '/thanks.html'
 const FAILED = '/demo-error.html'
@@ -142,8 +143,10 @@ export async function handler(event: LambdaFunctionURLEvent): Promise<LambdaFunc
 
   const form = new URLSearchParams(raw.toString('utf8'))
   if (form.get(TRAP_FIELD)) {
+    // Not "thanks": if autofill ever fills it for a real person, the error page
+    // still gives them our email address. A bot doesn't read either.
     logger.info('Demo request dropped', { id, reason: 'trap' })
-    return redirect(THANKS)
+    return redirect(FAILED)
   }
 
   const parsed = DemoRequest.safeParse({
