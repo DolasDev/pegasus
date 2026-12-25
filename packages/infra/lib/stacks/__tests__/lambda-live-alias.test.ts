@@ -27,7 +27,7 @@ import * as path from 'node:path'
 import * as cdk from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import * as lambda from 'aws-cdk-lib/aws-lambda'
-import { liveAlias } from '../../live-alias'
+import { LIVE_ALIAS_NAME, liveAlias } from '../../live-alias'
 
 type Json = unknown
 type Resources = Record<string, { Type: string; Properties?: Record<string, Json> }>
@@ -93,7 +93,8 @@ function invokerSlots(id: string, r: Resources[string]): [string, Json][] {
     case 'Custom::S3BucketNotifications':
       return [[id, p['NotificationConfiguration']]]
     case 'AWS::Lambda::Url':
-      return [[id, p['TargetFunctionArn']]]
+      // A URL names the function here even on an alias; Qualifier picks the alias.
+      return p['Qualifier'] === LIVE_ALIAS_NAME ? [] : [[id, p['TargetFunctionArn']]]
     case 'AWS::Lambda::Function': {
       const vars = ((p['Environment'] as { Variables?: Record<string, Json> } | undefined)
         ?.Variables ?? {}) as Record<string, Json>

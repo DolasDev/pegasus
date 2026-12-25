@@ -14,6 +14,7 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs'
 import * as sns from 'aws-cdk-lib/aws-sns'
 import { type Construct } from 'constructs'
+import { liveAlias } from '../live-alias'
 
 // SSM parameters published by dolas-infra's PegasusCompanyDnsStack into the
 // Pegasus prod account. Read at deploy time when attachCustomDomain is set.
@@ -244,7 +245,7 @@ function handler(event) {
     // Public on purpose. CloudFront's signed access to a function URL needs the
     // browser to send a hash of a POST body, which a form without JavaScript
     // cannot do. Going round CloudFront gains nothing: same handler, same limits.
-    const requestUrl = requestFunction.addFunctionUrl({
+    const requestUrl = liveAlias(requestFunction).addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
     })
 
