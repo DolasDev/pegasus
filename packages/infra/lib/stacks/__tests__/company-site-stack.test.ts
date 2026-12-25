@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import * as cdk from 'aws-cdk-lib'
 import { Template, Match } from 'aws-cdk-lib/assertions'
-import { CompanySiteStack } from '../company-site-stack'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { CompanySiteStack, DEMO_REQUEST_PATH } from '../company-site-stack'
 
 /**
  * Minimal shapes for the synthesised resources these tests read. `any` is
@@ -36,10 +38,15 @@ interface FunctionResource {
 }
 
 function synth(attachCustomDomain = false) {
-  const app = new cdk.App()
+  const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } })
   const stack = new CompanySiteStack(app, 'TestCompanySite', {
     env: { account: '123456789012', region: 'us-east-1' },
     attachCustomDomain,
+    demoRequest: {
+      fromAddress: 'no-reply@site.example',
+      toAddress: 'inbox@site.example',
+      configurationSet: 'test-set',
+    },
   })
   return Template.fromStack(stack)
 }
@@ -145,6 +152,7 @@ describe('CompanySiteStack — distribution', () => {
         .ContentSecurityPolicy
     expect(csp).toContain("script-src 'none'")
     expect(csp).toContain("frame-ancestors 'none'")
+    expect(csp).toContain("form-action 'self'")
   })
 
   it('uploads the site and invalidates the distribution', () => {
@@ -194,5 +202,78 @@ describe('CompanySiteStack — custom domain', () => {
       'AWS::CloudFront::Distribution',
     )
     expect(distribution?.Properties.DistributionConfig.Aliases).toHaveLength(2)
+  })
+})
+
+interface PolicyResource {
+  Properties: {
+    PolicyDocument: { Statement: { Action: string | string[]; Condition?: unknown }[] }
+  }
+}
+
+describe('CompanySiteStack — demo request form', () => {
+  it('routes the form to its function, uncached, without the viewer Host header', () => {
+    synth().hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        CacheBehaviors: [
+          Match.objectLike({
+            PathPattern: DEMO_REQUEST_PATH,
+            AllowedMethods: Match.arrayWith(['POST']),
+            CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad', // CachingDisabled
+            OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac', // AllViewerExceptHostHeader
+            ViewerProtocolPolicy: 'https-only',
+          }),
+        ],
+      }),
+    })
+  })
+
+  it('posts to that path, as the static page does', () => {
+    const page = readFileSync(
+      resolve(__dirname, '../../../../../apps/company-web/index.html'),
+      'utf8',
+    )
+    expect(page).toMatch(new RegExp(`<form[^>]*action="${DEMO_REQUEST_PATH}"[^>]*>`))
+    expect(page).toMatch(/<form[^>]*method="post"[^>]*>/)
+  })
+
+  it('keeps requests private and deletes them after the promised 90 days', () => {
+    synth().hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 90 })] },
+      PublicAccessBlockConfiguration: Match.objectLike({ RestrictPublicBuckets: true }),
+    })
+  })
+
+  it('may only email our inbox, from our address, and may not read requests back', () => {
+    const template = synth()
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: Match.objectLike({
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: 'ses:SendEmail',
+            Condition: {
+              StringEquals: { 'ses:FromAddress': 'no-reply@site.example' },
+              'ForAllValues:StringEquals': { 'ses:Recipients': ['inbox@site.example'] },
+            },
+          }),
+        ]),
+      }),
+    })
+    const actions = resourcesOf<PolicyResource>(template, 'AWS::IAM::Policy')
+      .flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+      .filter((statement) => JSON.stringify(statement).includes('DemoRequestsBucket'))
+      .flatMap((statement) => statement.Action)
+    expect(actions.sort()).toEqual(['s3:ListBucket', 's3:PutObject'])
+  })
+
+  it('alarms on failed and crashed requests', () => {
+    const template = synth()
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2)
+    template.allResourcesProperties('AWS::CloudWatch::Alarm', {
+      AlarmActions: [Match.anyValue()],
+    })
+    template.hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: '{ $.level = "ERROR" }',
+    })
   })
 })

@@ -56,11 +56,7 @@
             logistics companies that have outgrown paper, whiteboards and disconnected tools.
           </p>
           <div class="cta-row">
-            <a
-              class="btn btn-lg"
-              href="mailto:admin@dolas.dev?subject=Pegasus%20Move%20Manager%20—%20request%20a%20demo"
-              >Request a demo</a
-            >
+            <a class="btn btn-lg" href="#demo">Request a demo</a>
             <a class="btn btn-lg btn-ghost" href="#tour">See the platform</a>
           </div>
         </div>
@@ -368,13 +364,57 @@
               Tell us how your operation runs today and we will show you what moving it onto Pegasus
               looks like. Ask for Gigi.
             </p>
-            <p>
-              <a
-                class="btn btn-lg"
-                href="mailto:admin@dolas.dev?subject=Pegasus%20Move%20Manager%20enquiry"
-                >Email us</a
-              >
-            </p>
+            <!-- Handled by apps/api/src/lambda-demo-request.ts, which enforces the same limits. -->
+            <form id="demo" class="demo-form" method="post" action="/demo-request">
+              <p class="field">
+                <label for="demo-name">Your name</label>
+                <input id="demo-name" name="name" autocomplete="name" maxlength="120" required />
+              </p>
+              <p class="field">
+                <label for="demo-company">Company</label>
+                <input
+                  id="demo-company"
+                  name="company"
+                  autocomplete="organization"
+                  maxlength="120"
+                  required
+                />
+              </p>
+              <p class="field">
+                <label for="demo-email">Work email</label>
+                <input
+                  id="demo-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  maxlength="254"
+                  required
+                />
+              </p>
+              <p class="field">
+                <label for="demo-phone">Phone <span class="optional">(optional)</span></label>
+                <input id="demo-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" />
+              </p>
+              <p class="field field-wide">
+                <label for="demo-message"
+                  >How does your operation run today?
+                  <span class="optional">(optional)</span></label
+                >
+                <textarea id="demo-message" name="message" rows="4" maxlength="2000"></textarea>
+              </p>
+              <!-- Trap for bots: people never see it, and a filled one is dropped. -->
+              <p class="demo-extra" aria-hidden="true">
+                <label for="demo-website">Leave this empty</label>
+                <input id="demo-website" name="website" tabindex="-1" autocomplete="off" />
+              </p>
+              <p class="field-wide">
+                <button class="btn btn-lg" type="submit">Request a demo</button>
+              </p>
+              <p class="field-wide form-note">
+                We use these details only to reply about a demo.
+                <a href="https://pegasus.dolas.dev/privacy.html#website">Privacy</a>
+              </p>
+            </form>
           </div>
           <address>
             <strong>Pegasus Software Development, LLC</strong><br />
