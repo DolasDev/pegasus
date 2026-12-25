@@ -145,8 +145,8 @@ describe('Composer', () => {
     expect(s.getByLabelText('Send')).toBeDisabled()
     await pickOne(s)
     fireEvent.press(s.getByLabelText('Send'))
-    // Not toBeNull() on the element: each failed try would print the whole tree (9 s).
-    await waitFor(() => expect(s.queryAllByText('p.jpg')).toHaveLength(0))
+    // Compare a number, not elements: each failed try would print the whole tree (9 s).
+    await waitFor(() => expect(s.queryAllByText('p.jpg').length).toBe(0))
     expect(onSend).toHaveBeenCalledWith('', [expect.objectContaining({ filename: 'p.jpg' })])
   })
 

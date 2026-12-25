@@ -4169,8 +4169,8 @@ The rules now:
 - **`launchCameraAsync` needs `WRITE_EXTERNAL_STORAGE` before Android 10**, which
   we block, so Take photo is hidden there.
 - **Jest: `expect(element).toBeNull()` inside `waitFor` can take 9 s**, because
-  each failed try prints the whole element tree. Compare a plain value, such as
-  `queryAllByText(…)` with `toHaveLength(0)`.
+  each failed try prints the whole element tree. `toHaveLength` prints it too.
+  Compare a plain value: `expect(queryAllByText(…).length).toBe(0)`.
 - **Jest: mutating `Device.isDevice` from a test doesn't always reach the
   module under test** (each module may get its own interop copy). Use a getter
   mock: `jest.mock('expo-device', () => ({ get isDevice() { return mockIsDevice } }))`.
