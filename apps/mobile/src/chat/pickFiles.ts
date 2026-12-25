@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import * as ImagePicker from 'expo-image-picker'
 import { DomainError, MAX_CHAT_ATTACHMENTS } from '@pegasus/domain'
 import { checkFile, type PickedFile } from './files'
+import { stripLocation } from './photoLocation'
 
 // ---------------------------------------------------------------------------
 // The three ways to add a file to a chat message. Neither the photo library nor
@@ -111,9 +112,10 @@ async function check(
   for (const c of candidates.slice(0, room)) {
     try {
       const { uri, name, mimeType } = await resolve(c)
-      result.files.push(
-        await checkFile({ key: Crypto.randomUUID(), uri, filename: name, mimeType }),
-      )
+      const file = await checkFile({ key: Crypto.randomUUID(), uri, filename: name, mimeType })
+      // The picker's copy in our cache, never the driver's own photo.
+      if (file.mimeType.startsWith('image/')) stripLocation(file.uri)
+      result.files.push(file)
     } catch (error) {
       const why = error instanceof DomainError ? error.message : 'Couldn’t read this file'
       result.problems.push(`${c.name}: ${why}`)

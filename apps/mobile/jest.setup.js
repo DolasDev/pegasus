@@ -184,6 +184,37 @@ jest.mock('expo-file-system/legacy', () => {
   };
 });
 
+// The newer API over the same files: only what src/chat/photoLocation uses.
+jest.mock('expo-file-system', () => {
+  const { __files: files } = require('expo-file-system/legacy');
+  class File {
+    constructor(uri) {
+      this.uri = uri;
+    }
+    get size() {
+      return Buffer.from(files.get(this.uri) ?? '', 'base64').length;
+    }
+    open() {
+      if (!files.has(this.uri)) throw new Error(`No such file: ${this.uri}`);
+      const bytes = Buffer.from(files.get(this.uri), 'base64');
+      return {
+        offset: 0,
+        readBytes(length) {
+          const read = Uint8Array.from(bytes.subarray(this.offset, this.offset + length));
+          this.offset += read.length;
+          return read;
+        },
+        writeBytes(data) {
+          bytes.set(data, this.offset);
+          this.offset += data.length;
+        },
+        close: () => files.set(this.uri, bytes.toString('base64')),
+      };
+    }
+  }
+  return { File };
+});
+
 // Mock expo-contacts (native module). Defaults to full access and an empty
 // address book; the Labor import tests override per case.
 jest.mock('expo-contacts', () => ({

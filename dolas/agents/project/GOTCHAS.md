@@ -4165,7 +4165,8 @@ The rules now:
   `preferredAssetRepresentationMode` is `Compatible`. An S3 upload signs the
   length and type, so read both from the file (`src/chat/pickFiles.ts`).
 - **On Android the re-encoded photo keeps its EXIF tags, GPS included**, if the
-  camera app wrote them.
+  camera app wrote them. Chat clears the GPS part (`src/chat/photoLocation.ts`).
+  Any new way to send a photo must do the same.
 - **`launchCameraAsync` needs `WRITE_EXTERNAL_STORAGE` before Android 10**, which
   we block, so Take photo is hidden there.
 - **Jest: `expect(element).toBeNull()` inside `waitFor` can take 9 s**, because

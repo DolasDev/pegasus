@@ -13,8 +13,8 @@ All Phase 2 work stays on this branch.
 **Status:** Phase 1 is finished. Steve sent a photo, a PDF and an iPhone HEIC through prod: all three worked. Phase 2
 code and Jest tests are done. Nothing has run on a phone.
 
-**Next action:** Steve's answers to "Open questions", his go to merge the Phase 2 PR, then a store build and the phone
-check below.
+**Next action:** `privacy.html` wording, then a store build and the phone check below. PR #1097 has Steve's go to merge
+(2026-12-25).
 
 **Phone check owed** (real iPhone and Android, new store build):
 
@@ -27,18 +27,16 @@ check below.
 6. Receiving: a photo from the office shows a thumbnail and opens larger; a PDF opens.
 7. A photo that is only in iCloud can be picked and sent.
 8. Refuse the camera once, then tap Take photo again: it asks again or points to Settings.
-9. Discard a photo message that is waiting for signal: it goes away and is never sent.
+9. With the camera's location tag on, send a photo from Android and download it in the web app: it has no location.
+10. Discard a photo message that is waiting for signal: it goes away and is never sent.
 
-**Open questions for Steve**
+**Decided:** the GPS position is removed from photos before they are sent (Steve, 2026-12-25).
 
-- **Location inside photos.** On Android a photo taken with the camera's location tag on is uploaded with its GPS
-  position. `privacy.html` and the store forms say the app collects no location. Remove the tags or change the text?
+**Owed before the release**
+
 - `privacy.html` says the camera is only for scanning. It must mention chat photos before the release.
 
 **Never commit:** `apps/e2e/.env.test` (the worktree's own Postgres port).
-
-**Asked, not answered:** removal of the Phase 1 worktree (`scripts/rm-worktree.sh chat-files`). This file is now the
-newest copy of the plan, so nothing there is needed.
 
 **Gotchas**
 
@@ -151,6 +149,7 @@ format, with no HEVC decoder. The existing test covers only the MIME list, not a
 ### Phase 2 files
 
 - New: `src/chat/files.ts` (types, checks, durable copies), `src/chat/pickFiles.ts` (camera, library, file picker),
+  `src/chat/photoLocation.ts` (removes GPS),
   `src/chat/attachmentUrls.ts` (short-lived URL cache), `src/components/chat/Attachments.tsx`,
   `src/components/chat/Composer.tsx` (moved out of `ChatThreadView`), and their tests.
 - Changed: `app.json`, `services/permissions.ts`, `services/chatService.ts`, `components/AddDocumentModal.tsx`,

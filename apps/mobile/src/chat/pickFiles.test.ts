@@ -2,8 +2,11 @@ import { Platform } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as ImagePicker from 'expo-image-picker'
+import { stripLocation } from './photoLocation'
 import { canTakePhoto, pickDocuments, pickPhotos, sniffImageType, takePhoto } from './pickFiles'
 
+jest.mock('./photoLocation', () => ({ stripLocation: jest.fn() }))
+const strip = stripLocation as jest.Mock
 const disk = (FileSystem as unknown as { __files: Map<string, string> }).__files
 const b64 = (bytes: number[], pad = 20) =>
   Buffer.from([...bytes, ...new Array<number>(pad).fill(0)]).toString('base64')
@@ -91,6 +94,42 @@ describe('pickPhotos', () => {
       'Up to 10 files per message',
       expect.stringMatching(/^b\.bmp: Only photos, PDF/),
     ])
+  })
+})
+
+describe('location', () => {
+  const pickFile = (name: string, mimeType: string) => {
+    disk.set(`file:///cache/${name}`, JPEG)
+    documents.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: `file:///cache/${name}`, name, mimeType }],
+    })
+    return pickDocuments(10)
+  }
+
+  it('is taken out of every image, even one picked as a file', async () => {
+    disk.set('file:///a', JPEG)
+    library.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///a', fileName: 'a' }],
+    })
+    await pickPhotos(1)
+    camera.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file:///a' }] })
+    await takePhoto(1)
+    expect(strip).toHaveBeenCalledTimes(2)
+    await pickFile('b.heic', 'image/heic')
+    expect(strip).toHaveBeenLastCalledWith('file:///cache/b.heic')
+    await pickFile('c.pdf', 'application/pdf')
+    expect(strip).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops the photo when it cannot be taken out', async () => {
+    strip.mockImplementationOnce(() => {
+      throw new Error('read-only')
+    })
+    const { files, problems } = await pickFile('d.jpg', 'image/jpeg')
+    expect(files).toEqual([])
+    expect(problems).toEqual(['d.jpg: Couldn’t read this file'])
   })
 })
 
