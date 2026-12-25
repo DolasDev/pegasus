@@ -141,10 +141,15 @@ describe('getPermission("notifications")', () => {
 })
 
 describe('getPermission("camera")', () => {
-  it('is notApplicable on Android — the ML Kit scanner needs no camera permission', async () => {
+  it('reads the real permission on Android, which Take photo in chat needs', async () => {
     setOS('android')
-    await expect(getPermission('camera')).resolves.toBe('notApplicable')
-    expect(ImagePicker.getCameraPermissionsAsync).not.toHaveBeenCalled()
+    ;(ImagePicker.getCameraPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      status: 'undetermined',
+      granted: false,
+      canAskAgain: true,
+    })
+    await expect(getPermission('camera')).resolves.toBe('askable')
+    expect(ImagePicker.requestCameraPermissionsAsync).not.toHaveBeenCalled()
   })
 
   it('reads iOS camera authorization', async () => {

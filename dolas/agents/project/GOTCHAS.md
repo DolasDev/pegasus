@@ -4155,7 +4155,22 @@ The rules now:
 - **The document scanner needs a camera permission only on iOS.** VisionKit
   needs one and the plugin never checks it. Android's ML Kit scanner runs in
   Play services, and "Choose file" is the system picker, so there is no
-  storage permission. Don't add Android camera or storage nudges.
+  storage permission. Android does have `CAMERA` since chat photos, but only
+  Take photo in chat may ask for it: `getPermission('camera')` is real on both
+  platforms, so keep the scanner's check and the Settings row iOS-only.
+- **expo-image-picker 55 misdescribes photos.** On Android with `quality < 1` it
+  re-encodes but still reports the ORIGINAL name, type and size, and writes JPEG
+  bytes into `.webp`/`.gif` files. With `quality: 1` it copies a HEIC into a file
+  named `.jpeg`. On iOS a library HEIC stays HEIC at any quality unless
+  `preferredAssetRepresentationMode` is `Compatible`. An S3 upload signs the
+  length and type, so read both from the file (`src/chat/pickFiles.ts`).
+- **On Android the re-encoded photo keeps its EXIF tags, GPS included**, if the
+  camera app wrote them.
+- **`launchCameraAsync` needs `WRITE_EXTERNAL_STORAGE` before Android 10**, which
+  we block, so Take photo is hidden there.
+- **Jest: `expect(element).toBeNull()` inside `waitFor` can take 9 s**, because
+  each failed try prints the whole element tree. Compare a plain value, such as
+  `queryAllByText(…)` with `toHaveLength(0)`.
 - **Jest: mutating `Device.isDevice` from a test doesn't always reach the
   module under test** (each module may get its own interop copy). Use a getter
   mock: `jest.mock('expo-device', () => ({ get isDevice() { return mockIsDevice } }))`.
@@ -4167,7 +4182,9 @@ The rules now:
   the push as sent.
 - **The Android manifest is cleaned through `app.json` → `blockedPermissions`,
   not by removing entries from `permissions`.** Plugins and libraries re-add what
-  they want (expo-image-picker added `RECORD_AUDIO` and `CAMERA`). Check the
+  they want (expo-image-picker added `RECORD_AUDIO`). A permission that is only
+  in a library's own manifest doesn't show in the introspected config, so list
+  the ones we rely on, such as `CAMERA`, in `permissions`. Check the
   result with
   `npx expo config --type introspect --json` → `_internal.modResults.android.manifest`.
   Don't set image-picker `cameraPermission: false`: it DELETES

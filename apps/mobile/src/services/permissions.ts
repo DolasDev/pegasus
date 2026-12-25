@@ -9,8 +9,9 @@
 //   • Android 13+ shows POST_NOTIFICATIONS until it's denied twice, then never
 //     again ("don't ask again"). Before 13 notifications are on by default, but
 //     the app or its channel can be switched off.
-//   • Camera only matters on iOS: VisionKit's scanner needs it. Android's ML Kit
-//     scanner runs inside Play services and needs no app permission.
+//   • Camera: taking a chat photo needs it on both platforms. The document
+//     scanner needs it only on iOS (VisionKit); Android's ML Kit scanner runs
+//     inside Play services, so scanning there must never ask for it.
 //   • "Choose file" uses the system document picker on both platforms — no
 //     storage permission exists to ask for.
 //
@@ -43,7 +44,7 @@ export type PermissionState =
   | 'blocked'
   /** Android: notifications allowed, but our channel is switched off. */
   | 'channelOff'
-  /** Not a thing on this platform/device (web, simulator, Android camera). */
+  /** Not a thing on this platform/device (web, simulator). */
   | 'notApplicable'
 
 /** The channel push notifications post to — see initNotifications. */
@@ -106,7 +107,6 @@ export async function getPermission(kind: PermissionKind): Promise<PermissionSta
       return toPermissionState(r, { channelOff: await androidChannelOff() })
     }
     case 'camera':
-      if (Platform.OS !== 'ios') return 'notApplicable'
       return toPermissionState(await ImagePicker.getCameraPermissionsAsync())
     case 'contacts':
       return toPermissionState(await Contacts.getPermissionsAsync())

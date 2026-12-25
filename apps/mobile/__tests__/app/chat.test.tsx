@@ -232,6 +232,29 @@ describe('ChatThreadView', () => {
     )
   })
 
+  it('hides the stand-in text of a message with only files', async () => {
+    svc.getMessages.mockResolvedValue([
+      {
+        ...msg('a', 'u-office', 'bol.pdf (stand-in)', '2026-12-20T10:00:00.000Z'),
+        bodyIsPlaceholder: true,
+        attachments: [
+          {
+            id: 'at-1',
+            filename: 'bol.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 2048,
+            kind: 'file',
+          },
+        ],
+      },
+    ])
+    const { findByLabelText, queryByText } = render(
+      <ChatThreadView room={{ entityType: 'shipment', entityId: '4242' }} />,
+    )
+    expect(await findByLabelText('Open bol.pdf')).toBeTruthy()
+    expect(queryByText(/stand-in/)).toBeNull()
+  })
+
   it('explains a move the driver is not on', async () => {
     const { ApiError } = jest.requireActual('@pegasus/api-http')
     svc.getMessages.mockRejectedValue(new ApiError('Forbidden', 'FORBIDDEN', 403))

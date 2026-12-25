@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto'
 import type { ChatMessage } from '../services/chatService'
+import type { OutgoingFile } from './files'
 
 // ---------------------------------------------------------------------------
 // The open conversation's message list — a pure reducer so the merge rules are
@@ -17,7 +18,9 @@ import type { ChatMessage } from '../services/chatService'
 
 export type PendingMessage = {
   clientMessageId: string
+  /** '' when only files are sent. */
   body: string
+  files?: OutgoingFile[]
   createdAt: string
   /**
    * `queued` — the last attempt failed for a reason that may pass (no signal,

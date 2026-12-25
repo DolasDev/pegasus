@@ -130,6 +130,8 @@ jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(() =>
     Promise.resolve({ status: 'granted' })
   ),
+  launchImageLibraryAsync: jest.fn(() => Promise.resolve({ canceled: true, assets: null })),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
   launchCameraAsync: jest.fn(() =>
     Promise.resolve({
       canceled: false,
@@ -137,6 +139,50 @@ jest.mock('expo-image-picker', () => ({
     })
   ),
 }));
+
+// Mock expo-document-picker (native module): cancelled unless a test says otherwise.
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(() => Promise.resolve({ canceled: true, assets: null })),
+}));
+
+// Mock expo-file-system (native module) with a file system in memory: `__files`
+// maps a URI to its base64 content. Tests that need other behavior mock it themselves.
+jest.mock('expo-file-system/legacy', () => {
+  const files = new Map();
+  const under = (dir) => [...files.keys()].filter((k) => k.startsWith(dir));
+  return {
+    __files: files,
+    documentDirectory: 'file:///docs/',
+    cacheDirectory: 'file:///cache/',
+    EncodingType: { Base64: 'base64', UTF8: 'utf8' },
+    FileSystemUploadType: { BINARY_CONTENT: 0 },
+    makeDirectoryAsync: jest.fn(() => Promise.resolve()),
+    getInfoAsync: jest.fn(async (uri) => {
+      if (files.has(uri)) {
+        const size = Buffer.from(files.get(uri), 'base64').length;
+        return { exists: true, isDirectory: false, size, uri };
+      }
+      return { exists: under(uri).length > 0, isDirectory: true, uri };
+    }),
+    readAsStringAsync: jest.fn(async (uri, opts = {}) => {
+      const bytes = Buffer.from(files.get(uri) ?? '', 'base64');
+      const from = opts.position ?? 0;
+      return bytes.subarray(from, opts.length ? from + opts.length : undefined).toString('base64');
+    }),
+    writeAsStringAsync: jest.fn(() => Promise.resolve()),
+    copyAsync: jest.fn(async ({ from, to }) => {
+      if (!files.has(from)) throw new Error(`No such file: ${from}`);
+      files.set(to, files.get(from));
+    }),
+    deleteAsync: jest.fn(async (uri) => {
+      for (const k of under(uri)) files.delete(k);
+    }),
+    readDirectoryAsync: jest.fn(async (dir) => [
+      ...new Set(under(dir).map((k) => k.slice(dir.length).split('/')[0])),
+    ]),
+    uploadAsync: jest.fn(() => Promise.resolve({ status: 200, body: '' })),
+  };
+});
 
 // Mock expo-contacts (native module). Defaults to full access and an empty
 // address book; the Labor import tests override per case.

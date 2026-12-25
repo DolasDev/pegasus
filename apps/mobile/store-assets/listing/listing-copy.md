@@ -98,7 +98,8 @@ Declare what is **actually** collected:
 
 - Contact info (email) — account
 - Identifiers (Cognito `sub`, tenant) — app functionality
-- Camera / photos — document capture, uploaded to the shipment
+- Camera / photos — document capture, uploaded to the shipment; photos sent in chat
+- Files — documents sent in chat
 - **Do not declare location.** The app requests no location permission on
   either platform and collects none.
 

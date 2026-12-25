@@ -1,19 +1,49 @@
 # Chat files: send pictures and files in chat, from web and the driver app
 
-**Branch:** `feat/chat-files` (worktree `../pegasus-chat-files`, Postgres port 5465) for Phase 1 (API + web).
-Phase 2 (driver app) gets its own branch and PR after Phase 1 is live.
+**Branch:** Phase 1 (API + web) was `feat/chat-files`, merged. Phase 2 (driver app) is `feat/chat-files-mobile`.
 **Goal:** users can attach photos and files to messages in move rooms and driver (Dispatch) rooms.
 **Approved:** Steve, 2026-12-22 ("go with your recommendations").
-**Status:** Phase 1 built and checked, uncommitted. Waiting for Steve's go to push. Owed after that: staging check, iPhone HEIC.
+**Status:** Phase 1 live on staging and prod since 2026-12-23 (#1090). Real files checked on prod by Steve, 2026-12-25. Phase 2 in progress.
 
 ## Resume here
 
-Phase 1 is built and uncommitted in `../pegasus-chat-files` (`feat/chat-files`, on top of #1082, which merged).
-Still owed, in order:
+**Where:** worktree `/home/steve/repos/pegasus-chat-files-mobile`, branch `feat/chat-files-mobile`, Postgres port 5482.
+All Phase 2 work stays on this branch.
 
-1. Steve's go, then commit, bring in `origin/main`, push and PR. Never commit `apps/e2e/.env.test`, nor the coverage
-   floors a local run raises in `apps/api/vitest.config.ts` and `packages/domain/vitest.config.ts`.
-2. After deploy: send a photo and a PDF on staging (no test has done a real browser PUT to the bucket), and an iPhone HEIC.
+**Status:** Phase 1 is finished. Steve sent a photo, a PDF and an iPhone HEIC through prod: all three worked. Phase 2
+code and Jest tests are done. Nothing has run on a phone.
+
+**Next action:** Steve's answers to "Open questions", his go to merge the Phase 2 PR, then a store build and the phone
+check below.
+
+**Phone check owed** (real iPhone and Android, new store build):
+
+1. Take photo asks for the camera once, and the photo arrives with a thumbnail.
+2. Photo library: an iPhone HEIC and an Android HEIC both arrive as JPEG with a thumbnail. If one arrives as a file with
+   no thumbnail, conversion failed and `expo-image-manipulator` is needed (a new dependency: ask first).
+3. A PDF from File opens on the other side under its own name.
+4. Send a photo in airplane mode, close the app, turn the signal on, reopen: it goes out once.
+5. Android: Scan in Documents still opens without asking for the camera.
+
+**Open questions for Steve**
+
+- **Location inside photos.** On Android a photo taken with the camera's location tag on is uploaded with its GPS
+  position. `privacy.html` and the store forms say the app collects no location. Remove the tags or change the text?
+- `privacy.html` says the camera is only for scanning. It must mention chat photos before the release.
+
+**Never commit:** `apps/e2e/.env.test` (the worktree's own Postgres port).
+
+**Asked, not answered:** removal of the Phase 1 worktree (`scripts/rm-worktree.sh chat-files`). This file is now the
+newest copy of the plan, so nothing there is needed.
+
+**Gotchas**
+
+- A local test run with coverage, including the pre-push hook, raises the floors in `apps/api/vitest.config.ts` and
+  `packages/domain/vitest.config.ts`. `git restore` them; Phase 1 kept them out of the PR.
+- The converter runs on the S3 upload event, not on finalize, so chat photos get previews with no extra call. The bucket's
+  CORS rules allow PUT from any origin.
+- Until Phase 2 ships, drivers see only the stand-in text for a message with just files, and no sign of the files when
+  the message also has text.
 
 ## Decisions
 
@@ -92,34 +122,49 @@ format, with no HEVC decoder. The existing test covers only the MIME list, not a
       (report-only today). No snapshot holds this header; asserted in `frontend-stack.test.ts`.
 - [x] 9. Extend `apps/e2e/tests/browser/move-chat.spec.ts` (it mocks the chat API).
       Local suite run 2026-12-22 with `WEB_URL` set: 54 passed, 30 skipped, the new spec among the passes.
-- [ ] 10. Real-file check of HEIC, JPEG and PDF through the converter.
+- [x] 10. Real-file check of HEIC, JPEG and PDF through the converter.
       Done 2026-12-22 with the real handler and a faked S3: JPEG and PDF give both copies; an HEVC-coded HEIC
-      (libheif's sample) fails, "Support for this compression format has not been built in: HEVC". Owed: the same with
-      a photo from an actual iPhone.
+      (libheif's sample) fails, "Support for this compression format has not been built in: HEVC". A real
+      iPhone HEIC, a photo and a PDF passed on prod (Steve, 2026-12-25).
 - [x] 11. Typecheck, lint, tests; DECISIONS / GOTCHAS / PATTERNS; then stop for Steve's go to push.
 
 ## Phase 2: driver app (second PR, after Phase 1 is live)
 
-- [ ] `app.json`: take `CAMERA` out of `blockedPermissions`; make the camera text cover chat photos. Check with
+- [x] `app.json`: take `CAMERA` out of `blockedPermissions`; make the camera text cover chat photos. Check with
       `npx expo config --type introspect --json`. Android 9 and older still can't take photos, because the picker also
       needs the blocked `WRITE_EXTERNAL_STORAGE`; hide the option there.
-- [ ] `services/permissions.ts`: camera becomes a real Android permission, asked only from the Take photo tap. It must
+- [x] `services/permissions.ts`: camera becomes a real Android permission, asked only from the Take photo tap. It must
       not trigger the existing permission nudges.
-- [ ] "+" menu: Take photo, Photo library, File. The Android library picker has no permission gate in our version.
-- [ ] Always send JPEG for photos. Verify on iOS HEIC and an Android HEIC; `expo-image-manipulator` isn't installed.
-- [ ] Outbox: copy files to durable app storage before queueing (the picker cache can be purged), store `uploadId` once
+- [x] "+" menu: Take photo, Photo library, File. The Android library picker has no permission gate in our version.
+- [~] Code done, phone check owed. Always send JPEG for photos. Verify on iOS HEIC and an Android HEIC; `expo-image-manipulator` isn't installed.
+- [x] Outbox: copy files to durable app storage before queueing (the picker cache can be purged), store `uploadId` once
       uploaded, request a new URL after expiry, read the real byte size (Content-Length is signed), delete copies on
       send, discard and refusal cleanup. Old entries without files must still load.
-- [ ] `ChatThreadView.tsx`: thumbnails, file tiles, larger view, pending state.
-- [ ] Jest tests; then a store build, and a check on a real iPhone and Android phone.
+- [x] `ChatThreadView.tsx`: thumbnails, file tiles, larger view, pending state.
+- [~] Jest tests done. Owed: a store build, and a check on a real iPhone and Android phone.
 - [ ] Store privacy forms: check whether chat photos change the declared data.
+
+### Phase 2 files
+
+- New: `src/chat/files.ts` (types, checks, durable copies), `src/chat/pickFiles.ts` (camera, library, file picker),
+  `src/chat/attachmentUrls.ts` (short-lived URL cache), `src/components/chat/Attachments.tsx`,
+  `src/components/chat/Composer.tsx` (moved out of `ChatThreadView`), and their tests.
+- Changed: `app.json`, `services/permissions.ts`, `services/chatService.ts`, `components/AddDocumentModal.tsx`,
+  `app/settings.tsx`, `chat/outbox.ts`, `chat/thread-state.ts`, `chat/useChatThread.ts`, `chat/ChatContext.tsx`,
+  `components/chat/ChatThreadView.tsx`, `jest.setup.js`, GOTCHAS, `DEPLOYMENT_GUIDE.md`, `store-assets/listing`.
+- No API, web or dependency change, so the Playwright suite does not apply.
+
+### What the installed picker does (read from its source, expo-image-picker 55)
+
+- iOS returns a HEIC as raw `.heic` at any quality unless asked for the `Compatible` representation.
+- Android re-encodes when quality < 1, but still reports the ORIGINAL name, type and size, and writes JPEG bytes into
+  `.webp`/`.gif` files. So the type comes from the file's first bytes and the size from the file itself.
+- Android copies the EXIF tags, GPS included, into the re-encoded photo.
 
 ## Risks
 
-- `feat/warehouse-map-api` changes `schema.prisma`, `lib/prisma.ts` and `openapi-spec.ts`; whichever lands second
-  needs a rebase. `feat/warehouse-map-web` changes only `router.tsx`, which this plan doesn't touch.
 - The API must be live before either client. All API changes are additive.
-- Office users can send files to drivers before the new app build; those drivers see only the placeholder text.
+- Office users can already send files to drivers whose app can't show them (see Gotchas).
 
 ## Out of scope
 
