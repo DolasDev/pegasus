@@ -24,6 +24,10 @@ check below.
 3. A PDF from File opens on the other side under its own name.
 4. Send a photo in airplane mode, close the app, turn the signal on, reopen: it goes out once.
 5. Android: Scan in Documents still opens without asking for the camera.
+6. Receiving: a photo from the office shows a thumbnail and opens larger; a PDF opens.
+7. A photo that is only in iCloud can be picked and sent.
+8. Refuse the camera once, then tap Take photo again: it asks again or points to Settings.
+9. Discard a photo message that is waiting for signal: it goes away and is never sent.
 
 **Open questions for Steve**
 

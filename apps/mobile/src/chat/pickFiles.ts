@@ -47,10 +47,30 @@ const EXTENSION: Record<string, string> = {
   'image/heic': 'heic',
 }
 
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+/** Not `atob`: nothing shows the phone's engine has it, and Jest would hide that. */
+function fromBase64(base64: string): number[] {
+  const bytes: number[] = []
+  let bits = 0
+  let held = 0
+  for (const char of base64) {
+    const value = BASE64.indexOf(char)
+    if (value < 0) continue // padding or a line break
+    bits = ((bits << 6) | value) & 0xffff
+    held += 6
+    if (held >= 8) {
+      held -= 8
+      bytes.push((bits >> held) & 0xff)
+    }
+  }
+  return bytes
+}
+
 /** The image type a file's leading bytes declare, or null. Takes base64. */
 export function sniffImageType(base64: string): string | null {
-  const b = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-  const text = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to))
+  const b = fromBase64(base64)
+  const text = (from: number, to: number) => String.fromCharCode(...b.slice(from, to))
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
   if (b[0] === 0x89 && text(1, 4) === 'PNG') return 'image/png'
   if (text(0, 4) === 'GIF8') return 'image/gif'
