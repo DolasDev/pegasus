@@ -1,20 +1,34 @@
 # Chat files: send pictures and files in chat, from web and the driver app
 
-**Branch:** Phase 1 (API + web) was `feat/chat-files`, merged. Phase 2 (driver app) is `feat/chat-files-mobile`.
+**Branch:** Phase 1 (API + web) was `feat/chat-files`, merged as #1090. Phase 2 (driver app) was `feat/chat-files-mobile`, merged as #1097.
 **Goal:** users can attach photos and files to messages in move rooms and driver (Dispatch) rooms.
 **Approved:** Steve, 2026-12-22 ("go with your recommendations").
-**Status:** Phase 1 live on staging and prod since 2026-12-23 (#1090). Real files checked on prod by Steve, 2026-12-25. Phase 2 in progress.
+**Status:** Phase 1 live on staging and prod since 2026-12-23 (#1090). Real files checked on prod by Steve, 2026-12-25. Phase 2 code merged
+2026-12-25 (#1097); privacy page, store build and phone check owed.
 
 ## Resume here
 
-**Where:** worktree `/home/steve/repos/pegasus-chat-files-mobile`, branch `feat/chat-files-mobile`, Postgres port 5482.
-All Phase 2 work stays on this branch.
+**Where:** worktree `/home/steve/repos/pegasus-chat-files-mobile`, branch `feat/chat-files-mobile`, last commit `6baa5244`
+(feat(mobile): take the location out of photos sent in chat), Postgres port 5482. That branch is squash-merged as
+`82392f62` and gone from origin, so new work needs a fresh worktree off `origin/main`. The Phase 1 worktree is torn down.
 
-**Status:** Phase 1 is finished. Steve sent a photo, a PDF and an iPhone HEIC through prod: all three worked. Phase 2
-code and Jest tests are done. Nothing has run on a phone.
+**Status:** all code is on `main`. Jest, typecheck, lint and CI passed. Nothing has run on a phone, and no store build
+contains this yet, so drivers don't have it.
 
-**Next action:** `privacy.html` wording, then a store build and the phone check below. PR #1097 has Steve's go to merge
-(2026-12-25).
+**Next action:** the privacy page edit is on branch `docs/chat-privacy` (worktree `/home/steve/repos/pegasus-chat-privacy`).
+Steve approved the chat wording and the four other fixes (contacts, read-only, notifications, section number) on
+2026-12-28. He still has to see the read-only and notifications wording before it is merged: merging puts the page live.
+Set both dates to the day it merges (the draft says December 28, 2026). A note to customer companies about the change
+is suggested, because section 12 promises notice of material changes.
+
+**After that:** check the store privacy forms, then a store build with the "Mobile release" workflow
+(`.github/workflows/mobile-release.yml`, manual dispatch), then the phone check. A release goes to testers' phones: get
+Steve's go first.
+
+**Uncommitted work:** `apps/e2e/.env.test` in each worktree, which is that worktree's own Postgres port and is never
+committed.
+
+**In flight:** nothing. For `82392f62`, Deploy (run 51700460531) and CI (run 51700460535) both succeeded.
 
 **Phone check owed** (real iPhone and Android, new store build):
 
@@ -30,13 +44,18 @@ code and Jest tests are done. Nothing has run on a phone.
 9. With the camera's location tag on, send a photo from Android and download it in the web app: it has no location.
 10. Discard a photo message that is waiting for signal: it goes away and is never sent.
 
-**Decided:** the GPS position is removed from photos before they are sent (Steve, 2026-12-25).
+**Decisions and dead ends**
 
-**Owed before the release**
+- The GPS position is cleared from every JPEG and HEIC sent in chat (Steve, 2026-12-25), so the privacy page's "no location"
+  stays true. `src/chat/photoLocation.ts` zeroes it in place; a photo that can't be processed isn't sent. Checked on real
+  JPEGs with Pillow: GPS gone, rotation kept. Not checked on a real HEIC.
+- `atob` is not used to read a photo's type: nothing showed that Hermes has it, and Jest on Node would hide that.
+- iCloud-only photos: the picker's image path sets `isNetworkAccessAllowed` itself (`ImageUtils.swift`), so
+  `shouldDownloadFromNetwork` was not set. Unproven until step 7.
+- A file message whose upload fails doesn't hold back later texts, so messages can arrive out of order.
 
-- `privacy.html` says the camera is only for scanning. It must mention chat photos before the release.
-
-**Never commit:** `apps/e2e/.env.test` (the worktree's own Postgres port).
+**Teardown:** `scripts/rm-worktree.sh chat-files-mobile`, once this plan has been copied out and Steve agrees. It was kept in
+case the phone check finds something. When everything is done, move the plan to `plans/completed/`.
 
 **Gotchas**
 
@@ -44,7 +63,7 @@ code and Jest tests are done. Nothing has run on a phone.
   `packages/domain/vitest.config.ts`. `git restore` them; Phase 1 kept them out of the PR.
 - The converter runs on the S3 upload event, not on finalize, so chat photos get previews with no extra call. The bucket's
   CORS rules allow PUT from any origin.
-- Until Phase 2 ships, drivers see only the stand-in text for a message with just files, and no sign of the files when
+- Until the store build ships, drivers see only the stand-in text for a message with just files, and no sign of the files when
   the message also has text.
 
 ## Decisions

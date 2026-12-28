@@ -206,8 +206,8 @@
 
     <main>
       <div class="dates">
-        <span><strong>Last Updated:</strong> August 17, 2026</span>
-        <span><strong>Effective Date:</strong> August 17, 2026</span>
+        <span><strong>Last Updated:</strong> December 28, 2026</span>
+        <span><strong>Effective Date:</strong> December 28, 2026</span>
       </div>
 
       <h2>1. Introduction</h2>
@@ -220,8 +220,9 @@
       <p>
         The App is a workforce tool for professional long-haul moving drivers. It lets a driver sign
         in to their company's Pegasus account, review the trips and shipments assigned to them,
-        scan or attach shipment paperwork, and receive notifications when a trip is assigned. It is
-        not a consumer application and is not offered to the general public.
+        scan or attach shipment paperwork, exchange messages, photos, and files with their company
+        in chat, and receive notifications about their work. It is not a consumer application and is
+        not offered to the general public.
       </p>
       <p>
         By downloading, installing, or using the App, you agree to the collection and use of
@@ -287,9 +288,12 @@
       </p>
       <div class="callout">
         <p>
-          <strong>The App does not change trip or shipment status.</strong> Trip and shipment
-          information is read-only in the App. Updates to those records are made by dispatchers in
-          the Pegasus web application, not from the driver's device.
+          <strong>Some updates you make are sent to your company.</strong> Depending on the features
+          your company uses, you can send estimated arrival times, mark work as arrived or done,
+          enter shipment weights, report when and where you will next be ready, accept or decline a
+          trip, report that paperwork was submitted, and send memos to the office. These updates are
+          stored with your name or driver record and are visible to your company. Other trip and
+          shipment details are maintained by your company's office.
         </p>
       </div>
 
@@ -322,8 +326,9 @@
         If you allow notifications, the App obtains a <strong>push token</strong> — an identifier
         issued by the operating system and the Expo push service that addresses notifications to
         your specific device installation. The token, together with your device platform (iOS or
-        Android), is sent to our servers and stored against your account so we can notify you when
-        a trip is assigned to you. It is not an advertising identifier and is not used for
+        Android), is sent to our servers and stored against your account so we can notify you about
+        your work, such as a new trip assignment or a chat message. Chat notifications do not
+        include the message text. The token is not an advertising identifier and is not used for
         tracking. When you sign out, the App deactivates the token on our servers and clears it
         from the device.
       </p>
@@ -341,20 +346,32 @@
             <tr>
               <td>Camera</td>
               <td>
-                To scan shipment paperwork with the document scanner. The camera is opened only
-                when you start a scan.
+                To scan shipment paperwork and to take photos you send in chat. The camera is opened
+                only when you start a scan or tap Take photo.
               </td>
             </tr>
             <tr>
-              <td>Files / documents</td>
+              <td>Files / photos</td>
               <td>
-                To let you pick an existing PDF or image to attach. The App receives only the files
-                you select through the system picker — it does not browse your device storage.
+                To let you pick files to attach to a shipment, or photos and files to send in chat.
+                The App receives only what you select through the system picker. It does not browse
+                your device storage.
+              </td>
+            </tr>
+            <tr>
+              <td>Contacts</td>
+              <td>
+                Only if you choose to import crews into your Labor list. The App reads your contacts
+                on the device to show you the list, and uploads the name, phone number, and email of
+                only the ones you select.
               </td>
             </tr>
             <tr>
               <td>Notifications</td>
-              <td>To deliver trip-assignment notifications. Declining is supported; the rest of the App works normally.</td>
+              <td>
+                To notify you about your work, such as trip assignments and chat messages. Declining
+                is supported; the rest of the App works normally.
+              </td>
             </tr>
           </tbody>
         </table>
@@ -369,11 +386,11 @@
           location permissions that were never used; they are being removed.
         </li>
         <li>
-          <strong>Contacts, calendar, microphone, or health data.</strong> Never requested.
+          <strong>Calendar, microphone, or health data.</strong> Never requested.
         </li>
         <li>
           <strong>Your photo library.</strong> The App does not browse or index your photos. It
-          receives only files you explicitly choose in the system picker.
+          receives only the photos and files you choose in the system picker.
         </li>
         <li>
           <strong>Advertising identifiers or behavioral tracking.</strong> The App shows no
@@ -386,6 +403,27 @@
         </li>
         <li><strong>Biometric data.</strong> Never collected.</li>
       </ul>
+
+      <h3>3.7 Chat Messages, Photos, and Files</h3>
+      <p>
+        The App lets you exchange messages with your company. You can add photos you take with the
+        camera, photos you choose from your library, and files you choose from your device.
+      </p>
+      <p>
+        Messages, photos, and files are stored on our servers with your name, the time sent, and
+        each file's name, type, and size. A move's chat can be read by your company's office users
+        and the drivers assigned to that move. Your chat with Dispatch can be read by you and your
+        company's operations staff.
+      </p>
+      <p>
+        Before a photo is sent in chat, the App is designed to remove the GPS location your camera
+        may have saved in it. Other photo details, such as the date taken, may remain. PDFs and
+        other documents are sent as they are.
+      </p>
+      <p>
+        You can delete a message you sent. This removes it and its files from the conversation, but
+        copies of the files may remain on our servers as described in Section 5.2.
+      </p>
 
       <h2>4. How We Use Information</h2>
       <ul>
@@ -402,8 +440,12 @@
           and claims teams can use it.
         </li>
         <li>
-          <strong>Notifying you</strong> when a trip is assigned, and routing the notification to
-          the right screen when you tap it.
+          <strong>Delivering your chat messages</strong>, photos, and files to the people in that
+          conversation, and notifying them.
+        </li>
+        <li>
+          <strong>Notifying you</strong> about your work, such as trip assignments and chat
+          messages, and routing the notification to the right screen when you tap it.
         </li>
         <li>
           <strong>Operating, securing, and supporting the platform</strong> — including
@@ -419,8 +461,9 @@
 
       <h3>5.1 On Your Device</h3>
       <p>
-        The App keeps a deliberately small footprint on the device, stored in the operating
-        system's secure keystore (iOS Keychain / Android Keystore):
+        The App keeps a deliberately small footprint on the device. Your sign-in details and push
+        token are stored in the operating system's secure keystore (iOS Keychain / Android
+        Keystore):
       </p>
       <ul>
         <li>Your session — token, name, email, role, and company — so you stay signed in.</li>
@@ -432,12 +475,18 @@
         written to the App's temporary cache directory only long enough to be assembled into a PDF
         and uploaded, and are managed by the operating system thereafter.
       </p>
+      <p>
+        A chat message you send is kept in the App's own storage, with copies of its photos and
+        files, until it is sent or you discard it. This lets it go out when your signal returns.
+        Signing out does not remove unsent messages; uninstalling the App does. Your device may also
+        keep temporary copies of photos you view or choose.
+      </p>
 
       <h3>5.2 On Our Servers</h3>
       <p>
-        Documents you upload are stored in encrypted cloud object storage (Amazon S3) and are
-        reachable only through short-lived, signed links issued to authorized users of your
-        company's account. Your user record and registered device tokens are stored in our
+        Documents, photos, and files you upload are stored in encrypted cloud object storage (Amazon
+        S3) and are reachable only through short-lived, signed links issued to authorized users of
+        your company's account. Your user record and registered device tokens are stored in our
         platform database, segregated by company.
       </p>
       <p>
@@ -452,9 +501,9 @@
         <p>
           <strong>Uninstalling the App does not delete server-side data.</strong> Signing out
           clears your session from the device and deactivates that device's push token. Uninstalling
-          removes what the App stored locally. Neither removes documents you have already uploaded,
-          nor your user record — those live in your company's Pegasus account. To have them deleted,
-          use the contacts in Section 10.
+          removes what the App stored locally. Neither removes documents, photos,
+          files, or messages you have already sent, nor your user record — those live
+          in your company's Pegasus account. To have them deleted, use the contacts in Section 10.
         </p>
       </div>
 
@@ -518,7 +567,8 @@
         <li>
           <strong>With your employer.</strong> The documents you upload, and the record of your
           activity in your company's account, are visible to authorized users of that company —
-          dispatchers, billing, and administrators.
+          dispatchers, billing, and administrators. Chat messages, photos, and files are visible to
+          the people described in Section 3.7, including other drivers assigned to the same move.
         </li>
         <li>
           <strong>With the service providers listed in Section 7</strong>, strictly to operate the
@@ -545,7 +595,10 @@
           keystore, not in general application storage.
         </li>
         <li>Your password is never stored by the App and never transits our own API.</li>
-        <li>Uploaded documents are encrypted at rest and reachable only via short-lived signed links.</li>
+        <li>
+          Uploaded documents, photos, and files are encrypted at rest and reachable only via
+          short-lived signed links.
+        </li>
         <li>Each company's data is segregated, and access is enforced by role on every request.</li>
         <li>Signing out revokes the session locally and deactivates the device's push token.</li>
       </ul>
@@ -563,7 +616,7 @@
       </p>
       <p>
         Because your account and its data belong to your employer, the fastest route is usually
-        your company's Pegasus administrator. You may also contact us directly using Section 12 and
+        your company's Pegasus administrator. You may also contact us directly using Section 13 and
         we will respond, or coordinate with your employer, within the period the applicable law
         requires.
       </p>
@@ -571,15 +624,17 @@
       <h3>Managing Permissions on Your Device</h3>
       <ul>
         <li>
-          <strong>iOS:</strong> Settings → Pegasus Move Manager → Camera / Notifications
+          <strong>iOS:</strong> Settings → Pegasus Move Manager → Camera / Contacts / Notifications
         </li>
         <li>
           <strong>Android:</strong> Settings → Apps → Pegasus Move Manager → Permissions
         </li>
       </ul>
       <p>
-        Turning off the camera permission prevents document scanning; turning off notifications
-        means you will not be alerted to new trip assignments. Everything else continues to work.
+        Turning off the camera permission prevents taking photos in chat and, on iPhone, scanning
+        documents. You can still choose existing photos and files. Turning off contacts prevents
+        importing crews from your phone. Turning off notifications means you will not be alerted to
+        new trip assignments, chat messages, or other updates. Everything else continues to work.
       </p>
 
       <h2>11. Additional Disclosures</h2>
@@ -588,8 +643,9 @@
       <p>
         In the past twelve months the App has collected the following categories of personal
         information: identifiers (name, work email, company and driver identifiers, device push
-        token) and the professional information described in Sections 3.1–3.4. It is collected for
-        the business purposes in Section 4 and disclosed only as described in Sections 7 and 8.
+        token), photos, files, and messages you send, and the professional information described in
+        Sections 3.1–3.4 and 3.7. It is collected for the business purposes in Section 4 and
+        disclosed only as described in Sections 7 and 8.
       </p>
       <p>
         <strong>We do not sell or share personal information</strong> as those terms are defined by
