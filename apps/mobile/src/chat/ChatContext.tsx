@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { ChatService, type ChatInboxEntry, type ChatSummary } from '../services/chatService'
-import { flushOutbox } from './outbox'
+import { flushOutbox, sweepOutboxFiles } from './outbox'
 import { logger } from '../utils/logger'
 
 // ---------------------------------------------------------------------------
@@ -136,6 +136,7 @@ export function ChatProvider({
         })
         .catch((error: unknown) => logger.warn('Chat: outbox flush failed', error))
     }
+    void sweepOutboxFiles(myUserId)
     flush()
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') flush()

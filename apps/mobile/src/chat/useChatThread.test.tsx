@@ -1,5 +1,6 @@
 import { AppState, type AppStateStatus } from 'react-native'
 import { act, renderHook, waitFor } from '@testing-library/react-native'
+import * as FileSystem from 'expo-file-system/legacy'
 import { ApiError } from '@pegasus/api-http'
 import { ChatService, type ChatMessage } from '../services/chatService'
 import { addToOutbox, listOutbox } from './outbox'
@@ -10,6 +11,7 @@ jest.mock('../services/chatService', () => ({
   ChatService: {
     getMessages: jest.fn(),
     postMessage: jest.fn(),
+    uploadAttachment: jest.fn(),
     markRead: jest.fn(),
     deleteMessage: jest.fn(),
   },
@@ -125,7 +127,7 @@ describe('useChatThread', () => {
     )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
 
-    act(() => result.current.send('On my way'))
+    act(() => void result.current.send('On my way'))
     expect(result.current.state.pending[0]?.status).toBe('sending')
     await waitFor(() => expect(svc.postMessage).toHaveBeenCalled())
     const { clientMessageId } = svc.postMessage.mock.calls[0]?.[1] as { clientMessageId: string }
@@ -145,7 +147,7 @@ describe('useChatThread', () => {
     )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
 
-    act(() => result.current.send('Running late'))
+    act(() => void result.current.send('Running late'))
     await waitFor(() => expect(result.current.state.pending[0]?.status).toBe('queued'))
     const firstId = (svc.postMessage.mock.calls[0]?.[1] as { clientMessageId: string })
       .clientMessageId
@@ -164,7 +166,7 @@ describe('useChatThread', () => {
       useChatThread({ entityType: 'shipment', entityId: '4242' }, 'u-1'),
     )
     await waitFor(() => expect(result.current.state.loaded).toBe(true))
-    act(() => result.current.send('hello'))
+    act(() => void result.current.send('hello'))
     await waitFor(() => expect(result.current.state.pending[0]?.status).toBe('failed'))
 
     await act(async () => setAppState('active'))
@@ -205,6 +207,40 @@ describe('useChatThread', () => {
     expect(svc.postMessage).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(result.current.state.pending).toHaveLength(0))
     expect((await listOutbox('u-1')).map((e) => e.clientMessageId)).toEqual(['cid-other-room'])
+  })
+
+  it('sends files through the outbox, and resends them from it on the next visit', async () => {
+    const disk = (FileSystem as unknown as { __files: Map<string, string> }).__files
+    disk.set('file:///cache/a.jpg', Buffer.from('12345').toString('base64'))
+    const room = { entityType: 'shipment' as const, entityId: '4242' }
+    const file = {
+      key: 'k',
+      uri: 'file:///cache/a.jpg',
+      filename: 'a.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 5,
+    }
+    svc.uploadAttachment.mockRejectedValueOnce(new TypeError('Network request failed'))
+    const first = renderHook(() => useChatThread(room, 'u-1'))
+    await waitFor(() => expect(first.result.current.state.loaded).toBe(true))
+    act(() => void first.result.current.send('', [file]))
+    await waitFor(() => expect(first.result.current.state.pending[0]?.status).toBe('queued'))
+    expect(first.result.current.state.pending[0]?.files?.[0]?.filename).toBe('a.jpg')
+    expect(svc.postMessage).not.toHaveBeenCalled()
+    first.unmount()
+    disk.delete('file:///cache/a.jpg') // the OS cleared the picker's cache
+
+    svc.uploadAttachment.mockResolvedValueOnce('up-1')
+    svc.postMessage.mockImplementationOnce(async (_room, { clientMessageId }) =>
+      msg('f', { clientMessageId }),
+    )
+    const second = renderHook(() => useChatThread(room, 'u-1'))
+    await waitFor(() => expect(second.result.current.state.messages).toHaveLength(1))
+    expect(svc.postMessage).toHaveBeenCalledWith(
+      room,
+      expect.objectContaining({ body: '', attachmentUploadIds: ['up-1'] }),
+    )
+    expect(second.result.current.state.pending).toEqual([])
   })
 
   it('reports a first-page failure (e.g. not your move)', async () => {

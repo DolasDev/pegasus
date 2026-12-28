@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors, fontSize, spacing, borderRadius, touchTarget } from '../theme/colors'
@@ -74,12 +75,15 @@ export function AddDocumentModal({ visible, orderNum, onClose, onUploaded, initi
     onClose()
   }
 
-  // iOS only (Android's ML Kit scanner needs no camera permission, so
-  // getPermission says notApplicable there). The VisionKit scanner never checks
+  // iOS only: Android's ML Kit scanner needs no camera permission. The VisionKit scanner never checks
   // camera access itself, so without this a driver who once tapped "Don't
   // Allow" hits a dead scanner with no way back.
   const handleScan = async () => {
     setError(null)
+    if (Platform.OS !== 'ios') {
+      await runScan()
+      return
+    }
     let camera: PermissionState
     try {
       camera = await getPermission('camera')
@@ -90,7 +94,7 @@ export function AddDocumentModal({ visible, orderNum, onClose, onUploaded, initi
       // Soft ask: iOS shows its own camera prompt exactly once.
       Alert.alert(
         'Allow camera access',
-        'Pegasus uses the camera only to scan documents for your shipments.',
+        'Pegasus uses the camera to scan documents for your shipments and to take photos you send in chat.',
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Continue', onPress: () => void askCameraThenScan() },

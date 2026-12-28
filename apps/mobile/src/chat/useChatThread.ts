@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { ChatService, type ChatMessage, type RoomKey } from '../services/chatService'
+import type { PickedFile } from './files'
 import {
   addToOutbox,
+  addWithFiles,
   deliver,
   isRefusal,
   listOutbox,
+  postEntry,
   removeFromOutbox,
   roomFields,
   type OutboxEntry,
@@ -40,7 +43,8 @@ export type ChatThread = {
   /** Set when the first page failed (e.g. 403: not your move). */
   error: unknown
   loadingOlder: boolean
-  send: (body: string) => void
+  /** Resolves once the message is safely queued; rejects if a file couldn't be kept. */
+  send: (body: string, files?: readonly PickedFile[]) => Promise<void>
   retry: (clientMessageId: string) => void
   discard: (clientMessageId: string) => void
   loadOlder: () => Promise<void>
@@ -93,11 +97,10 @@ export function useChatThread(
         ...roomFields(room),
         clientMessageId: p.clientMessageId,
         body: p.body,
+        ...(p.files ? { files: p.files } : {}),
         createdAt: p.createdAt,
       }
-      const attempt = myUserId
-        ? deliver(myUserId, entry)
-        : ChatService.postMessage(room, { clientMessageId: p.clientMessageId, body: p.body })
+      const attempt = myUserId ? deliver(myUserId, entry) : postEntry(room, entry)
       attempt
         .then((row: ChatMessage) => {
           dispatch({ type: 'sent', row })
@@ -124,6 +127,7 @@ export function useChatThread(
         const restored: PendingMessage[] = entries.map((e) => ({
           clientMessageId: e.clientMessageId,
           body: e.body,
+          ...(e.files ? { files: e.files } : {}),
           createdAt: e.createdAt,
           status: e.refused ? 'failed' : 'sending',
         }))
@@ -196,12 +200,32 @@ export function useChatThread(
   }, [newest, room, changed])
 
   const send = useCallback(
-    (body: string) => {
+    async (body: string, files: readonly PickedFile[] = []) => {
       const p: PendingMessage = {
         clientMessageId: newClientMessageId(),
         body,
         createdAt: new Date().toISOString(),
         status: 'sending',
+      }
+      if (files.length > 0) {
+        if (myUserId) {
+          const { files: kept } = await addWithFiles(
+            myUserId,
+            {
+              ...roomFields(room),
+              clientMessageId: p.clientMessageId,
+              body,
+              createdAt: p.createdAt,
+            },
+            files,
+          )
+          p.files = kept
+        } else {
+          p.files = files.map(({ uri, ...f }) => ({ ...f, path: uri }))
+        }
+        dispatch({ type: 'send', pending: p })
+        send1(p)
+        return
       }
       dispatch({ type: 'send', pending: p })
       // Into the outbox BEFORE the POST, so a kill mid-request loses nothing.
@@ -213,7 +237,8 @@ export function useChatThread(
             createdAt: p.createdAt,
           })
         : Promise.resolve()
-      void queued.then(() => send1(p))
+      await queued
+      send1(p)
     },
     [room, myUserId, send1],
   )

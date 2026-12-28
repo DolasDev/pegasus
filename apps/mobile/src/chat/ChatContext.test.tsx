@@ -8,7 +8,10 @@ import { ChatProvider, INBOX_POLL_MS, useChat } from './ChatContext'
 jest.mock('../services/chatService', () => ({
   ChatService: { getMe: jest.fn(), getInbox: jest.fn(), getSummaries: jest.fn() },
 }))
-jest.mock('./outbox', () => ({ flushOutbox: jest.fn() }))
+jest.mock('./outbox', () => ({
+  flushOutbox: jest.fn(),
+  sweepOutboxFiles: jest.fn(() => Promise.resolve()),
+}))
 
 const svc = ChatService as jest.Mocked<typeof ChatService>
 const flush = flushOutbox as jest.Mock

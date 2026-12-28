@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native'
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Platform } from 'react-native'
 import { useAuth } from '../src/context/AuthContext'
 import { colors, fontSize, spacing, borderRadius, touchTarget } from '../src/theme/colors'
 import Constants from 'expo-constants'
@@ -78,8 +78,7 @@ function describePermission(state: PermissionState | null): string {
 
 /**
  * One permission: its live OS state plus the fix that works on this platform
- * (prompt while the OS can, else Settings). Hidden where it doesn't apply —
- * e.g. Camera on Android, whose scanner needs no permission.
+ * (prompt while the OS can, else Settings). Hidden where it doesn't apply.
  */
 function PermissionRow({
   kind,
@@ -190,12 +189,15 @@ export default function SettingsScreen() {
             accountKey={accountKey}
             onChanged={() => void reloadPushState()}
           />
-          <PermissionRow
-            kind="camera"
-            label="Camera"
-            why="Scanning shipment documents"
-            accountKey={accountKey}
-          />
+          {/* On Android only Take photo in chat needs it, and that asks for itself. */}
+          {Platform.OS === 'ios' ? (
+            <PermissionRow
+              kind="camera"
+              label="Camera"
+              why="Scanning documents and taking chat photos"
+              accountKey={accountKey}
+            />
+          ) : null}
           <PermissionRow
             kind="contacts"
             label="Contacts"

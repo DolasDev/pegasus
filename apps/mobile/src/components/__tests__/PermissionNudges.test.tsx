@@ -1,6 +1,6 @@
 // Banner, primer, and scan pre-flight: the in-app nudges for OS permissions.
 import React from 'react'
-import { Alert, Linking } from 'react-native'
+import { Alert, Linking, Platform } from 'react-native'
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native'
 import * as Notifications from 'expo-notifications'
 import * as ImagePicker from 'expo-image-picker'
@@ -144,6 +144,19 @@ describe('AddDocumentModal — iOS camera pre-flight', () => {
     const { getByText } = renderModal()
     fireEvent.press(getByText('Scan'))
     await waitFor(() => expect(scanPages).toHaveBeenCalled())
+  })
+
+  it('never asks for the camera on Android, whose scanner needs no permission', async () => {
+    const OS = Platform.OS
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'android' })
+    try {
+      const { getByText } = renderModal()
+      fireEvent.press(getByText('Scan'))
+      await waitFor(() => expect(scanPages).toHaveBeenCalled())
+      expect(ImagePicker.getCameraPermissionsAsync).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => OS })
+    }
   })
 
   it('soft-asks before the one-shot iOS camera prompt', async () => {
