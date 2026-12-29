@@ -129,3 +129,11 @@ describe('staging E2E gate outputs', () => {
     },
   )
 })
+
+/**
+ * The demo request form's handler lives in apps/api but runs in CompanySiteStack,
+ * so an api-only release must deploy that stack or a handler change never ships.
+ */
+test('an api release also deploys the company site, whose form handler is in apps/api', () => {
+  expect(manifest.components.api.stacks).toContain('CompanySiteStack')
+})

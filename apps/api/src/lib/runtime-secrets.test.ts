@@ -101,6 +101,7 @@ describe('Lambda entry points', () => {
   // Lambda. An entry that never loads it throws "DATABASE_URL environment
   // variable is not set" on its first query, in production only.
   const NO_DATABASE = new Set([
+    'lambda-demo-request.ts', // company site form: its own S3 bucket and SES only
     'lambda-document-render.ts', // sandboxed pure compute, no network
     'lambda-outbox-leaf-renew.ts', // renews the relay leaf certificate only
   ])

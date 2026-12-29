@@ -10,7 +10,8 @@
         "ApiCdnStack",
         "MonitoringStack",
         "TemporalWorkerStack",
-        "OutboxRelayStack"
+        "OutboxRelayStack",
+        "CompanySiteStack"
       ]
     },
     "tenant-web": {

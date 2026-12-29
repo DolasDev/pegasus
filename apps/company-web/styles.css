@@ -22,6 +22,7 @@
   --bg-alt: #f1f5f9;
   --card: #ffffff;
   --border: #e2e8f0;
+  --field-border: #76879d;
   --on-brand: #f8fafc;
 
   --wrap: 68rem;
@@ -41,6 +42,7 @@
     --bg-alt: #16213b;
     --card: #182642;
     --border: #2b3a5c;
+    --field-border: #6b7fa3;
     --on-brand: #0b1425;
   }
 }
@@ -356,11 +358,12 @@ h3 {
   box-shadow: var(--shadow);
 }
 
-/* Keep videos clear of the sticky header when a link jumps to them. */
+/* Keep videos and the form clear of the sticky header when a link jumps to them. */
 .tour,
 #driver-app,
 #watch-reporting,
-#watch-automation {
+#watch-automation,
+#demo {
   scroll-margin-top: 90px;
 }
 
@@ -369,7 +372,8 @@ h3 {
   .tour,
   #driver-app,
   #watch-reporting,
-  #watch-automation {
+  #watch-automation,
+  #demo {
     scroll-margin-top: 184px;
   }
 }
@@ -530,6 +534,70 @@ address {
 
 address strong {
   color: var(--fg);
+}
+
+/* ── Demo request form ──────────────────────────────────────────────── */
+
+.demo-form {
+  margin-top: 28px;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.demo-form p {
+  margin: 0;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.optional {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+
+/* 1rem or more: iPhones zoom the page in when a smaller field gets focus. */
+.field input,
+.field textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+button.btn {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-note {
+  font-size: 0.92rem;
+  color: var(--fg-muted);
+}
+
+/* Off screen rather than display: none, which some bots skip. */
+.demo-extra {
+  position: absolute;
+  left: -9999px;
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────── */

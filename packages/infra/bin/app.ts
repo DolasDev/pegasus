@@ -359,7 +359,8 @@ const adminFrontendStack = new AdminFrontendStack(app, `${stackIdPrefix}-AdminFr
 
 // ── CompanySiteStack ─────────────────────────────────────────────────────────
 // Public company/marketing site (apps/company-web) — independent of the product
-// stacks: no Cognito, no API, no config.json. Deployed to staging + prod so the
+// stacks: no Cognito, no API, no config.json. Its one dynamic part is the demo
+// request form's own Lambda. Deployed to staging + prod so the
 // site can be reviewed on the staging CloudFront URL before prod serves it; dev
 // is skipped because nothing there needs a marketing site.
 //
@@ -387,6 +388,13 @@ if (envName === 'staging' || envName === 'prod') {
     stackName: `${stackNamePrefix}-company-site`,
     description: `${descPrefix} — S3 + CloudFront (public company site)`,
     attachCustomDomain: envName === 'prod' && COMPANY_SITE_DOMAIN_READY,
+    // Sent from the product's verified SES domain: pegasusmovemanager.com's SPF
+    // record forbids sending.
+    demoRequest: {
+      fromAddress: `no-reply@${SES_SENDER_DOMAIN[envName]}`,
+      toAddress: 'admin@dolas.dev',
+      configurationSet: 'pegasus-invite-emails',
+    },
   })
 }
 
