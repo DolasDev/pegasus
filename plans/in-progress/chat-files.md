@@ -4,7 +4,7 @@
 **Goal:** users can attach photos and files to messages in move rooms and driver (Dispatch) rooms.
 **Approved:** Steve, 2026-12-22 ("go with your recommendations").
 **Status:** Phase 1 live on staging and prod since 2026-12-23 (#1090). Real files checked on prod by Steve, 2026-12-25. Phase 2 code merged
-2026-12-25 (#1097); privacy page, store build and phone check owed.
+2026-12-25 (#1097); store build and phone check owed.
 
 ## Resume here
 
@@ -15,15 +15,20 @@
 **Status:** all code is on `main`. Jest, typecheck, lint and CI passed. Nothing has run on a phone, and no store build
 contains this yet, so drivers don't have it.
 
-**Next action:** the privacy page edit is on branch `docs/chat-privacy` (worktree `/home/steve/repos/pegasus-chat-privacy`).
-Steve approved the chat wording and the four other fixes (contacts, read-only, notifications, section number) on
-2026-12-28. He still has to see the read-only and notifications wording before it is merged: merging puts the page live.
-Set both dates to the day it merges (the draft says December 28, 2026). A note to customer companies about the change
-is suggested, because section 12 promises notice of material changes.
+**Privacy page:** the chat wording went live with #1101 on 2026-12-28. Steve approved the Labor and Help wording
+(sections 3.8 and 3.9) on 2026-12-29; it is on branch `docs/labor-help-privacy`. Merging needs his go and puts the page
+live, so set both dates to the day it merges (the draft says December 29, 2026).
 
-**After that:** check the store privacy forms, then a store build with the "Mobile release" workflow
-(`.github/workflows/mobile-release.yml`, manual dispatch), then the phone check. A release goes to testers' phones: get
-Steve's go first.
+**Next action, once that is merged:** check the store privacy forms against the page, then a store build with the
+"Mobile release" workflow (`.github/workflows/mobile-release.yml`, manual dispatch), then the phone check. A release goes
+to testers' phones: get Steve's go first.
+
+**Privacy follow-ups:**
+
+- A note to customer companies about both updates is suggested, because section 12 promises notice of material changes.
+- The page says people can ask us to correct or delete their details in a shared crew record. Neither the app nor the
+  Labor API can delete a shared `Crew`, so a request means manual database work.
+- AI triage of help requests is on only in staging. Add it to the page before turning it on in production.
 
 **Uncommitted work:** `apps/e2e/.env.test` in each worktree, which is that worktree's own Postgres port and is never
 committed.
