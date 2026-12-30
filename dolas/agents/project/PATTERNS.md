@@ -160,8 +160,10 @@ it has no answer (`whenUnknown`), is `packages/auth/src/features.ts`. Clients ne
 in its short list of open routes, and `AppShell.test.tsx` checks nav and route agree. A page that
 hides its own mutating controls still uses `perms.has(...)`, so a read-only view needs no fork.
 
-**Mobile** has not moved yet (`plans/in-progress/screen-access-api.md`, 1C): it still derives its
-drawer from role names in `src/auth/laborAccess.ts`.
+**In mobile**, a screen asks `useScreenAccess().can(key)` (`src/auth/screenAccess.ts`). Phones go
+offline, so with no fresh answer a screen shows when either the last saved answer or the old role logic
+(`laborAccess.ts`) allows it: a failed launch must never hide a driver's trips. A new drawer route that
+not everyone gets needs an entry in `SCREEN_FEATURES` in `app/(drawer)/_layout.tsx`.
 
 **Capability checks inside a page** (`usePermissions().hasCapability`) fail open, so a feature every
 tenant has isn't hidden while an older API is live. For a feature most tenants don't have, compare the

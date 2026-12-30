@@ -1,7 +1,18 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { TripService, isOfferedTrip } from '../services/tripService'
 import type { LonghaulTrip } from '../types/longhaul'
 import { logger } from '../utils/logger'
+import { readSavedFeatures, saveFeatures } from '../auth/savedFeatures'
+import type { FeatureAnswer } from '../auth/screenAccess'
+import { useAuth } from './AuthContext'
 
 // ---------------------------------------------------------------------------
 // Shared driver-trips state. One fetch backs the My Trips list, the dashboard
@@ -17,6 +28,11 @@ interface TripsContextValue {
   mappingResolved: boolean
   /** True when that call FAILED — "unmapped" is then unknown, not a fact. */
   mappingFailed: boolean
+  /**
+   * The screens /me/driver granted, or the last saved answer when that call gave
+   * none. Null until it settles, or with nothing saved. Read via useScreenAccess.
+   */
+  featureAnswer: FeatureAnswer | null
   /** The logged-in user's longhaul driver id, or null when unmapped. */
   driverId: number | null
   /** Their local crew id, or null. Not used for trips — a local job has none. */
@@ -47,12 +63,39 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [mappingResolved, setMappingResolved] = useState(false)
   const [mappingFailed, setMappingFailed] = useState(false)
+  const [featureAnswer, setFeatureAnswer] = useState<FeatureAnswer | null>(null)
   const [driverId, setDriverId] = useState<number | null>(null)
   const [localDriverId, setLocalDriverId] = useState<number | null>(null)
   const [driverEtaEnabled, setDriverEtaEnabled] = useState(false)
   const [driverDocumentsEnabled, setDriverDocumentsEnabled] = useState(true)
   const [trips, setTrips] = useState<LonghaulTrip[]>([])
   const [error, setError] = useState<string | null>(null)
+
+  // This provider lives inside one sign-in, so the user can't change under it; a
+  // ref keeps `refresh` stable when a token renewal replaces the session object.
+  const { session } = useAuth()
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const settleFeatures = useCallback(async (features: string[] | undefined) => {
+    const user = sessionRef.current
+    // Signed out while the call was in flight: don't save it back.
+    if (!mounted.current || !user) return
+    if (features) {
+      setFeatureAnswer({ features, fresh: true })
+      void saveFeatures(user, features)
+      return
+    }
+    const saved = await readSavedFeatures(user)
+    setFeatureAnswer(saved && { features: saved, fresh: false })
+  }, [])
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -62,6 +105,8 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       const mapping = await TripService.getDriverMapping()
       const id = mapping.longhaulDriverId
       mapped = true
+      // Before mappingResolved, so the drawer never draws without it.
+      await settleFeatures(mapping.features)
       setDriverId(id)
       setLocalDriverId(mapping.localDriverEmployeeId)
       setDriverEtaEnabled(mapping.driverEtaEnabled)
@@ -77,12 +122,15 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       logger.warn('Failed to load driver trips', err)
       setError(err instanceof Error ? err.message : 'Failed to load trips')
+      if (!mapped) {
+        await settleFeatures(undefined)
+        setMappingFailed(true)
+      }
       setMappingResolved(true)
-      if (!mapped) setMappingFailed(true)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [settleFeatures])
 
   useEffect(() => {
     void refresh()
@@ -93,6 +141,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       loading,
       mappingResolved,
       mappingFailed,
+      featureAnswer,
       driverId,
       localDriverId,
       driverEtaEnabled,
@@ -106,6 +155,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       loading,
       mappingResolved,
       mappingFailed,
+      featureAnswer,
       driverId,
       localDriverId,
       driverEtaEnabled,

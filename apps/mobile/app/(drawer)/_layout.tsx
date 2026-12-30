@@ -9,7 +9,7 @@ import { TripsProvider, useTrips } from '../../src/context/TripsContext'
 import { TasksProvider } from '../../src/context/TasksContext'
 import { ActivityProvider } from '../../src/context/ActivityContext'
 import { ActivityBell } from '../../src/components/ActivityBell'
-import { useLaborAccess } from '../../src/auth/laborAccess'
+import { useScreenAccess, type MobileFeature } from '../../src/auth/screenAccess'
 import { colors, fontSize } from '../../src/theme/colors'
 
 export default function DrawerLayout() {
@@ -24,35 +24,38 @@ export default function DrawerLayout() {
   )
 }
 
+/** The feature each guarded drawer route needs. `/` is the Dashboard: no second segment. */
+const SCREEN_FEATURES: Record<string, MobileFeature | undefined> = {
+  index: 'driver.dashboard',
+  trips: 'driver.trips',
+  itinerary: 'driver.itinerary',
+  account: 'driver.account',
+  // The To Do is built from the caller's own itinerary.
+  todo: 'driver.itinerary',
+}
+
 /**
- * An Operations user who is not a driver has no Dashboard, My Itinerary, My
- * Trips or Account (all driver-only), so they land on Labor. Whether they are a driver can
- * depend on the /me/driver call, so for an Operations user without the
- * `driver` role the navigator waits for it rather than flashing the Dashboard
- * and redirecting. If that call fails, nothing is hidden (they may be a
- * driver). Everyone else renders at once.
+ * Sends a user off a screen they don't get: an Operations user who is not a
+ * driver has no Dashboard, so they land on Labor. That can depend on the
+ * /me/driver call, so for them the navigator waits for it (`pending`) rather
+ * than flashing the Dashboard and redirecting. Everyone else renders at once.
  */
 function DrawerNavigator() {
-  const { isOperations, pending, operationsOnly } = useLaborAccess()
+  const { can, pending } = useScreenAccess()
   const { driverId, localDriverId } = useTrips()
-  // The To Do reads the caller's own itinerary: only a mapped driver has one.
-  const tasksActive = !operationsOnly && (driverId != null || localDriverId != null)
+  // Only a mapped driver has an itinerary, and so a To Do.
+  const tasksActive = can('driver.itinerary') && (driverId != null || localDriverId != null)
   const router = useRouter()
   const segments = useSegments() as string[]
 
-  // `/` is the Dashboard (segments: ['(drawer)']); My Trips is ['(drawer)', 'trips'].
-  const onDriverScreen =
-    segments[0] === '(drawer)' &&
-    (segments.length === 1 ||
-      segments[1] === 'trips' ||
-      segments[1] === 'itinerary' ||
-      segments[1] === 'todo' ||
-      segments[1] === 'account')
+  const needed = segments[0] === '(drawer)' ? SCREEN_FEATURES[segments[1] ?? 'index'] : undefined
+  const landing = can('labor.company') || can('labor.mine') ? '/labor' : '/messages'
+  const redirect = !pending && needed !== undefined && !can(needed)
   useEffect(() => {
-    if (operationsOnly && onDriverScreen) router.replace('/labor')
-  }, [operationsOnly, onDriverScreen, router])
+    if (redirect) router.replace(landing)
+  }, [redirect, landing, router])
 
-  if (isOperations && pending) {
+  if (pending) {
     return (
       <View style={styles.pending}>
         <ActivityIndicator size="large" color={colors.primary} />

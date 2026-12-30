@@ -183,6 +183,8 @@ export interface DriverMapping {
    * absent = false.
    */
   driverTripAcceptEnabled?: boolean
+  /** Feature keys (packages/auth/src/features.ts). Absent from older APIs, or when unresolved. */
+  features?: string[]
 }
 
 /** The saved actual weight, in pounds. */

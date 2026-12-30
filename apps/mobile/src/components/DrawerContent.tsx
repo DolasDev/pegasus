@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useTrips } from '../context/TripsContext'
 import { useChat } from '../chat/ChatContext'
-import { useLaborAccess } from '../auth/laborAccess'
+import { useScreenAccess } from '../auth/screenAccess'
 import { useTasks } from '../context/TasksContext'
 import { useSupport } from '../support/SupportContext'
 import { colors, fontSize, spacing } from '../theme/colors'
@@ -17,7 +17,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
   const { session } = useAuth()
   const { offeredCount } = useTrips()
   const { unreadTotal } = useChat()
-  const { canSeeLabor, operationsOnly } = useLaborAccess()
+  const { can } = useScreenAccess()
   const { enabled: todoEnabled, dueCount } = useTasks()
   // Help shows once the support list loaded (SUPPORT_ENABLED on), for everyone.
   const { availability: supportAvailability, unreadCount: supportUnread } = useSupport()
@@ -34,12 +34,12 @@ export function DrawerContent(props: DrawerContentComponentProps) {
       </View>
 
       <View style={styles.items}>
-        {operationsOnly ? null : (
+        {can('driver.dashboard') ? (
           <DrawerItem
             label={() => <Text style={styles.itemLabel}>Dashboard</Text>}
             onPress={() => props.navigation.navigate('index')}
           />
-        )}
+        ) : null}
         {todoEnabled ? (
           <DrawerItem
             label={() => (
@@ -55,13 +55,13 @@ export function DrawerContent(props: DrawerContentComponentProps) {
             onPress={() => props.navigation.navigate('todo')}
           />
         ) : null}
-        {operationsOnly ? null : (
+        {can('driver.itinerary') ? (
           <DrawerItem
             label={() => <Text style={styles.itemLabel}>My Itinerary</Text>}
             onPress={() => props.navigation.navigate('itinerary')}
           />
-        )}
-        {operationsOnly ? null : (
+        ) : null}
+        {can('driver.trips') ? (
           <DrawerItem
             label={() => (
               <View style={styles.itemRow}>
@@ -75,13 +75,13 @@ export function DrawerContent(props: DrawerContentComponentProps) {
             )}
             onPress={() => props.navigation.navigate('trips')}
           />
-        )}
-        {operationsOnly ? null : (
+        ) : null}
+        {can('driver.account') ? (
           <DrawerItem
             label={() => <Text style={styles.itemLabel}>Account</Text>}
             onPress={() => props.navigation.navigate('account')}
           />
-        )}
+        ) : null}
         <DrawerItem
           label={() => (
             <View style={styles.itemRow}>
@@ -100,7 +100,7 @@ export function DrawerContent(props: DrawerContentComponentProps) {
           )}
           onPress={() => props.navigation.navigate('messages')}
         />
-        {canSeeLabor ? (
+        {can('labor.mine') || can('labor.company') ? (
           <DrawerItem
             label={() => <Text style={styles.itemLabel}>Labor</Text>}
             onPress={() => props.navigation.navigate('labor')}

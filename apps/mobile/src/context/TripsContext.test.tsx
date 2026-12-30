@@ -3,11 +3,22 @@ import { render, act } from '@testing-library/react-native'
 import { TripsProvider, useTrips } from './TripsContext'
 import { TripService } from '../services/tripService'
 import type { LonghaulTrip } from '../types/longhaul'
+import { readSavedFeatures, saveFeatures } from '../auth/savedFeatures'
 
 jest.mock('../services/tripService', () => ({
   ...jest.requireActual('../services/tripService'),
   TripService: { getDriverMapping: jest.fn(), getMyTrips: jest.fn() },
 }))
+
+jest.mock('./AuthContext', () => ({
+  useAuth: () => ({ session: { sub: 'u1', tenantId: 't1', roleNames: [] } }),
+}))
+jest.mock('../auth/savedFeatures', () => ({
+  readSavedFeatures: jest.fn(),
+  saveFeatures: jest.fn(),
+}))
+const mockReadSaved = readSavedFeatures as jest.MockedFunction<typeof readSavedFeatures>
+const mockSave = saveFeatures as jest.MockedFunction<typeof saveFeatures>
 
 const mockGetDriverMapping = TripService.getDriverMapping as jest.MockedFunction<
   typeof TripService.getDriverMapping
@@ -51,6 +62,69 @@ describe('TripsProvider', () => {
   beforeEach(() => {
     mockGetDriverMapping.mockReset()
     mockGetMyTrips.mockReset()
+    mockReadSaved.mockReset().mockResolvedValue(null)
+    mockSave.mockReset().mockResolvedValue(undefined)
+  })
+
+  it("exposes the API's features as fresh and saves them for this user", async () => {
+    mockGetDriverMapping.mockResolvedValue({ ...ids(null), features: ['driver.trips'] })
+    const ctxRef = renderProvider()
+    expect(ctxRef.current!.featureAnswer).toBeNull()
+    await act(async () => {})
+
+    expect(ctxRef.current!.featureAnswer).toEqual({ features: ['driver.trips'], fresh: true })
+    expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ sub: 'u1', tenantId: 't1' }), [
+      'driver.trips',
+    ])
+    expect(mockReadSaved).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the call fails', () => mockGetDriverMapping.mockRejectedValue(new Error('offline'))],
+    ['the API sends none', () => mockGetDriverMapping.mockResolvedValue(ids(null))],
+  ])('uses the saved features, not as fresh, when %s', async (_, arrange) => {
+    arrange()
+    mockReadSaved.mockResolvedValue(['labor.mine'])
+    const ctxRef = renderProvider()
+    await act(async () => {})
+
+    expect(ctxRef.current!.featureAnswer).toEqual({ features: ['labor.mine'], fresh: false })
+    expect(ctxRef.current!.mappingResolved).toBe(true)
+    expect(mockSave).not.toHaveBeenCalled()
+  })
+
+  it('stops trusting an earlier answer as fresh when a refresh fails', async () => {
+    mockGetDriverMapping.mockResolvedValueOnce({ ...ids(null), features: ['labor.company'] })
+    const ctxRef = renderProvider()
+    await act(async () => {})
+    mockGetDriverMapping.mockRejectedValueOnce(new Error('offline'))
+    mockReadSaved.mockResolvedValue(['labor.company'])
+    await act(async () => {
+      await ctxRef.current!.refresh()
+    })
+    expect(ctxRef.current!.featureAnswer).toEqual({ features: ['labor.company'], fresh: false })
+  })
+
+  it('keeps the answer fresh when only the trips fail to load', async () => {
+    mockGetDriverMapping.mockResolvedValue({ ...ids(42), features: ['driver.trips'] })
+    mockGetMyTrips.mockRejectedValue(new Error('offline'))
+    const ctxRef = renderProvider()
+    await act(async () => {})
+    expect(ctxRef.current!.error).toBe('offline')
+    expect(ctxRef.current!.featureAnswer).toEqual({ features: ['driver.trips'], fresh: true })
+  })
+
+  it('does not save an answer that arrives after sign-out', async () => {
+    let answer: (m: Awaited<ReturnType<typeof TripService.getDriverMapping>>) => void = () => {}
+    mockGetDriverMapping.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { unmount } = render(
+      <TripsProvider>
+        <></>
+      </TripsProvider>,
+    )
+    unmount()
+    await act(async () => answer({ ...ids(null), features: ['driver.trips'] }))
+    expect(mockSave).not.toHaveBeenCalled()
   })
 
   it('loads the driver mapping then the trips', async () => {
