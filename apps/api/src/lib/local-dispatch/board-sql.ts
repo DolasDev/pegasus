@@ -29,7 +29,10 @@ export const UNSAVED_ROW_CAP = 500
 export const CREW_POOL_DAYS = 60
 
 const DRIVER_SLOTS = [1, 2] as const
-const HELPER_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+export const HELPER_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+
+/** The helper columns `helpersOf` (board-rows.ts) reads. */
+export const HELPER_COLUMNS = HELPER_SLOTS.flatMap((n) => [`j.helper_id${n}`, `j.helper_desc${n}`])
 const VENDOR_SLOTS = [1, 2, 3, 4, 5] as const
 
 const branchMatch = (column: string) => `(@branchId IS NULL OR LTRIM(RTRIM(${column})) = @branchId)`
@@ -60,7 +63,7 @@ const JOB_COLUMNS = [
     `j.trailer_code${n}`,
     `j.trailer_desc${n}`,
   ]),
-  ...HELPER_SLOTS.flatMap((n) => [`j.helper_id${n}`, `j.helper_desc${n}`]),
+  ...HELPER_COLUMNS,
   ...VENDOR_SLOTS.flatMap((n) => [`j.EquipmentVendor${n}`, `j.EquipmentVendordesc${n}`]),
   'so.shipper_name AS sale_shipper_name',
   'so.shipper_city AS sale_origin_city',

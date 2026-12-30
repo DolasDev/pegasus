@@ -9,7 +9,7 @@
 
 import { splitServices } from '../itinerary/local-job-tokens'
 import { day, flag, realId, text, wallClock } from '../itinerary/values'
-import { PLANNED_DATE_SERVICES } from './board-sql'
+import { HELPER_SLOTS, PLANNED_DATE_SERVICES } from './board-sql'
 import type {
   CrewPoolMember,
   LocalJob,
@@ -50,6 +50,17 @@ function rawString(v: unknown): string | null {
   return typeof v === 'string' && v.length > 0 ? v : null
 }
 
+/** The people in a job's ten helper slots; 0 is an empty slot. */
+export function helpersOf(row: Row): LocalJobHelper[] {
+  const helpers: LocalJobHelper[] = []
+  for (const slot of HELPER_SLOTS) {
+    const employeeId = realId(row[`helper_id${slot}`])
+    if (employeeId === null) continue
+    helpers.push({ slot, employeeId, name: text(row[`helper_desc${slot}`]) })
+  }
+  return helpers
+}
+
 export function toLocalJob(row: Row): LocalJob {
   const drivers: LocalJobDriver[] = []
   for (const slot of [1, 2] as const) {
@@ -63,12 +74,7 @@ export function toLocalJob(row: Row): LocalJob {
       trailer: equipment(row[`trailer_code${slot}`], row[`trailer_desc${slot}`]),
     })
   }
-  const helpers: LocalJobHelper[] = []
-  for (let slot = 1; slot <= 10; slot++) {
-    const employeeId = realId(row[`helper_id${slot}`])
-    if (employeeId === null) continue
-    helpers.push({ slot, employeeId, name: text(row[`helper_desc${slot}`]) })
-  }
+  const helpers = helpersOf(row)
   const vendors: LocalJobEquipment[] = []
   for (let slot = 1; slot <= 5; slot++) {
     const v = equipment(row[`EquipmentVendor${slot}`], row[`EquipmentVendordesc${slot}`])
