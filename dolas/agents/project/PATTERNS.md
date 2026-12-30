@@ -154,42 +154,18 @@ it has no answer (`whenUnknown`), is `packages/auth/src/features.ts`. Clients ne
   `labor.company` (mobile) differ.
 - This is UX, not enforcement. The endpoint still needs its own check.
 
-The clients are moving to this one at a time (`plans/in-progress/screen-access-api.md`). Until a
-client has moved, the next section describes its gates.
+**In tenant-web**, the `AppShell` nav entry and the route's `beforeLoad: requireFeature(key)`
+(`auth/feature-guard.ts`) ask for the same key; put a guard on a pathless layout to cover a subtree, as
+`settingsLayout` does. `route-features.test.ts` fails for a new route with neither a key nor a place
+in its short list of open routes, and `AppShell.test.tsx` checks nav and route agree. A page that
+hides its own mutating controls still uses `perms.has(...)`, so a read-only view needs no fork.
 
-## Client-side role gates come from one shared const
+**Mobile** has not moved yet (`plans/in-progress/screen-access-api.md`, 1C): it still derives its
+drawer from role names in `src/auth/laborAccess.ts`.
 
-A route's `beforeLoad` guard in `apps/tenant-web/src/router.tsx` and the nav
-entry for that same route in `components/AppShell.tsx` must agree about who may
-reach it. They live in different modules and each had grown its own copy of the
-Operations role list, so a grant applied to one and not the other would either
-hide a reachable screen or advertise an unreachable one — with nothing in either
-diff to show for it.
-
-Shared role sets belong in `apps/tenant-web/src/auth/role-guard.ts` alongside
-`requireRole` (which router.tsx already imports), exported as a
-`readonly` tuple and spread at both call sites — `OPERATIONS_ROLES` (#639) is
-the worked example. `AUTOMATION_VIEW_ROLES` is the same shape for an all-user,
-read-only mirror of an admin Settings section (`/automations`, off `authLayout`
-rather than `settingsLayout`). Its list is exactly the roles Cedar grants the read
-action (`ReadWorkflow`), and the page it reuses hides each mutating control behind
-`perms.has(...)`, so the page needs no read-only fork. (`INTEGRATION_VIEW_ROLES`
-predates the rule and is still duplicated between the two files.) A nav child that should simply inherit its group's gate
-carries **no** `roles` key of its own; the `NavGroup` filter already treats a
-missing `roles` as "inherit", so a per-child list duplicating the group's is
-noise that will drift.
-
-These guards are UX and client-side hardening only — **server-side Cedar remains
-the source of truth**. Before assuming an API change is also needed, check: the
-longhaul planning handlers carry no role gate at all (the operations personas
-hold no permit entries), and `apps/e2e/tests/api/authz-smoke.spec.ts` covers
-neither those routes nor the dispatch roles. Where an authz-smoke pin _does_
-exist, it must move in the same PR — that suite runs only after merge.
-
-**Capability gates: pick the direction it fails.** `usePermissions().hasCapability` fails open, so a
-feature every tenant has isn't hidden while an older API is live. For a feature most tenants don't
-have, use `isCapabilityOn` (or `capabilityOn` on an `AppShell` nav item): only an explicit `true`
-shows it. The Warehouse entry is the example.
+**Capability checks inside a page** (`usePermissions().hasCapability`) fail open, so a feature every
+tenant has isn't hidden while an older API is live. For a feature most tenants don't have, compare the
+flag to `true` yourself; the Payments settings card is the example.
 
 ## Password Fields (`PasswordInput`)
 

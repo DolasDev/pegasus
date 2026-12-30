@@ -1,21 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { router } from './router'
 import { loadConfig } from './config'
+import { queryClient } from './lib/query-client'
 import { installGlobalErrorReporting } from './lib/report-client-error'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import './globals.css'
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      retry: 1,
-    },
-  },
-})
 
 const rootElement = document.getElementById('root')
 if (rootElement === null) {

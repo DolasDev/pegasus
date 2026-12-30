@@ -41,8 +41,8 @@ export function hasOperationsRole(roleNames: readonly string[]): boolean {
 /**
  * Roles that reach the Local Dispatch board: Operations plus `local_dispatch`.
  * Gates only that board's endpoints. `local_dispatch` is not an Operations
- * role, so it gains no read scope here. Must agree with LOCAL_DISPATCH_ROLES
- * in packages/auth/src/roles.ts.
+ * role, so it gains no read scope here. Also decides the
+ * `operations.local_dispatch` feature (lib/features.ts).
  */
 export const LOCAL_DISPATCH_ROLES: readonly string[] = [...OPERATIONS_ROLES, 'local_dispatch']
 

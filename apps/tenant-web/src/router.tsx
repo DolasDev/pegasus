@@ -13,13 +13,7 @@ import {
   redirectLegacyWorkflowsList,
   validateAutomationDetailSearch,
 } from '@/lib/legacy-workflow-redirects'
-import {
-  requireRole,
-  AUTOMATION_VIEW_ROLES,
-  INTEGRATION_VIEW_ROLES,
-  LOCAL_DISPATCH_ROLES,
-  OPERATIONS_ROLES,
-} from '@/auth/role-guard'
+import { requireFeature } from '@/auth/feature-guard'
 import { DashboardPage } from '@/routes/index'
 import { MovesPage } from '@/routes/moves.index'
 import { MessagesPage } from '@/routes/messages'
@@ -205,7 +199,7 @@ const movesDetailRoute = createRoute({
 })
 
 // Move chat. Open to every signed-in user — the API scopes each room (D1/D2 in
-// plans/in-progress/move-chat-api.md), so there is no role guard here.
+// plans/in-progress/move-chat-api.md), so there is no guard here.
 const messagesRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/messages',
@@ -219,7 +213,7 @@ const messagesRoomRoute = createRoute({
 })
 
 // A driver room (plans/completed/eb40b2ae-driver-chat.md): the API admits only that
-// driver and Operations roles, so again no role guard here.
+// driver and Operations roles, so again no guard here.
 const messagesDriverRoomRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/messages/driver/$userId',
@@ -284,7 +278,7 @@ const invoicesRoute = createRoute({
   component: InvoicesPage,
 })
 
-// The warehouse map. No role guard, like Reporting: `warehouse_map:read` and the
+// The warehouse map. No guard, like Reporting: `warehouse_map:read` and the
 // `warehouseMap` capability hide the nav entry, Cedar guards the API, and the
 // page explains itself when there is no map or no access.
 const warehouseRoute = createRoute({
@@ -297,12 +291,9 @@ const warehouseRoute = createRoute({
   }),
 })
 
-// Reporting deliberately carries NO requireRole guard. The action is granted to
-// the viewer baseline and every human persona, so a role list here would be
-// vacuous. The meaningful gates are server-side: the Cedar action and each
-// dataset's own permission. The nav entry is hidden via `report:read` + the
-// `reporting` capability (AppShell), and the page degrades to a "not available"
-// message if the catalog endpoint fails.
+// Reporting deliberately carries no guard. The meaningful gates are server-side: the
+// Cedar action and each dataset's own permission. The page degrades to a "not
+// available" message if the catalog endpoint fails.
 const reportingRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/reporting',
@@ -332,55 +323,47 @@ const reportingEditRoute = createRoute({
 })
 
 // AI assistant Lab (plans/*/ai-chat-assistant.md, 1e). Hangs off
-// authLayout, NOT settingsLayout (which is tenant_admin-only — an operations
-// admin would never reach it there). The guard mirrors the Cedar grant of
-// UseAssistant (policies/60-assistant.cedar + tenant_admin permit-all); Cedar
-// and ASSISTANT_ENABLED remain the real gates server-side.
-const ASSISTANT_LAB_ROLES = ['operations_admin', 'tenant_admin'] as const
-
+// authLayout, NOT settingsLayout: its audience is wider than Settings'.
 const assistantLabRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/assistant-lab',
-  beforeLoad: requireRole(...ASSISTANT_LAB_ROLES),
+  beforeLoad: requireFeature('assistant'),
   component: AssistantLabPage,
 })
 
 // Integrations — read-only mapping/ruleset visualization. Hangs off authLayout
-// (NOT settingsLayout, so it's not admin-only) but guarded to the roles that
-// hold ReadIntegrationConfig (INTEGRATION_VIEW_ROLES, shared with the AppShell
-// nav). Non-granted users redirect to the
+// (NOT settingsLayout, so it's not admin-only). Users without it redirect to the
 // dashboard instead of loading a page that 403s on its first fetch.
 const integrationsIndexRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/integrations',
-  beforeLoad: requireRole(...INTEGRATION_VIEW_ROLES),
+  beforeLoad: requireFeature('integrations'),
   component: IntegrationsIndexPage,
 })
 
 const integrationDetailRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/integrations/$integrationId',
-  beforeLoad: requireRole(...INTEGRATION_VIEW_ROLES),
+  beforeLoad: requireFeature('integrations'),
   component: IntegrationDetailPage,
 })
 
 // Automations — read-only status view of the tenant's own automations (the
 // `/workflows` API), for any employee who wants to check on them. Same shape as
-// Integrations above: off authLayout (NOT settingsLayout), guarded to the roles
-// that hold ReadWorkflow (AUTOMATION_VIEW_ROLES, shared with the AppShell nav).
+// Integrations above: off authLayout (NOT settingsLayout).
 // Every read the pages make is ReadWorkflow; run/cancel/retry controls are
 // hidden by their own permissions.
 const automationsIndexRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/automations',
-  beforeLoad: requireRole(...AUTOMATION_VIEW_ROLES),
+  beforeLoad: requireFeature('automations'),
   component: AutomationsIndexPage,
 })
 
 const automationViewDetailRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/automations/$workflowId',
-  beforeLoad: requireRole(...AUTOMATION_VIEW_ROLES),
+  beforeLoad: requireFeature('automations'),
   component: AutomationDetailPage,
   validateSearch: validateAutomationDetailSearch,
 })
@@ -392,26 +375,26 @@ const automationViewDetailRoute = createRoute({
 const workflowsIndexRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/workflows',
-  beforeLoad: requireRole(...AUTOMATION_VIEW_ROLES),
+  beforeLoad: requireFeature('workflows'),
   component: WorkflowsIndexPage,
 })
 
 const workflowInstanceRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/workflows/$executionId',
-  beforeLoad: requireRole(...AUTOMATION_VIEW_ROLES),
+  beforeLoad: requireFeature('workflows'),
   component: WorkflowInstancePage,
 })
 
 // ---------------------------------------------------------------------------
-// Settings subtree — pathless layout that restricts every `/settings/*` route
-// to tenant_admin. New settings pages should hang off `settingsLayout` so they
-// inherit the role guard without each route having to remember `beforeLoad`.
+// Settings subtree — pathless layout that puts every `/settings/*` route behind
+// the `settings` feature. New settings pages should hang off `settingsLayout` so
+// they inherit the guard without each route having to remember `beforeLoad`.
 // ---------------------------------------------------------------------------
 const settingsLayout = createRoute({
   getParentRoute: () => authLayout,
   id: '_settings',
-  beforeLoad: requireRole('tenant_admin'),
+  beforeLoad: requireFeature('settings'),
 })
 
 const ssoConfigRoute = createRoute({
@@ -595,21 +578,21 @@ const dpAvailabilityRoute = createRoute({
 const dpPlanningRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'planning',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.planning'),
   component: PlanningModuleLazy,
 })
 
 const dpTripsIndexRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'trips',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.trips'),
   component: TripsModuleLazy,
 })
 
 const dpTripDetailRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'trips/$tripId',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.trips'),
   component: TripDetailLazy,
 })
 
@@ -620,7 +603,7 @@ const dpTripDetailRoute = createRoute({
 const dpRejectedTripRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'trips/rejected/$rejectedId',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.trips'),
   component: TripDetailLazy,
 })
 
@@ -628,7 +611,7 @@ const dpRejectedTripRoute = createRoute({
 const dpActivitiesRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'activities',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.services'),
   component: ActivitiesModuleLazy,
 })
 
@@ -636,7 +619,7 @@ const dpActivitiesRoute = createRoute({
 const dpLaborRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'labor',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.labor'),
   component: LaborModuleLazy,
 })
 
@@ -645,7 +628,7 @@ const dpLaborRoute = createRoute({
 const dpItineraryRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'itinerary',
-  beforeLoad: requireRole(...OPERATIONS_ROLES),
+  beforeLoad: requireFeature('operations.itinerary'),
   component: ItineraryModuleLazy,
 })
 
@@ -655,7 +638,7 @@ const dpItineraryRoute = createRoute({
 const dpLocalDispatchRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'local-dispatch',
-  beforeLoad: requireRole(...LOCAL_DISPATCH_ROLES),
+  beforeLoad: requireFeature('operations.local_dispatch'),
   component: LocalDispatchModuleLazy,
 })
 
