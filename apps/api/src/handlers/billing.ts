@@ -8,6 +8,8 @@ import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
 import { calculateInvoiceBalance } from '@pegasus/domain'
 import type { AppEnv } from '../types'
+import { requirePermission } from '../middleware/rbac'
+import { Actions } from '../authz/actions'
 import { emitDomainEvent } from '../lib/domain-events'
 import {
   findMoveById,
@@ -37,6 +39,7 @@ export const billingHandler = new Hono<AppEnv>()
 
 billingHandler.post(
   '/',
+  requirePermission(Actions.CreateInvoice),
   validator('json', (value, c) => {
     const r = GenerateInvoiceBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -77,20 +80,17 @@ billingHandler.post(
   },
 )
 
-billingHandler.get('/', async (c) => {
+billingHandler.get('/', requirePermission(Actions.ReadInvoice), async (c) => {
   const db = c.get('db')
   const limit = Math.min(Number(c.req.query('limit') ?? '50'), 100)
   const offset = Number(c.req.query('offset') ?? '0')
-  const [data, total] = await Promise.all([
-    listInvoices(db, { limit, offset }),
-    countInvoices(db),
-  ])
+  const [data, total] = await Promise.all([listInvoices(db, { limit, offset }), countInvoices(db)])
   return c.json({ data, meta: { total, count: data.length, limit, offset } })
 })
 
-billingHandler.get('/:id', async (c) => {
+billingHandler.get('/:id', requirePermission(Actions.ReadInvoice), async (c) => {
   const db = c.get('db')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const invoice = await findInvoiceById(db, id)
   if (!invoice) return c.json({ error: 'Invoice not found', code: 'NOT_FOUND' }, 404)
   const balance = calculateInvoiceBalance(invoice)
@@ -99,6 +99,7 @@ billingHandler.get('/:id', async (c) => {
 
 billingHandler.post(
   '/:id/payments',
+  requirePermission(Actions.UpdateInvoice),
   validator('json', (value, c) => {
     const r = RecordPaymentBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -107,7 +108,7 @@ billingHandler.post(
   async (c) => {
     const db = c.get('db')
     const tenantId = c.get('tenantId')
-    const id = c.req.param('id')
+    const id = c.req.param('id') ?? ''
     const body = c.req.valid('json')
     const invoice = await findInvoiceById(db, id)
     if (!invoice) return c.json({ error: 'Invoice not found', code: 'NOT_FOUND' }, 404)

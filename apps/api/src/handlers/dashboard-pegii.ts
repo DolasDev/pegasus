@@ -12,22 +12,25 @@
 // Views (defined in the tenant's MSSQL):
 //   v_dashboard1 — new orders YTD, grouped by move type + description;
 //   v_dashboard2 — in-transit (loaded, not delivered), same grouping;
-//   v_dashboard3 — scalar TotalInvoicesYTD (sum of invoicemaster YTD).
+//   v_dashboard3 — scalar TotalInvoicesYTD (sum of invoicemaster YTD). Only for
+//     callers who may read invoices; everyone else gets no totalInvoicesYtd.
 // ---------------------------------------------------------------------------
 
 import type { Handler } from 'hono'
 import type { AppEnv } from '../types'
+import { Actions } from '../authz/actions'
 import { db } from '../db'
+import { authorize } from '../lib/authz'
 import { executeSql } from '../lib/mssql-executor-client'
 import { logger } from '../lib/logger'
 
-// One batch, three SELECTs → result.recordsets[0..2]. The view columns are
+// One batch → one entry in result.recordsets per SELECT. The view columns are
 // selected explicitly so the response shape is stable regardless of any extra
 // columns a tenant may add to the underlying views.
 const DASHBOARD_SQL =
   'SELECT move_count, movetype, move_desc FROM v_dashboard1;' +
-  'SELECT move_count, movetype, move_desc FROM v_dashboard2;' +
-  'SELECT TotalInvoicesYTD FROM v_dashboard3;'
+  'SELECT move_count, movetype, move_desc FROM v_dashboard2;'
+const INVOICE_TOTAL_SQL = 'SELECT TotalInvoicesYTD FROM v_dashboard3;'
 
 interface MoveBreakdownRow {
   move_count: number
@@ -62,10 +65,27 @@ export const dashboardPegiiHandler: Handler<AppEnv> = async (c) => {
     )
   }
 
+  const principal = c.get('principal')
+  const canReadInvoices =
+    !!principal &&
+    (
+      await authorize({
+        principal,
+        action: Actions.ReadInvoice,
+        idToken: c.get('idToken'),
+        policyStoreId: c.get('policyStoreId'),
+      })
+    ).allowed
+
   try {
-    const { recordsets } = await executeSql(tenant.mssqlConnectionString, DASHBOARD_SQL)
+    const { recordsets } = await executeSql(
+      tenant.mssqlConnectionString,
+      canReadInvoices ? DASHBOARD_SQL + INVOICE_TOTAL_SQL : DASHBOARD_SQL,
+    )
     const newOrders = toBreakdown(recordsets[0] ?? [])
     const inTransit = toBreakdown(recordsets[1] ?? [])
+    if (!canReadInvoices) return c.json({ data: { newOrders, inTransit } })
+
     const invoiceRow = (recordsets[2]?.[0] ?? {}) as Record<string, unknown>
     const totalInvoicesYtd = Number(invoiceRow['TotalInvoicesYTD'] ?? 0)
 

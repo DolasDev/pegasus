@@ -7,9 +7,13 @@
 
 ## Resume here
 
-1A (#1105) and 1B (#1113, Deploy run 52811530167) are live in prod since 2026-12-30. 1C is on
-`feat/screen-access-mobile`; once its PR has merged, tear down that worktree. Next: 1D (route guards)
-in its own worktree, updating this file.
+1A (#1105), 1B (#1113) and 1C (#1114) are merged; 1A and 1B are live in prod since 2026-12-30. The
+API record permissions PR (`fix/api-record-permissions`, section below) comes next. After it: 1D
+(route guards) in its own worktree, updating this file.
+
+**1D scope changed (Steve, 2026-12-30):** guard only Availability, Shipments, Dispatch and Warehouse.
+Leave Moves, Quotes, Customers and Billing as they are on web, menu keys included, until they hold
+real data. They stay in `NOT_YET_GUARDED`.
 
 **Owed for 1C:** drivers get it only with the next store build, which needs Steve's go. Then check on a
 phone: a driver sees every screen; an Operations user who is not a driver lands on Labor; a driver who
@@ -144,6 +148,20 @@ Admin = `tenant_admin`, which also holds every permission. "Ops" = `OPERATIONS_R
 - [ ] Store build and phone check (see "Resume here")
 
 The per-setting driver flags (`driverEtaEnabled` and the rest) stay as they are.
+
+### API record permissions (`fix/api-record-permissions`, approved 2026-12-30)
+
+Found while planning 1D: the quote, customer, invoice and inventory routes checked only that the caller
+was signed in to the tenant, so any role could read and change all of them.
+
+- [x] Tests first: `apps/api/src/handlers/record-permissions.test.ts` runs every route as every role
+      and fails for a route it does not list
+- [x] Each route requires the existing Cedar action for its record: read, create, update or delete. No
+      policy change. Quote finalize/accept and invoice payments are updates; inventory follows the move
+- [x] Drivers read inventory only for moves they are assigned to (`lib/readable-move.ts`)
+- [x] `GET /moves/:moveId/quotes` needs quote read, not just move access
+- [x] `GET /dashboard/pegii` sends the invoice total only to callers who can read invoices
+- [x] Dashboard shows and loads only the areas in the user's own menu
 
 ### 1D. Missing route guards (`fix/screen-route-guards`, after 1B)
 

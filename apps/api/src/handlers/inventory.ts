@@ -7,6 +7,9 @@ import { validator } from 'hono/validator'
 import { z } from 'zod'
 import { roomTotalValue } from '@pegasus/domain'
 import type { AppEnv } from '../types'
+import { requirePermission } from '../middleware/rbac'
+import { Actions } from '../authz/actions'
+import { loadReadableMove } from '../lib/readable-move'
 import {
   findMoveById,
   createRoom,
@@ -32,6 +35,7 @@ export const inventoryHandler = new Hono<AppEnv>()
 
 inventoryHandler.post(
   '/:moveId/rooms',
+  requirePermission(Actions.UpdateMove),
   validator('json', (value, c) => {
     const r = CreateRoomBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -49,10 +53,10 @@ inventoryHandler.post(
   },
 )
 
-inventoryHandler.get('/:moveId/inventory', async (c) => {
+inventoryHandler.get('/:moveId/inventory', requirePermission(Actions.ListMoves), async (c) => {
   const db = c.get('db')
-  const moveId = c.req.param('moveId')
-  const move = await findMoveById(db, moveId)
+  const moveId = c.req.param('moveId') ?? ''
+  const move = await loadReadableMove(c, moveId)
   if (!move) return c.json({ error: 'Move not found', code: 'NOT_FOUND' }, 404)
   const [rooms, total] = await Promise.all([
     listRoomsByMoveId(db, moveId),
@@ -64,6 +68,7 @@ inventoryHandler.get('/:moveId/inventory', async (c) => {
 
 inventoryHandler.post(
   '/:moveId/rooms/:roomId/items',
+  requirePermission(Actions.UpdateMove),
   validator('json', (value, c) => {
     const r = AddItemBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)

@@ -9,6 +9,8 @@ import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
 import { hasPrimaryContact } from '@pegasus/domain'
 import type { AppEnv } from '../types'
+import { requirePermission } from '../middleware/rbac'
+import { Actions } from '../authz/actions'
 import { emitDomainEvent } from '../lib/domain-events'
 import {
   createCustomer,
@@ -50,6 +52,7 @@ export const customersHandler = new Hono<AppEnv>()
 
 customersHandler.post(
   '/',
+  requirePermission(Actions.CreateCustomer),
   validator('json', (value, c) => {
     const r = CreateCustomerBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -91,7 +94,7 @@ customersHandler.post(
   },
 )
 
-customersHandler.get('/', async (c) => {
+customersHandler.get('/', requirePermission(Actions.ReadCustomer), async (c) => {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
   const limit = Math.min(Number(c.req.query('limit') ?? '50'), 100)
@@ -107,10 +110,10 @@ customersHandler.get('/', async (c) => {
   return c.json({ data, meta: { total, count: data.length, limit, offset } })
 })
 
-customersHandler.get('/:id', async (c) => {
+customersHandler.get('/:id', requirePermission(Actions.ReadCustomer), async (c) => {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const gateway = await resolveCustomerGateway(db, tenantId, () => resolvePegiiCaller(c))
   const data = await gateway.findCustomerById(id)
   if (!data) return c.json({ error: 'Customer not found', code: 'NOT_FOUND' }, 404)
@@ -119,6 +122,7 @@ customersHandler.get('/:id', async (c) => {
 
 customersHandler.put(
   '/:id',
+  requirePermission(Actions.UpdateCustomer),
   validator('json', (value, c) => {
     const r = UpdateCustomerBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -126,7 +130,7 @@ customersHandler.put(
   }),
   async (c) => {
     const db = c.get('db')
-    const id = c.req.param('id')
+    const id = c.req.param('id') ?? ''
     const body = c.req.valid('json')
     const data = await updateCustomer(db, id, {
       ...(body.firstName !== undefined ? { firstName: body.firstName } : {}),
@@ -139,9 +143,9 @@ customersHandler.put(
   },
 )
 
-customersHandler.delete('/:id', async (c) => {
+customersHandler.delete('/:id', requirePermission(Actions.DeleteCustomer), async (c) => {
   const db = c.get('db')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const existing = await findCustomerById(db, id)
   if (!existing) return c.json({ error: 'Customer not found', code: 'NOT_FOUND' }, 404)
   await deleteCustomer(db, id)
@@ -150,6 +154,7 @@ customersHandler.delete('/:id', async (c) => {
 
 customersHandler.post(
   '/:id/contacts',
+  requirePermission(Actions.UpdateCustomer),
   validator('json', (value, c) => {
     const r = ContactBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -157,7 +162,7 @@ customersHandler.post(
   }),
   async (c) => {
     const db = c.get('db')
-    const id = c.req.param('id')
+    const id = c.req.param('id') ?? ''
     const body = c.req.valid('json')
     const customer = await findCustomerById(db, id)
     if (!customer) return c.json({ error: 'Customer not found', code: 'NOT_FOUND' }, 404)
@@ -172,10 +177,10 @@ customersHandler.post(
   },
 )
 
-customersHandler.get('/:customerId/quotes', async (c) => {
+customersHandler.get('/:customerId/quotes', requirePermission(Actions.ReadQuote), async (c) => {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
-  const customerId = c.req.param('customerId')
+  const customerId = c.req.param('customerId') ?? ''
   const gateway = await resolveCustomerGateway(db, tenantId, () => resolvePegiiCaller(c))
   const customer = await gateway.findCustomerById(customerId)
   if (!customer) return c.json({ error: 'Customer not found', code: 'NOT_FOUND' }, 404)
