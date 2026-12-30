@@ -107,6 +107,7 @@ async function openMap(page: Page) {
         roles: ['warehouse'],
         permissions: ['warehouse_map:read'],
         capabilities: { longhaul: false, support: false, warehouseMap: true },
+        features: ['warehouse'],
         userId: 'me-user',
       }),
     }),

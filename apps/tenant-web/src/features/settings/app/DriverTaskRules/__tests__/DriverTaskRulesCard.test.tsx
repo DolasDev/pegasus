@@ -45,7 +45,7 @@ describe('DriverTaskRulesCard — submit-eta', () => {
     renderCard()
     await waitFor(() => expect(mockApiFetch).toHaveBeenCalled())
     await waitFor(() => expect(screen.getByTestId('driver-task-rule-submit-eta')).toBeDisabled())
-    expect(screen.getByTestId('driver-eta-rule-hint')).toBeInTheDocument()
+    expect(screen.getByTestId('driver-task-rule-hint-submit-eta')).toBeInTheDocument()
     expect(screen.queryByTestId('driver-eta-reminder-days')).not.toBeInTheDocument()
   })
 
@@ -97,4 +97,45 @@ describe('DriverTaskRulesCard — submit-eta', () => {
       ]),
     )
   })
+})
+
+describe('DriverTaskRulesCard: rules that need a driver setting', () => {
+  it.each([
+    ['respond-to-trip', { driverTripAccept: true }, /Driver trip accept \/ decline/],
+    ['submit-weight', { driverWeightEntry: true }, /Driver weights/],
+    ['submit-paperwork', { driverPaperworkSubmit: true }, /Driver paperwork/],
+  ])('%s is locked, and says why, until its setting is on', async (rule, on, hint) => {
+    mockApiFetch.mockResolvedValue(settings())
+    const { unmount } = renderCard()
+    await waitFor(() =>
+      expect(screen.getByTestId(`driver-task-rule-hint-${rule}`)).toHaveTextContent(hint),
+    )
+    expect(screen.getByTestId(`driver-task-rule-${rule}`)).toBeDisabled()
+    unmount()
+
+    mockApiFetch.mockResolvedValue(settings(on))
+    renderCard()
+    await waitFor(() => expect(screen.getByTestId(`driver-task-rule-${rule}`)).not.toBeDisabled())
+    expect(screen.queryByTestId(`driver-task-rule-hint-${rule}`)).not.toBeInTheDocument()
+  })
+
+  it.each(['submit-bol', 'submit-weight-ticket'])(
+    '%s is locked only when Driver documents was turned off',
+    async (rule) => {
+      mockApiFetch.mockResolvedValue(settings({ driverDocuments: false }))
+      const { unmount } = renderCard()
+      await waitFor(() => expect(screen.getByTestId(`driver-task-rule-${rule}`)).toBeDisabled())
+      expect(screen.getByTestId(`driver-task-rule-hint-${rule}`)).toHaveTextContent(
+        /Driver documents/,
+      )
+      unmount()
+
+      mockApiFetch.mockResolvedValue(settings())
+      renderCard()
+      await waitFor(() =>
+        expect(screen.getByTestId(`driver-task-rule-hint-submit-eta`)).toBeInTheDocument(),
+      )
+      expect(screen.getByTestId(`driver-task-rule-${rule}`)).not.toBeDisabled()
+    },
+  )
 })

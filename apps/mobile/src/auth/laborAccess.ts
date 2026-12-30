@@ -1,9 +1,8 @@
 import { hasOperationsRole } from '@pegasus/auth'
-import { useAuth } from '../context/AuthContext'
-import { useTrips } from '../context/TripsContext'
 
 // ---------------------------------------------------------------------------
-// Who sees what in the drawer and on the Labor tab.
+// Who sees what, worked out from the role and the driver mapping. The fallback in
+// screenAccess.ts for when the API's own answer is missing; screens use that.
 //
 //   driver      role `driver`, or a /me/driver mapping (a longhaul driver id or
 //               a local crew id — a local-only driver works local jobs)
@@ -50,16 +49,4 @@ export function laborAccessFor(input: {
     canSeeLabor: isDriver || isOperations,
     operationsOnly: isOperations && !isDriver && resolved,
   }
-}
-
-export function useLaborAccess(): LaborAccess {
-  const { session } = useAuth()
-  const { driverId, localDriverId, mappingResolved, mappingFailed } = useTrips()
-  return laborAccessFor({
-    roleNames: session?.roleNames,
-    driverId,
-    localDriverId,
-    mappingResolved,
-    mappingFailed,
-  })
 }

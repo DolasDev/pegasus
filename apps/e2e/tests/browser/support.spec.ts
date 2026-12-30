@@ -82,6 +82,7 @@ test.describe('support channel @local-only', () => {
           roles: ['tenant_admin'],
           permissions: ['support:read', 'support:post'],
           capabilities: { longhaul: false, reporting: false, support: true },
+          features: ['support'],
           userId: 'me-user',
         }),
       }),

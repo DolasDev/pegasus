@@ -196,7 +196,7 @@ export function localBoardRows(
         operations_id: row['operations_id'] ?? null,
         dispatcher_last_name: row['dispatcher_last_name'] ?? null,
         total_est_wt: row['total_est_wt'] ?? null,
-        actual_weight: actualWeight(row['it_actual_weight']),
+        actual_weight: actualWeight(row['it_actual_weight']) ?? null,
         labor,
       })
     }

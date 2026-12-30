@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import * as cdk from 'aws-cdk-lib'
 import * as path from 'node:path'
 import * as fs from 'node:fs'
@@ -90,11 +90,12 @@ const ASSISTANT_MARKER = '/api/v1/assistant'
 
 describe.skipIf(explicitSkip)(`ApiStack — bundled asset contract`, () => {
   const assets: Record<'api' | 'assistant', string> = { api: '', assistant: '' }
+  let outdir: string | undefined
 
   beforeAll(() => {
     // Synth into an isolated tmpdir so this test doesn't trample the
     // shared `cdk.out/` used by other test runs and `npm run synth`.
-    const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'pegasus-bundle-test-'))
+    outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'pegasus-bundle-test-'))
     const app = new cdk.App({ outdir })
     new ApiStack(app, 'BundleTestApi', {
       env: { account: '111111111111', region: 'us-east-1' },
@@ -105,10 +106,11 @@ describe.skipIf(explicitSkip)(`ApiStack — bundled asset contract`, () => {
     // `node_modules/@cedar-policy/cedar-wasm` subtree. (Other asset
     // directories belong to other constructs — e.g. CDK bootstrap assets —
     // and don't have those markers.)
+    const root = outdir
     const candidates = fs
-      .readdirSync(outdir)
+      .readdirSync(root)
       .filter((name) => name.startsWith('asset.'))
-      .map((name) => path.join(outdir, name))
+      .map((name) => path.join(root, name))
       .filter((dir) => {
         const stat = fs.statSync(dir)
         if (!stat.isDirectory()) return false
@@ -139,6 +141,12 @@ describe.skipIf(explicitSkip)(`ApiStack — bundled asset contract`, () => {
   // old 60s budget timed out there. The assertions below are about bundle
   // *contents*, never speed, so the budget is deliberately far above the
   // observed cost.
+
+  // Each run writes up to ~400 MB, and nothing else removes it: 155 leftover
+  // directories (41 GB) filled a dev machine's disk. Runs even if beforeAll throws.
+  afterAll(() => {
+    if (outdir) fs.rmSync(outdir, { recursive: true, force: true })
+  })
 
   describe.each(['api', 'assistant'] as const)('%s function asset', (which) => {
     it('includes the bundled index.js and source map', () => {

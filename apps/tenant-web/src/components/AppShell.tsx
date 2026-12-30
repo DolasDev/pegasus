@@ -32,16 +32,11 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
+import type { FeatureKey } from '@pegasus/auth'
 import { cn } from '@/lib/utils'
 import { getSession, clearSession } from '@/auth/session'
 import { getCognitoConfig, buildLogoutUrl } from '@/auth/cognito'
 import { usePermissions } from '@/auth/permissions'
-import {
-  AUTOMATION_VIEW_ROLES,
-  INTEGRATION_VIEW_ROLES,
-  LOCAL_DISPATCH_ROLES,
-  OPERATIONS_ROLES,
-} from '@/auth/role-guard'
 import { ChatAlerts } from '@/features/chat/alerts/ChatAlerts'
 import { ChatUnreadBadge } from '@/features/chat/components/ChatUnreadBadge'
 import { SupportUnreadBadge } from '@/features/support/components/SupportUnreadBadge'
@@ -49,51 +44,58 @@ import { ActivityBell } from '@/features/activity/ActivityBell'
 
 const SIDEBAR_COLLAPSED_KEY = 'pegasus.sidebar.collapsed'
 
-const ADMIN_ONLY = ['tenant_admin'] as const
-// Drivers get the Moves nav alongside admins — the list and detail screens are
-// read-only and the API scopes a driver to their own assigned trips.
-const MOVES_VIEW_ROLES = ['tenant_admin', 'driver'] as const
-// The section is shown to LOCAL_DISPATCH_ROLES (the Operations roles plus
-// `local_dispatch`), and every child except Local Dispatch narrows itself back
-// to OPERATIONS_ROLES (auth/role-guard.ts). The route `beforeLoad` guards in
-// router.tsx use the same lists. So a `local_dispatch`-only user sees Operations
-// with one child, Local Dispatch, and the group header takes them there (see
-// groupLandingPath). Availability and Shipments have no route guard, so this
-// `roles` is all that keeps them out of that user's nav.
+// Each entry names the feature the API must grant for it to show; `null` is for
+// everyone. The routes in router.tsx require the same keys (AppShell.test.tsx checks
+// that they agree). Who gets each feature: apps/api/src/lib/screen-access.txt.
 const OPERATIONS_CHILDREN = [
   {
     to: '/driver-planning' as const,
     label: 'Availability',
     exact: true,
-    roles: OPERATIONS_ROLES,
+    feature: 'operations.availability' as const,
   },
   {
     to: '/driver-planning/planning' as const,
     label: 'Planning',
     exact: false,
-    roles: OPERATIONS_ROLES,
+    feature: 'operations.planning' as const,
   },
-  { to: '/driver-planning/trips' as const, label: 'Trips', exact: false, roles: OPERATIONS_ROLES },
+  {
+    to: '/driver-planning/trips' as const,
+    label: 'Trips',
+    exact: false,
+    feature: 'operations.trips' as const,
+  },
   {
     to: '/driver-planning/shipments' as const,
     label: 'Shipments',
     exact: false,
-    roles: OPERATIONS_ROLES,
+    feature: 'operations.shipments' as const,
   },
   {
     to: '/driver-planning/activities' as const,
     label: 'Services',
     exact: false,
-    roles: OPERATIONS_ROLES,
+    feature: 'operations.services' as const,
   },
   {
     to: '/driver-planning/itinerary' as const,
     label: 'Itinerary',
     exact: false,
-    roles: OPERATIONS_ROLES,
+    feature: 'operations.itinerary' as const,
   },
-  { to: '/driver-planning/local-dispatch' as const, label: 'Local Dispatch', exact: false },
-  { to: '/driver-planning/labor' as const, label: 'Labor', exact: false, roles: OPERATIONS_ROLES },
+  {
+    to: '/driver-planning/local-dispatch' as const,
+    label: 'Local Dispatch',
+    exact: false,
+    feature: 'operations.local_dispatch' as const,
+  },
+  {
+    to: '/driver-planning/labor' as const,
+    label: 'Labor',
+    exact: false,
+    feature: 'operations.labor' as const,
+  },
 ] as const
 
 const NAV_ITEMS = [
@@ -102,19 +104,16 @@ const NAV_ITEMS = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     exact: true,
-    roles: null,
+    feature: null,
     children: null,
   },
   {
-    // Move chat: every signed-in user (the API scopes each room). Rooms are
-    // legacy orders, so it needs the tenant's legacy database like Operations.
+    // Move chat. Rooms are legacy orders; the API scopes each room.
     to: '/messages' as const,
     label: 'Messages',
     icon: MessagesSquare,
     exact: false,
-    roles: null,
-    permission: 'chat:read' as const,
-    capability: 'longhaul' as const,
+    feature: 'messages' as const,
     badge: 'chat' as const,
     children: null,
   },
@@ -123,7 +122,7 @@ const NAV_ITEMS = [
     label: 'Moves',
     icon: Truck,
     exact: false,
-    roles: MOVES_VIEW_ROLES,
+    feature: 'moves' as const,
     children: null,
   },
   {
@@ -131,7 +130,7 @@ const NAV_ITEMS = [
     label: 'Quotes',
     icon: FileText,
     exact: false,
-    roles: ADMIN_ONLY,
+    feature: 'quotes' as const,
     children: null,
   },
   {
@@ -139,7 +138,7 @@ const NAV_ITEMS = [
     label: 'Customers',
     icon: Users,
     exact: false,
-    roles: ADMIN_ONLY,
+    feature: 'customers' as const,
     children: null,
   },
   {
@@ -147,7 +146,7 @@ const NAV_ITEMS = [
     label: 'Dispatch',
     icon: Calendar,
     exact: false,
-    roles: ADMIN_ONLY,
+    feature: 'dispatch' as const,
     children: null,
   },
   {
@@ -155,7 +154,7 @@ const NAV_ITEMS = [
     label: 'Billing',
     icon: Receipt,
     exact: false,
-    roles: ADMIN_ONLY,
+    feature: 'billing' as const,
     children: null,
   },
   {
@@ -163,99 +162,72 @@ const NAV_ITEMS = [
     label: 'Reporting',
     icon: BarChart3,
     exact: false,
-    // Gated by PERMISSION rather than a role list: `report:read` is granted to
-    // the viewer baseline and every human persona, so enumerating roles here
-    // would be both vacuous and a second place to keep in sync.
-    roles: null,
-    permission: 'report:read' as const,
-    // ...and by the deployment flag, since Cedar grants the permission whether
-    // or not the surface is deployed. During a rolled deploy an older API sends
-    // neither the permission nor the capability, so the pair fails safe.
-    capability: 'reporting' as const,
+    feature: 'reporting' as const,
     children: null,
   },
   {
+    // Shown when the user gets at least one of its children.
     to: '/driver-planning' as const,
     label: 'Operations',
     icon: MapPinned,
     exact: false,
-    roles: LOCAL_DISPATCH_ROLES,
+    feature: null,
     children: OPERATIONS_CHILDREN,
-    // Operations (longhaul driver planning) hits legacy-MSSQL endpoints that
-    // 422 without a `mssqlConnectionString`. Hide the whole section on tenants
-    // that have no legacy DB — see `hasCapability` (fails open on absence).
-    capability: 'longhaul' as const,
   },
   {
-    // The warehouse map (plans/*/warehouse-map.md): only for tenants that have
-    // published one, so the capability must be an explicit `true`.
+    // The warehouse map (plans/*/warehouse-map.md).
     to: '/warehouse' as const,
     label: 'Warehouse',
     icon: Warehouse,
     exact: false,
-    roles: null,
-    permission: 'warehouse_map:read' as const,
-    capabilityOn: 'warehouseMap' as const,
+    feature: 'warehouse' as const,
     children: null,
   },
   {
-    // Read-only mapping/ruleset viewer for published integrations. Shown to the
-    // roles that hold ReadIntegrationConfig (viewer/admin/publisher) so the nav
-    // matches the API grant and non-granted personas don't hit a dead end.
+    // Read-only mapping/ruleset viewer for published integrations.
     to: '/integrations' as const,
     label: 'Integrations',
     icon: Blocks,
     exact: false,
-    roles: INTEGRATION_VIEW_ROLES,
+    feature: 'integrations' as const,
     children: null,
   },
   {
-    // Read-only status view of the tenant's own automations — diagram and run
-    // history for anyone who holds ReadWorkflow. Managing them (upload, run,
-    // triggers) stays under Settings → Automations.
+    // Read-only status view of the tenant's own automations. Managing them (upload,
+    // run, triggers) stays under Settings → Automations.
     to: '/automations' as const,
     label: 'Automations',
     icon: Zap,
     exact: false,
-    roles: AUTOMATION_VIEW_ROLES,
+    feature: 'automations' as const,
     children: null,
   },
   {
     // Durable (long-running) Workflow instances: status, delivered signals,
-    // steps, cancel / terminate. Same audience as Automations.
+    // steps, cancel / terminate.
     to: '/workflows' as const,
     label: 'Workflows',
     icon: WorkflowIcon,
     exact: false,
-    roles: AUTOMATION_VIEW_ROLES,
+    feature: 'workflows' as const,
     children: null,
   },
   {
-    // AI assistant Lab (plans/*/ai-chat-assistant.md). Gated by the
-    // Cedar permission (fails closed: absent on an older API) AND the deployment
-    // flag, since the grant exists whether or not ASSISTANT_ENABLED is on. The
-    // route guard in router.tsx carries the matching role list.
+    // AI assistant Lab (plans/*/ai-chat-assistant.md).
     to: '/assistant-lab' as const,
     label: 'Assistant Lab',
     icon: Sparkles,
     exact: false,
-    roles: null,
-    permission: 'assistant:use' as const,
-    capability: 'assistant' as const,
+    feature: 'assistant' as const,
     children: null,
   },
   {
-    // Help: the support channel to Pegasus (plans/*/support-channel.md). Cedar
-    // grants `support:read` to everyone, so the deployment flag (SUPPORT_ENABLED,
-    // surfaced as the `support` capability) is what hides it; an older API sends
-    // neither, so the pair fails safe, as with Reporting.
+    // Help: the support channel to Pegasus (plans/*/support-channel.md).
     to: '/support' as const,
     label: 'Help',
     icon: LifeBuoy,
     exact: false,
-    roles: null,
-    permission: 'support:read' as const,
-    capability: 'support' as const,
+    feature: 'support' as const,
     badge: 'support' as const,
     children: null,
   },
@@ -284,10 +256,8 @@ const APP_SETTINGS_CHILDREN = [
   { to: '/settings/app/operations' as const, label: 'Operations', exact: false },
 ] as const
 
-// Every page under Settings is tenant-admin-only. The role guard on
-// `settingsLayout` in router.tsx is the authoritative enforcement; this list
-// just decides which entries the sidebar renders so non-admins don't see
-// dead-end links.
+// Every page under Settings needs the one `settings` feature, which `settingsLayout`
+// in router.tsx requires too. The section shows or hides as a whole.
 //
 // Flat entries render via `NavItem`; entries with a `children` array render
 // via `NavGroup` — the same component used by the main `Operations` nav above.
@@ -297,7 +267,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Users',
     icon: UserCog,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -305,7 +274,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Companies',
     icon: Building2,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -313,7 +281,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'SSO Providers',
     icon: ShieldCheck,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -321,7 +288,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Developer',
     icon: Key,
     exact: false,
-    roles: ADMIN_ONLY,
     children: DEVELOPER_CHILDREN,
   },
   {
@@ -329,7 +295,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Automations',
     icon: Zap,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -337,7 +302,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Event Types',
     icon: Zap,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -345,7 +309,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'Feedback Forms',
     icon: MessageSquareText,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -353,7 +316,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'RingCentral',
     icon: Phone,
     exact: false,
-    roles: ADMIN_ONLY,
     children: null,
   },
   {
@@ -361,7 +323,6 @@ const SETTINGS_NAV_ITEMS = [
     label: 'App Settings',
     icon: SlidersHorizontal,
     exact: false,
-    roles: ADMIN_ONLY,
     children: APP_SETTINGS_CHILDREN,
   },
 ] as const
@@ -403,10 +364,8 @@ function NavItem({ to, label, icon: Icon, exact, collapsed, badge }: NavItemProp
   )
 }
 
-// `roles` is optional: a child without it inherits the parent group's
-// visibility; a child with it is additionally hidden unless the user holds one
-// of the listed roles (e.g. Planning/Trips under Operations).
-type NavChild = { to: string; label: string; exact: boolean; roles?: readonly string[] }
+// `feature` is optional: a child without it inherits the parent's visibility.
+type NavChild = { to: string; label: string; exact: boolean; feature?: FeatureKey }
 
 /**
  * Where a group's header (and its collapsed-sidebar icon) links. Normally the
@@ -515,31 +474,18 @@ type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   const session = getSession()
   const perms = usePermissions()
-  const userRoles = new Set(perms.roles)
-  // A submenu child with its own `roles` is hidden unless the user holds one of
-  // them; children without `roles` inherit the parent group's visibility. This
-  // lets a role that can see the Operations group still be denied specific
-  // children (Planning/Trips) without hiding the whole section.
   const visibleChildren = (children: readonly NavChild[]) =>
-    children.filter((c) => !c.roles || c.roles.some((r) => userRoles.has(r)))
+    children.filter((c) => !c.feature || perms.hasFeature(c.feature))
+  // Nothing while loading, so an entry never flashes up and disappears.
   const visibleNavItems = perms.isLoading
     ? []
-    : NAV_ITEMS.filter((item) => {
-        const roleOk = item.roles === null || item.roles.some((r) => userRoles.has(r))
-        // Capability gate is independent of roles: a capability-tagged item
-        // (only Operations today) is hidden when the tenant lacks it, even for
-        // an admin. `hasCapability` fails open, so untagged items are unaffected.
-        const capOk = !('capability' in item) || perms.hasCapability(item.capability)
-        // The fail-closed variant, for a feature most tenants don't have (Warehouse).
-        const onOk = !('capabilityOn' in item) || perms.isCapabilityOn(item.capabilityOn)
-        // Permission gate, for items whose audience is a permission rather than
-        // a role list (Reporting). Untagged items are unaffected.
-        const permOk = !('permission' in item) || perms.has(item.permission)
-        return roleOk && capOk && onOk && permOk
-      })
-  const visibleSettingsItems = perms.isLoading
-    ? []
-    : SETTINGS_NAV_ITEMS.filter((item) => item.roles.some((r) => userRoles.has(r)))
+    : NAV_ITEMS.filter((item) =>
+        item.children
+          ? visibleChildren(item.children).length > 0
+          : item.feature === null || perms.hasFeature(item.feature),
+      )
+  const visibleSettingsItems =
+    !perms.isLoading && perms.hasFeature('settings') ? SETTINGS_NAV_ITEMS : []
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
     try {

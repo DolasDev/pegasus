@@ -5,8 +5,11 @@ import { AppState, type AppStateEvent, type AppStateStatus } from 'react-native'
 import { AuthProvider, needsRefresh, useAuth } from './AuthContext'
 import { setTokenProvider, setUnauthorizedHandler } from '../api/client'
 import { logger } from '../utils/logger'
+import { clearSavedFeatures } from '../auth/savedFeatures'
 import type { Session, SignInResult, StoredRefresh } from '../auth/types'
 import { AuthError } from '../auth/types'
+
+jest.mock('../auth/savedFeatures', () => ({ clearSavedFeatures: jest.fn(() => Promise.resolve()) }))
 
 // The API client's token provider is the thing AuthProvider must publish to.
 // Spying on it lets a test read back the token the client WOULD send, without
@@ -544,6 +547,17 @@ describe('refresh token storage', () => {
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('pegasus_refresh')
     expect(ctxRef.current!.isAuthenticated).toBe(false)
     expect(ctxRef.current!.sessionExpired).toBe(false)
+  })
+
+  it('logout forgets the saved screens', async () => {
+    ;(SecureStore.getItemAsync as jest.Mock).mockResolvedValue(null)
+    const ctxRef = renderWithProvider()
+    await act(async () => {})
+    expect(clearSavedFeatures).not.toHaveBeenCalled()
+    await act(async () => {
+      await ctxRef.current!.logout()
+    })
+    expect(clearSavedFeatures).toHaveBeenCalledTimes(1)
   })
 
   it('logout still signs out when the revoke fails', async () => {

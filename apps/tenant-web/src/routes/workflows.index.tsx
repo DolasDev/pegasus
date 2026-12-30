@@ -20,7 +20,7 @@ import type { WorkflowInstance } from '@/api/workflow-executions'
 // The tenant's durable (long-running) Workflow instances, e.g. one per order,
 // keyed by the order id. Open instances by default, newest first, across every
 // version. Each row opens /workflows/$executionId (status, delivered signals,
-// steps, cancel / terminate). Readable by every AUTOMATION_VIEW_ROLES holder;
+// steps, cancel / terminate). Readable by everyone with the `workflows` feature;
 // the actions on the detail page are permission-gated.
 //
 // A cheap DB read, so it may refetch on window focus. It never runs a

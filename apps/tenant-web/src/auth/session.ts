@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { type Session as BaseSession, isSessionExpired } from '@pegasus/auth'
+import { queryClient } from '@/lib/query-client'
 
 export { isSessionExpired }
 
@@ -80,8 +81,13 @@ export function getSession(): Session | null {
   }
 }
 
-/** Persists a session to sessionStorage. */
+/**
+ * Persists a session to sessionStorage and drops everything cached for the last one.
+ * Both sign-in pages reload right after this, which drops the cache anyway; clearing
+ * it here keeps that true if one ever stops reloading.
+ */
 export function setSession(session: Session): void {
+  queryClient.clear()
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
 }
 

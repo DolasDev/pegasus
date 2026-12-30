@@ -206,15 +206,15 @@
 
     <main>
       <div class="dates">
-        <span><strong>Last Updated:</strong> December 28, 2026</span>
-        <span><strong>Effective Date:</strong> December 28, 2026</span>
+        <span><strong>Last Updated:</strong> December 30, 2026</span>
+        <span><strong>Effective Date:</strong> December 30, 2026</span>
       </div>
 
       <h2>1. Introduction</h2>
       <p>
-        This Privacy Policy describes how Moving &amp; Storage ("we," "us," or "our") collects,
-        uses, stores, and protects information when you use the <strong>Pegasus Move Manager</strong>
-        mobile application (the "App"), distributed on the Apple App Store and Google Play and
+        This Privacy Policy describes how Pegasus Software Development, LLC ("we," "us," or "our")
+        collects, uses, stores, and protects information when you use the
+        <strong>Pegasus Move Manager</strong> mobile application (the "App"), distributed on the Apple App Store and Google Play and
         previously listed as "Moving &amp; Storage Driver."
       </p>
       <p>
@@ -425,6 +425,52 @@
         copies of the files may remain on our servers as described in Section 5.2.
       </p>
 
+      <h3>3.8 Labor Crews</h3>
+      <p>
+        The App lets you keep a list of the labor crews you work with. You can add a crew yourself
+        or import it from your phone's contacts. We store the crew's name, phone number, email, and
+        service areas. For crew members, we store the name, phone number, email, and Candidate ID
+        (CID) number and issue date that you or others enter.
+      </p>
+      <p>
+        <strong>Crew records are shared across companies.</strong> A crew is identified by its phone
+        number. Any Pegasus user, including a driver at another company, who adds that number can
+        see and edit the crew's name, email, service areas, and members. If you import a crew that
+        is not yet in Pegasus, the name and email from your contacts become part of this shared
+        record. Your company can also keep a list of crews that all its users can see and edit.
+      </p>
+      <p>
+        <strong>Your nickname for a crew and your rating comments are not shown to other
+        users.</strong> Your star rating counts toward averages shown to others with the number of
+        ratings. We do not show who rated, but when there is only one rating, the average is that
+        rating.
+      </p>
+      <p>
+        <strong>"My Crew" is your own list.</strong> Other users cannot browse it. When a person on
+        it is assigned to a job, others who can view that job's labor details can see their name and
+        phone number.
+      </p>
+      <p>
+        Where your company uses crew links, you can send a crew leader a link to a job. After
+        entering a code texted to the crew's phone number, they can see the job's dates, addresses,
+        and weights, and can update the crew's members and who worked. We keep a record of changes
+        made through the link.
+      </p>
+      <p>
+        Removing a crew from your list deletes your nickname and rating, but not the shared crew
+        record. Members you remove are hidden, and we keep their details for past jobs. Anyone whose
+        details are in a crew record can ask us to correct or delete them using Section 14.
+      </p>
+
+      <h3>3.9 Help Requests</h3>
+      <p>
+        When you contact Pegasus support in the App, we store your messages and our replies with
+        your name and company. A new request also includes your phone model, operating system
+        version, and App version. In the App, only you can see your requests; other users at your
+        company cannot. Our support team can read them, and receives an email alert with your
+        company's name and the request's subject.
+      </p>
+
       <h2>4. How We Use Information</h2>
       <ul>
         <li>
@@ -444,12 +490,17 @@
           conversation, and notifying them.
         </li>
         <li>
+          <strong>Managing labor</strong>: keeping your crew lists, finding crews near a job, and
+          recording who worked.
+        </li>
+        <li>
           <strong>Notifying you</strong> about your work, such as trip assignments and chat
           messages, and routing the notification to the right screen when you tap it.
         </li>
         <li>
-          <strong>Operating, securing, and supporting the platform</strong> — including
-          troubleshooting a reported problem and meeting legal and record-keeping obligations.
+          <strong>Operating, securing, and supporting the platform</strong> — including answering
+          your help requests, troubleshooting a reported problem, and meeting legal and
+          record-keeping obligations.
         </li>
       </ul>
       <p>
@@ -487,7 +538,9 @@
         Documents, photos, and files you upload are stored in encrypted cloud object storage (Amazon
         S3) and are reachable only through short-lived, signed links issued to authorized users of
         your company's account. Your user record and registered device tokens are stored in our
-        platform database, segregated by company.
+        platform database, segregated by company. Shared crew records (Section 3.8) are the
+        exception. They are not tied to one company's account, and we keep them until they are no
+        longer needed or we delete them on a valid request.
       </p>
       <p>
         Server-side data is retained for as long as your company maintains its Pegasus account and
@@ -557,6 +610,14 @@
               <td>Push delivery, distribution</td>
               <td>Firebase Cloud Messaging for Android notifications; Google Play distribution.</td>
             </tr>
+            <tr>
+              <td>RingCentral</td>
+              <td>Text messages</td>
+              <td>
+                Where your company uses crew links, delivers the sign-in code to the crew's phone
+                number.
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -569,6 +630,10 @@
           activity in your company's account, are visible to authorized users of that company —
           dispatchers, billing, and administrators. Chat messages, photos, and files are visible to
           the people described in Section 3.7, including other drivers assigned to the same move.
+        </li>
+        <li>
+          <strong>With other Pegasus users and crew leaders</strong>, for the crew information
+          described in Section 3.8.
         </li>
         <li>
           <strong>With the service providers listed in Section 7</strong>, strictly to operate the
@@ -599,7 +664,10 @@
           Uploaded documents, photos, and files are encrypted at rest and reachable only via
           short-lived signed links.
         </li>
-        <li>Each company's data is segregated, and access is enforced by role on every request.</li>
+        <li>
+          Each company's data is segregated, except the shared crew records described in Section
+          3.8, and access is enforced on every request.
+        </li>
         <li>Signing out revokes the session locally and deactivates the device's push token.</li>
       </ul>
       <p>
@@ -643,9 +711,10 @@
       <p>
         In the past twelve months the App has collected the following categories of personal
         information: identifiers (name, work email, company and driver identifiers, device push
-        token), photos, files, and messages you send, and the professional information described in
-        Sections 3.1–3.4 and 3.7. It is collected for the business purposes in Section 4 and
-        disclosed only as described in Sections 7 and 8.
+        token), photos, files, and messages you send, contact and certification details of crew
+        members you enter, your device model, and the professional information described in Sections
+        3.1–3.4 and 3.7–3.9. It is collected for the business purposes in Section 4 and disclosed
+        only as described in Sections 7 and 8.
       </p>
       <p>
         <strong>We do not sell or share personal information</strong> as those terms are defined by
@@ -702,9 +771,9 @@
       <address>
         <strong>Email:</strong> <a href="mailto:admin@dolas.dev">admin@dolas.dev</a><br /><br />
         <strong>Mailing Address:</strong><br />
-        Moving &amp; Storage<br />
-        5840 Kingston Avenue<br />
-        Lisle, IL 60532<br />
+        Pegasus Software Development, LLC<br />
+        4495 Hidden Stream Drive<br />
+        Loganville, GA 30052<br />
         United States
       </address>
     </main>

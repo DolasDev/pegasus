@@ -26,6 +26,7 @@
 // prefix so no output name can repeat (#575). No FOR JSON (#629/#634).
 // ---------------------------------------------------------------------------
 
+import { TRIP_STATUS_OFFERED } from '@pegasus/domain'
 import { executeSql, type SqlParam } from '../mssql-executor-client'
 import { logger } from '../logger'
 import { localJobItems, type LocalJobRow } from './local-job-tokens'
@@ -45,6 +46,17 @@ export interface ItineraryQuery {
   to: string
   longhaulDriverId: number | null
   localDriverEmployeeId: number | null
+  /** Also read the trips Offered to the longhaul driver (the driver To Do). */
+  offeredTrips?: boolean
+}
+
+/** A trip Offered to the driver, with its planner's salesman row. */
+export interface OfferedTripRow {
+  id: number
+  trip_title: unknown
+  created_by_id: unknown
+  planner_win_username: unknown
+  planner_active: unknown
 }
 
 export interface ItineraryResult {
@@ -53,6 +65,11 @@ export interface ItineraryResult {
   failed: ItinerarySourceName[]
   /** Sources that hit ITINERARY_ROW_CAP — the caller turns this into a 400. */
   overCap: ItinerarySourceName[]
+  /**
+   * Present only when asked for and a longhaul driver is mapped; null when the
+   * read failed. Not an itinerary source, so never in `failed`.
+   */
+  offeredTrips?: OfferedTripRow[] | null
 }
 
 /** The activity's day — the same rule longhaulActivityItem applies. */
@@ -68,14 +85,15 @@ const ACTIVITIES_SQL =
   ' at.name AS it_type_name, at.abbreviation AS it_type_abbreviation,' +
   ' at.isPerformedAtOrigin AS it_type_at_origin, at.isPerformedAtDestination AS it_type_at_destination,' +
   ' at.sequencePriority AS it_type_sequence,' +
-  ' so.shipper_name AS it_shipper_name' +
+  ' so.shipper_name AS it_shipper_name, so.weight AS it_actual_weight' +
   ' FROM LongDistanceDispatchActivity a' +
   ' LEFT JOIN TripMaster t ON a.TripMaster_id = t.id' +
   ' LEFT JOIN MasterTripStatus ts ON t.TripStatus_id = ts.status_id' +
   ' LEFT JOIN Longhaul_ActivityType at ON a.ActivityType_code = at.code' +
   // `sales` is 1:1 with an order by convention only — TOP 1 so a stray
   // duplicate can't duplicate the activity.
-  ' OUTER APPLY (SELECT TOP 1 s.shipper_name FROM sales s WHERE s.order_num = a.order_num) so' +
+  ' OUTER APPLY (SELECT TOP 1 s.shipper_name, s.weight FROM sales s' +
+  '   WHERE s.order_num = a.order_num) so' +
   ' WHERE (a.assigned_driver_id = @lh' +
   '   OR (ISNULL(a.assigned_driver_id, 0) = 0 AND t.driver_id = @lh))' +
   // The trips the driver app shows (mobile tripService.isVisibleTrip): not a
@@ -111,6 +129,20 @@ const LOCAL_JOBS_SQL =
   ' AND (j.driver_id1 = @ld OR j.driver_id2 = @ld)' +
   ' AND j.service_date >= @from AND j.service_date <= @to' +
   ' ORDER BY j.service_date, j.id'
+
+/**
+ * Offers starting inside the range or later (or undated): an old trip left
+ * Offered in legacy must not ask forever. A cancelled one isn't shown at all.
+ */
+const OFFERED_TRIPS_SQL =
+  `SELECT TOP (${ITINERARY_ROW_CAP}) t.id, t.trip_title, t.created_by_id,` +
+  ' pu.win_username AS planner_win_username, pu.active AS planner_active' +
+  ' FROM TripMaster t' +
+  ' LEFT JOIN v_longhaul_salesman pu ON t.created_by_id = pu.code' +
+  ` WHERE t.driver_id = @lh AND t.TripStatus_id = ${TRIP_STATUS_OFFERED}` +
+  " AND LOWER(LTRIM(RTRIM(ISNULL(t.internal_status, '')))) <> 'canceled'" +
+  ' AND (t.planned_first_day IS NULL OR t.planned_first_day >= @from)' +
+  ' ORDER BY t.planned_first_day, t.id'
 
 const ORDER_ASSIGNED_SQL = orderAssignedSql(ITINERARY_ROW_CAP + 1)
 
@@ -154,7 +186,7 @@ export function catalogFrom(rows: unknown[]): Map<string, ActivityTypeEntry> {
 }
 
 interface Statement {
-  name: 'catalog' | ItinerarySourceName
+  name: 'catalog' | 'offered' | ItinerarySourceName
   sql: string
 }
 
@@ -234,6 +266,10 @@ export async function fetchItinerary(
     statements.push({ name: 'local', sql: LOCAL_JOBS_SQL })
   }
 
+  if (lh !== null && q.offeredTrips) {
+    statements.push({ name: 'offered', sql: OFFERED_TRIPS_SQL })
+  }
+
   const rows = await runBatch(connectionString, statements, params)
   // A failed catalog only costs names and sequences; the items still show.
   const catalog = catalogFrom(rows.get('catalog') ?? [])
@@ -256,6 +292,10 @@ export async function fetchItinerary(
         result.items.push(...orderAssignedItems(r, lh, catalog, q.from, q.to))
       }
     }
+  }
+
+  if (lh !== null && q.offeredTrips) {
+    result.offeredTrips = (rows.get('offered') ?? null) as OfferedTripRow[] | null
   }
 
   const jobRows = rows.get('local')

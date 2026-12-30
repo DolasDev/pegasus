@@ -16,7 +16,7 @@ import { SearchBar } from '../../src/components/SearchBar'
 import { CrewCard } from '../../src/components/CrewCard'
 import { MyCrewList } from '../../src/components/labor/MyCrewList'
 import { LaborService } from '../../src/services/laborService'
-import { useLaborAccess } from '../../src/auth/laborAccess'
+import { useScreenAccess } from '../../src/auth/screenAccess'
 import { exportLaborList, type LaborExportFormat } from '../../src/services/laborExport'
 import { useDebouncedValue } from '../../src/utils/useDebouncedValue'
 import { logger } from '../../src/utils/logger'
@@ -54,13 +54,13 @@ export function sectionsByInitial(crews: readonly LaborCrew[]) {
 
 export default function LaborScreen() {
   const router = useRouter()
-  const { isDriver, isOperations, operationsOnly } = useLaborAccess()
+  const { can, isOperations } = useScreenAccess()
+  const showSegments = can('labor.mine')
   const [picked, setPicked] = useState<Scope | null>(null)
   // An Operations user without a driver identity has no book of their own.
-  const scope: Scope = operationsOnly ? 'company' : (picked ?? 'mine')
+  const scope: Scope = showSegments ? (picked ?? 'mine') : 'company'
   const isCompany = scope === 'company'
   const isCrew = scope === 'crew'
-  const showSegments = isDriver
   const [query, setQuery] = useState('')
   const q = useDebouncedValue(query, 300)
   const [result, setResult] = useState<LaborSearchResult>(EMPTY)

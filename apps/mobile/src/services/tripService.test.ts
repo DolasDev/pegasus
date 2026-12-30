@@ -80,6 +80,13 @@ describe('TripService', () => {
       expect(mockFetch).toHaveBeenCalledWith('/api/v1/me/driver')
     })
 
+    it("passes on the API's features, and leaves them out when the API did", async () => {
+      mockFetch.mockResolvedValueOnce({ longhaulDriverId: 1, features: ['driver.trips'] })
+      expect((await TripService.getDriverMapping()).features).toEqual(['driver.trips'])
+      mockFetch.mockResolvedValueOnce({ longhaulDriverId: 1 })
+      expect((await TripService.getDriverMapping()).features).toBeUndefined()
+    })
+
     it('returns nulls when unmapped, and from an older API with no local id', async () => {
       mockFetch.mockResolvedValueOnce({ longhaulDriverId: null })
       await expect(TripService.getDriverMapping()).resolves.toEqual({

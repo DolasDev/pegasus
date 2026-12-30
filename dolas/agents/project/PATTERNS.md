@@ -139,39 +139,35 @@ order with **no** such activity at all, not only one whose activity is
 unactualized — usually right for a Yes/No filter, but say so in a comment so the
 next reader knows it was chosen rather than inherited.
 
-## Client-side role gates come from one shared const
+## Screens are gated by feature keys the API returns
 
-A route's `beforeLoad` guard in `apps/tenant-web/src/router.tsx` and the nav
-entry for that same route in `components/AppShell.tsx` must agree about who may
-reach it. They live in different modules and each had grown its own copy of the
-Operations role list, so a grant applied to one and not the other would either
-hide a reachable screen or advertise an unreachable one — with nothing in either
-diff to show for it.
+`features` on `GET /me/permissions` (web) and `GET /me/driver` (mobile) lists the screens a user
+gets. The rules are in `apps/api/src/lib/features.ts`; the key catalog, with what a client does when
+it has no answer (`whenUnknown`), is `packages/auth/src/features.ts`. Clients never read a role name.
 
-Shared role sets belong in `apps/tenant-web/src/auth/role-guard.ts` alongside
-`requireRole` (which router.tsx already imports), exported as a
-`readonly` tuple and spread at both call sites — `OPERATIONS_ROLES` (#639) is
-the worked example. `AUTOMATION_VIEW_ROLES` is the same shape for an all-user,
-read-only mirror of an admin Settings section (`/automations`, off `authLayout`
-rather than `settingsLayout`). Its list is exactly the roles Cedar grants the read
-action (`ReadWorkflow`), and the page it reuses hides each mutating control behind
-`perms.has(...)`, so the page needs no read-only fork. (`INTEGRATION_VIEW_ROLES`
-predates the rule and is still duplicated between the two files.) A nav child that should simply inherit its group's gate
-carries **no** `roles` key of its own; the `NavGroup` filter already treats a
-missing `roles` as "inherit", so a per-child list duplicating the group's is
-noise that will drift.
+- **New screen:** add the key to the catalog and its rule to the API. `features.agree.test.ts` fails
+  if either is missing.
+- **Who sees what** is pinned in `apps/api/src/lib/screen-access.txt`. Regenerate it with
+  `npx vitest run src/lib/features.test.ts -u` from `apps/api` and review the diff: each changed line
+  is a role gaining or losing a screen.
+- **Two audiences need two keys**, even for screens with one name: `operations.labor` (web) and
+  `labor.company` (mobile) differ.
+- This is UX, not enforcement. The endpoint still needs its own check.
 
-These guards are UX and client-side hardening only — **server-side Cedar remains
-the source of truth**. Before assuming an API change is also needed, check: the
-longhaul planning handlers carry no role gate at all (the operations personas
-hold no permit entries), and `apps/e2e/tests/api/authz-smoke.spec.ts` covers
-neither those routes nor the dispatch roles. Where an authz-smoke pin _does_
-exist, it must move in the same PR — that suite runs only after merge.
+**In tenant-web**, the `AppShell` nav entry and the route's `beforeLoad: requireFeature(key)`
+(`auth/feature-guard.ts`) ask for the same key; put a guard on a pathless layout to cover a subtree, as
+`settingsLayout` does. `route-features.test.ts` fails for a new route with neither a key nor a place
+in its short list of open routes, and `AppShell.test.tsx` checks nav and route agree. A page that
+hides its own mutating controls still uses `perms.has(...)`, so a read-only view needs no fork.
 
-**Capability gates: pick the direction it fails.** `usePermissions().hasCapability` fails open, so a
-feature every tenant has isn't hidden while an older API is live. For a feature most tenants don't
-have, use `isCapabilityOn` (or `capabilityOn` on an `AppShell` nav item): only an explicit `true`
-shows it. The Warehouse entry is the example.
+**In mobile**, a screen asks `useScreenAccess().can(key)` (`src/auth/screenAccess.ts`). Phones go
+offline, so with no fresh answer a screen shows when either the last saved answer or the old role logic
+(`laborAccess.ts`) allows it: a failed launch must never hide a driver's trips. A new drawer route that
+not everyone gets needs an entry in `SCREEN_FEATURES` in `app/(drawer)/_layout.tsx`.
+
+**Capability checks inside a page** (`usePermissions().hasCapability`) fail open, so a feature every
+tenant has isn't hidden while an older API is live. For a feature most tenants don't have, compare the
+flag to `true` yourself; the Payments settings card is the example.
 
 ## Password Fields (`PasswordInput`)
 
@@ -662,10 +658,13 @@ The driver To Do (`GET /api/v1/me/tasks`) is computed per read from built-in rul
 (`packages/domain/src/tasks`). Each task carries a `target` the mobile app opens. Shipped app
 builds can't be updated with the API, so a rule whose target an old build doesn't know must
 not reach it. The client lists the extra targets it can open in `supports` (comma-separated:
-`enter-eta` today, `SUPPORTED_TARGETS` in `apps/mobile/src/services/taskService.ts`), and
+`SUPPORTED_TARGETS` in `apps/mobile/src/services/taskService.ts`), and
 `me-tasks.ts` drops the rule from the effective set without it. The block route re-evaluates
 with every target, since a client can only block a key it was shown. The app's `doTask` is
-exhaustive and an unknown target is a logged no-op. A new target: add it to `CLIENT_TARGETS`
+exhaustive and an unknown target is a logged no-op. A new target: add it to `RULE_TARGET`
 in `me-tasks.ts`, `TaskTarget` in the domain, and `SUPPORTED_TARGETS` + `doTask` in the app.
+A rule must also be dropped in `computeMyTasks` whenever the driver couldn't finish the task: its
+driver setting is off, the site can't take it, or the trip's planner has no login. Mirror a
+setting gate in `blockedBy` on the tenant-web Driver To Do card.
 A rule that looks ahead (`submit-eta`) widens the itinerary read to `today + leadDays` only
 while it is effective; every other rule reads past days only.

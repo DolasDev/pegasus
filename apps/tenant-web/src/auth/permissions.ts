@@ -19,6 +19,7 @@
 
 import { useQuery, queryOptions } from '@tanstack/react-query'
 import { ApiError } from '@pegasus/api-http'
+import { featureVisible, type FeatureKey } from '@pegasus/auth'
 import { getConfig } from '@/config'
 import { getSession } from '@/auth/session'
 
@@ -49,6 +50,8 @@ export type MePermissions = {
   roles: string[]
   /** Flat list of `resource:verb` permission strings the principal has. */
   permissions: string[]
+  /** The screens this user gets. Absent on older API deploys. */
+  features?: string[]
   /** Tenant capability flags. Absent on older API deploys. */
   capabilities?: Capabilities
   /** The caller's TenantUser id; null for service principals, absent on older API deploys. */
@@ -100,10 +103,10 @@ export type PermissionsApi = {
    */
   hasCapability: (capability: keyof Capabilities) => boolean
   /**
-   * Whether the server explicitly said `true`. Fails CLOSED, for a feature most
-   * tenants don't have: an absent flag must not advertise it.
+   * Whether to show a screen. The API decides (apps/api/src/lib/features.ts); with no
+   * answer (loading, failed, older API) the feature's `whenUnknown` applies.
    */
-  isCapabilityOn: (capability: keyof Capabilities) => boolean
+  hasFeature: (feature: FeatureKey) => boolean
 }
 
 /**
@@ -131,6 +134,6 @@ export function usePermissions(): PermissionsApi {
     // Fail open: only an explicit `false` gates a feature off. Absent/loading
     // → true, so a rollout skew or in-flight query never hides a real feature.
     hasCapability: (capability) => capabilities?.[capability] !== false,
-    isCapabilityOn: (capability) => capabilities?.[capability] === true,
+    hasFeature: (feature) => featureVisible(feature, data?.features),
   }
 }

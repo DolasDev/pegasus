@@ -50,6 +50,17 @@ describe('longhaulActivityItem', () => {
     })
   })
 
+  it.each([
+    [8420, 8420],
+    ['8420', 8420],
+    [0, null],
+    [null, null],
+    ['n/a', undefined],
+    [undefined, undefined],
+  ])('reads the actual weight %j as %j (0 = none; unread = undefined)', (raw, want) => {
+    expect(longhaulActivityItem(row({ it_actual_weight: raw }))?.actualWeight).toBe(want)
+  })
+
   it('takes the day from actual, then ETA, then planned start', () => {
     expect(longhaulActivityItem(row())?.day).toBe('2026-10-20')
     expect(longhaulActivityItem(row({ estimated_date: '2026-10-21T00:00:00.000Z' }))?.day).toBe(

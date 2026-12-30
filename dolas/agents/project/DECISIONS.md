@@ -1,5 +1,6 @@
 # Architectural Decisions
 
+- **The API decides which screens a user gets; clients show feature keys, never role names (Steve, 2026-12-30)**: Web and mobile each worked visibility out from role names, tenant settings and the driver mapping, so the lists drifted and installed phones kept old rules. `apps/api/src/lib/features.ts` now combines all three into `features`. Operations keys come from the existing role lists for now; real Cedar actions, one read action per screen, are phase two. Tenants cannot edit access, but should be able to eventually through Cedar, so nothing may depend on clients knowing roles. Mapping roles straight to screens was rejected: a role is only one of the three inputs. Plan: `plans/in-progress/screen-access-api.md`.
 - **GSD (get-shit-done) removed; `plans/` + `workstream-*` is the only planning workflow (Steve, 2026-12-22)**: GSD was vendored once per AI tool (8 copies, about 1,710 files, 30% of the repo), last used for the mobile login milestone (2026-03-31), and its planning, state and ship commands competed with ours. `.planning/` went with it; both are in git history before this change. Do not reinstall it, and do not vendor a framework per AI tool. The `.betterleaksignore` GSD fingerprints stay because they match an old commit that is still in history. "GSD p.N" in `docs/domain-reference` and `packages/domain-reference` cites a SIRVA document and is unrelated. The status line is now per user, not committed: the recommended one is the `claude-hud` plugin (`claude plugin marketplace add jarrodwatts/claude-hud`, `claude plugin install claude-hud@claude-hud`, then `/hud`). Use 0.15.0 or later, since earlier versions have command-execution advisories.
 - **YAGNI governs design choices**: When picking between options, prefer the idiomatic, flexible, resilient path — but only for capabilities the current milestone actually needs. Do not add tables, columns, variants, endpoints, queues, flags, or abstractions for hypothetical future requirements. If a second use case appears later, extend then. "Flexible" means the design can be extended without rewrites, not that every extension point is pre-built. When in doubt, ship the narrower surface.
 - **Turborepo with npm workspaces**: Chosen for monorepo orchestration, parallel builds, top-level scripts, and fast caching.
@@ -474,8 +475,12 @@ The customer portal signs a generated document without a third-party signing ser
   The shipment screen shows a spinner on the tab while `/me/driver` is pending, so a
   `?tab=documents` link never fetches documents for a tenant that turned them off.
 - **When off, the tab stays selectable** and shows "Paperwork has been disabled by your
-  organization." The To Do `upload-document` action shows the same message. Upload tasks still
-  appear: turn off the upload rules under Driver To Do rules if a tenant wants them gone.
+  organization." The To Do `upload-document` action shows the same message. Since
+  2026-12-30 `GET /me/tasks` drops the upload rules while it is off.
+- **To Do rules for trip response, weight and paperwork (2026-12-30).** Each is off until enabled and
+  needs its driver setting. A trip offer is due today, never overdue; it can't be blocked (Decline is
+  that answer) and isn't asked when the planner has no Pegasus login. Weight and paperwork are
+  longhaul only. Submitted paperwork is never asked for again, received or not.
 - **App-only, not enforced by the API.** The documents routes are shared with office users and
   can't tell a driver caller apart, so older app builds ignore the setting.
 - **Independent of `driverPaperworkSubmit`.** The trip Deliveries tab's "paperwork submitted"

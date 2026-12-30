@@ -1,4 +1,5 @@
 import { setSession, getSession, clearSession, type Session } from '../auth/session'
+import { queryClient } from '../lib/query-client'
 
 const makeSession = (overrides?: Partial<Session>): Session => ({
   sub: 'user-123',
@@ -21,6 +22,12 @@ describe('setSession', () => {
   it('writes the session to sessionStorage', () => {
     setSession(makeSession())
     expect(getSession()).not.toBeNull()
+  })
+
+  it("drops the previous user's cached data, screens included", () => {
+    queryClient.setQueryData(['me', 'permissions'], { features: ['settings'] })
+    setSession(makeSession({ sub: 'someone-else' }))
+    expect(queryClient.getQueryData(['me', 'permissions'])).toBeUndefined()
   })
 })
 

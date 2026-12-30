@@ -470,7 +470,7 @@ export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
 
     const boardRows = (rows as Array<Record<string, unknown>>).map((r) => ({
       ...r,
-      actual_weight: actualWeight(r['actual_weight']),
+      actual_weight: actualWeight(r['actual_weight']) ?? null,
     }))
     const arrived = await withDriverArrivals(c.get('db'), boardRows)
     // Labor is for Operations callers only: a trip's driver also gets activities
