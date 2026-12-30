@@ -1,5 +1,5 @@
 import React from 'react'
-import { Alert } from 'react-native'
+import { Alert, ScrollView } from 'react-native'
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native'
 import TripDetailScreen from '../../app/trip/[id]'
 import { TripService } from '../../src/services/tripService'
@@ -160,6 +160,14 @@ describe('Trip detail tabs', () => {
     expect(getByText('Delivery · #1234')).toBeTruthy()
     expect(getByText('No delivery on this shipment yet.')).toBeTruthy()
     expect(queryByText('Pack')).toBeNull()
+  })
+
+  it('lets a tap reach a modal opened from a tab while the keyboard is up', async () => {
+    // A modal opened from inside this ScrollView is its React descendant. Without
+    // "handled", the first tap on the modal's Cancel only closes the keyboard.
+    const { findByText, UNSAFE_getAllByType } = render(<TripDetailScreen />)
+    await findByText('Trip 100 · West run')
+    expect(UNSAFE_getAllByType(ScrollView)[0]!.props.keyboardShouldPersistTaps).toBe('handled')
   })
 
   it('honors ?tab=', async () => {
