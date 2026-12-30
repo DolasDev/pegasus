@@ -102,6 +102,7 @@ function buildApp() {
   registerTestErrorHandler(app)
   app.use('*', async (c, next) => {
     c.set('tenantId', 'test-tenant-id')
+    c.set('principal', { sub: 'test-sub', tenantId: 'test-tenant-id', roleNames: ['tenant_admin'] })
     // `$transaction` runs the callback with `tx === fakeDb` itself, so mocked
     // repository functions resolve identically inside the transaction wrapper.
     const fakeDb = {} as Record<string, unknown>

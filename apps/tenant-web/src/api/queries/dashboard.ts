@@ -22,8 +22,8 @@ export interface DashboardPegiiData {
   newOrders: PegiiMoveBreakdownRow[]
   /** v_dashboard2 — in-transit (loaded, not delivered), same grouping. */
   inTransit: PegiiMoveBreakdownRow[]
-  /** v_dashboard3 — sum of invoicemaster invoice totals YTD. */
-  totalInvoicesYtd: number
+  /** v_dashboard3 — sum of invoicemaster invoice totals YTD. Absent when the caller may not read invoices. */
+  totalInvoicesYtd?: number
 }
 
 export const dashboardKeys = {

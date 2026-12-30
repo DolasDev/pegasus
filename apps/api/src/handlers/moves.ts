@@ -3,18 +3,16 @@
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
-import type { Context } from 'hono'
 import { validator } from 'hono/validator'
 import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
 import { canDispatch, canTransition } from '@pegasus/domain'
-import type { Move } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import { requirePermission } from '../middleware/rbac'
 import { Actions } from '../authz/actions'
-import { authorize } from '../lib/authz'
 import { emitDomainEvent } from '../lib/domain-events'
 import { enqueueCrewAssignmentPush } from '../lib/push-triggers'
+import { loadReadableMove } from '../lib/readable-move'
 import {
   createMove,
   findMoveById,
@@ -30,40 +28,6 @@ import {
 // every tenant move. This sentinel is passed as the crew filter so the query
 // matches no rows — fail-closed when a driver login is left unlinked.
 const NO_CREW_MEMBER = '__none__'
-
-/**
- * Per-record `ReadMove` ABAC check. Admin/viewer/sales/etc. pass via their
- * unconditional Cedar policies; a `driver` passes only when their linked crew
- * member is assigned to the move. Returns true iff the principal may read it.
- */
-async function canReadMove(c: Context<AppEnv>, move: Move): Promise<boolean> {
-  const principal = c.get('principal')
-  if (!principal) return false
-  const decision = await authorize({
-    principal,
-    action: Actions.ReadMove,
-    resource: {
-      type: 'Move',
-      id: move.id,
-      attrs: { assignedCrewMembers: move.assignedCrewIds ?? [] },
-    },
-    idToken: c.get('idToken'),
-    policyStoreId: c.get('policyStoreId'),
-  })
-  return decision.allowed
-}
-
-/**
- * Fetch a move and apply the per-record `ReadMove` gate in one step. Returns
- * the move when the principal may read it, or null when it is missing OR the
- * principal is denied — callers map both to a 404 so a driver cannot tell a
- * foreign trip apart from a non-existent one.
- */
-async function loadReadableMove(c: Context<AppEnv>, id: string): Promise<Move | null> {
-  const move = await findMoveById(c.get('db'), id)
-  if (!move || !(await canReadMove(c, move))) return null
-  return move
-}
 
 const AddressSchema = z.object({
   line1: z.string().min(1),
@@ -246,7 +210,7 @@ movesHandler.post(
   },
 )
 
-movesHandler.get('/:moveId/quotes', requirePermission(Actions.ListMoves), async (c) => {
+movesHandler.get('/:moveId/quotes', requirePermission(Actions.ReadQuote), async (c) => {
   const moveId = c.req.param('moveId') ?? ''
   const move = await loadReadableMove(c, moveId)
   if (!move) return c.json({ error: 'Move not found', code: 'NOT_FOUND' }, 404)

@@ -2,8 +2,8 @@
 // own Cedar read action. These routes page newest-first; the tool asks for one
 // page of MAX_ROWS + 1 so it can tell the model when there is more.
 //
-// The Cedar gate here is load-bearing, not decorative: GET /customers, /quotes
-// and /invoices on the v1 router carry no `requirePermission` of their own.
+// Each gate is the same action its route requires, so the model is never offered a
+// tool the route would refuse.
 
 import { z } from 'zod'
 import { Actions } from '../../authz/actions'

@@ -24,12 +24,13 @@ import { executeSql } from '../lib/mssql-executor-client'
 const findUnique = db.tenant.findUnique as unknown as Mock
 const executeSqlMock = executeSql as unknown as Mock
 
-function buildApp() {
+function buildApp(roleNames = ['tenant_admin']) {
   const app = new Hono<AppEnv>()
   registerTestErrorHandler(app)
   app.use('*', async (c, next) => {
     c.set('tenantId', 'tenant-1')
     c.set('correlationId', 'corr-1')
+    c.set('principal', { sub: 'user-1', tenantId: 'tenant-1', roleNames })
     await next()
   })
   app.get('/dashboard/pegii', dashboardPegiiHandler)
@@ -62,6 +63,23 @@ describe('GET /dashboard/pegii (cloud-direct)', () => {
       },
     })
     expect(executeSqlMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the invoice total out, and never queries it, without invoice read access', async () => {
+    const newOrders = [{ move_count: 5, movetype: 'I', move_desc: 'Import' }]
+    findUnique.mockResolvedValue({ mssqlConnectionString: 'Server=a,1433' })
+    executeSqlMock.mockResolvedValue({
+      recordset: newOrders,
+      recordsets: [newOrders, []],
+      rowsAffected: [],
+    })
+
+    for (const roles of [['driver'], ['sales'], []]) {
+      const res = await buildApp(roles).request('/dashboard/pegii')
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ data: { newOrders, inTransit: [] } })
+      expect(executeSqlMock.mock.lastCall?.[1]).not.toContain('v_dashboard3')
+    }
   })
 
   it('defaults totalInvoicesYtd to 0 when the scalar recordset is empty', async () => {
