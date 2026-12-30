@@ -210,7 +210,7 @@ movesHandler.post(
   },
 )
 
-movesHandler.get('/:moveId/quotes', requirePermission(Actions.ListMoves), async (c) => {
+movesHandler.get('/:moveId/quotes', requirePermission(Actions.ReadQuote), async (c) => {
   const moveId = c.req.param('moveId') ?? ''
   const move = await loadReadableMove(c, moveId)
   if (!move) return c.json({ error: 'Move not found', code: 'NOT_FOUND' }, 404)

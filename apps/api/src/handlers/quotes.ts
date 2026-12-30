@@ -8,6 +8,8 @@ import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
 import { canFinalizeQuote } from '@pegasus/domain'
 import type { AppEnv } from '../types'
+import { requirePermission } from '../middleware/rbac'
+import { Actions } from '../authz/actions'
 import { emitDomainEvent } from '../lib/domain-events'
 import {
   createQuote,
@@ -46,6 +48,7 @@ export const quotesHandler = new Hono<AppEnv>()
 
 quotesHandler.post(
   '/',
+  requirePermission(Actions.CreateQuote),
   validator('json', (value, c) => {
     const r = CreateQuoteBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -72,7 +75,7 @@ quotesHandler.post(
   },
 )
 
-quotesHandler.get('/', async (c) => {
+quotesHandler.get('/', requirePermission(Actions.ReadQuote), async (c) => {
   const db = c.get('db')
   const limit = Math.min(Number(c.req.query('limit') ?? '50'), 100)
   const offset = Number(c.req.query('offset') ?? '0')
@@ -80,9 +83,9 @@ quotesHandler.get('/', async (c) => {
   return c.json({ data, meta: { total, count: data.length, limit, offset } })
 })
 
-quotesHandler.get('/:id', async (c) => {
+quotesHandler.get('/:id', requirePermission(Actions.ReadQuote), async (c) => {
   const db = c.get('db')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const data = await findQuoteById(db, id)
   if (!data) return c.json({ error: 'Quote not found', code: 'NOT_FOUND' }, 404)
   return c.json({ data })
@@ -90,6 +93,7 @@ quotesHandler.get('/:id', async (c) => {
 
 quotesHandler.post(
   '/:id/line-items',
+  requirePermission(Actions.UpdateQuote),
   validator('json', (value, c) => {
     const r = AddLineItemBody.safeParse(value)
     if (!r.success) return c.json({ error: r.error.message, code: 'VALIDATION_ERROR' }, 400)
@@ -97,7 +101,7 @@ quotesHandler.post(
   }),
   async (c) => {
     const db = c.get('db')
-    const id = c.req.param('id')
+    const id = c.req.param('id') ?? ''
     const body = c.req.valid('json')
     const quote = await findQuoteById(db, id)
     if (!quote) return c.json({ error: 'Quote not found', code: 'NOT_FOUND' }, 404)
@@ -117,9 +121,9 @@ quotesHandler.post(
   },
 )
 
-quotesHandler.post('/:id/finalize', async (c) => {
+quotesHandler.post('/:id/finalize', requirePermission(Actions.UpdateQuote), async (c) => {
   const db = c.get('db')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const quote = await findQuoteById(db, id)
   if (!quote) return c.json({ error: 'Quote not found', code: 'NOT_FOUND' }, 404)
   if (quote.status !== 'DRAFT') {
@@ -138,10 +142,10 @@ quotesHandler.post('/:id/finalize', async (c) => {
   return c.json({ data })
 })
 
-quotesHandler.post('/:id/accept', async (c) => {
+quotesHandler.post('/:id/accept', requirePermission(Actions.UpdateQuote), async (c) => {
   const db = c.get('db')
   const tenantId = c.get('tenantId')
-  const id = c.req.param('id')
+  const id = c.req.param('id') ?? ''
   const quote = await findQuoteById(db, id)
   if (!quote) return c.json({ error: 'Quote not found', code: 'NOT_FOUND' }, 404)
   if (quote.status !== 'SENT') {

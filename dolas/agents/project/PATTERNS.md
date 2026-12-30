@@ -150,6 +150,10 @@ it has no answer (`whenUnknown`), is `packages/auth/src/features.ts`. Clients ne
 - **Who sees what** is pinned in `apps/api/src/lib/screen-access.txt`. Regenerate it with
   `npx vitest run src/lib/features.test.ts -u` from `apps/api` and review the diff: each changed line
   is a role gaining or losing a screen.
+- **Hiding a screen protects nothing.** Every tenant route needs its own `requirePermission`, placed before
+  the body validator; `tenantMiddleware` only proves who the caller is. The quote, customer, invoice and
+  inventory routes had none until 2026-12-30. `handlers/record-permissions.test.ts` runs each of those
+  routes as every role: add a new one to its table.
 - **Two audiences need two keys**, even for screens with one name: `operations.labor` (web) and
   `labor.company` (mobile) differ.
 - This is UX, not enforcement. The endpoint still needs its own check.

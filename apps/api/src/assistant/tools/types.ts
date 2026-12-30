@@ -18,8 +18,7 @@ import type { Principal } from '../../lib/authz.types'
  * defense in depth, so a tool that leaks into the offered list still can't
  * execute).
  *
- * - `cedar`: the caller must hold this Cedar action. Load-bearing for routes
- *   like GET /quotes that carry no `requirePermission` of their own.
+ * - `cedar`: the caller must hold this Cedar action, the one the route requires.
  * - `operations`: the longhaul Operations surface, which is not Cedar-gated
  *   anywhere; it is gated by role name (OPERATIONS_ROLES), exactly as the
  *   longhaul handlers' own read scoping is.

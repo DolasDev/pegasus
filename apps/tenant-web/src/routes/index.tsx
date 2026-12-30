@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { usePermissions } from '@/auth/permissions'
 import { movesQueryOptions } from '@/api/queries/moves'
 import { customersQueryOptions } from '@/api/queries/customers'
 import { invoicesQueryOptions } from '@/api/queries/billing'
@@ -88,82 +89,99 @@ export function DashboardPage() {
 }
 
 // ---------------------------------------------------------------------------
-// Default (cloud Postgres) dashboard — unchanged behavior.
+// Default (cloud Postgres) dashboard. Offers only the areas in the user's own menu.
 // ---------------------------------------------------------------------------
 
 function CloudDashboard() {
-  const { data: movesResult } = useQuery(movesQueryOptions)
-  const { data: customersResult } = useQuery(customersQueryOptions)
-  const { data: invoicesResult } = useQuery(invoicesQueryOptions)
+  const { hasFeature } = usePermissions()
+  const { data: movesResult } = useQuery({ ...movesQueryOptions, enabled: hasFeature('moves') })
+  const { data: customersResult } = useQuery({
+    ...customersQueryOptions,
+    enabled: hasFeature('customers'),
+  })
+  const { data: invoicesResult } = useQuery({
+    ...invoicesQueryOptions,
+    enabled: hasFeature('billing'),
+  })
 
   const moves = movesResult?.data
   const customers = customersResult?.data
   const invoices = invoicesResult?.data
 
-  const pendingMoves = moves?.filter((m) => m.status === 'PENDING').length ?? 0
+  const pendingMoves = moves?.filter((m) => m.status === 'PENDING').length ?? '—'
   const openInvoices =
-    invoices?.filter((i) => i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID').length ?? 0
+    invoices?.filter((i) => i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID').length ?? '—'
 
   const stats = [
     {
       label: 'Total Moves',
+      feature: 'moves',
       value: movesResult?.meta.total ?? moves?.length ?? '—',
       icon: Truck,
       href: '/moves',
     },
     {
       label: 'Pending Moves',
+      feature: 'moves',
       value: pendingMoves,
       icon: Truck,
       href: '/moves',
     },
     {
       label: 'Customers',
+      feature: 'customers',
       value: customers?.length ?? '—',
       icon: Users,
       href: '/customers',
     },
     {
       label: 'Open Invoices',
+      feature: 'billing',
       value: openInvoices,
       icon: Receipt,
       href: '/invoices',
     },
   ] as const
 
+  const links = [
+    { feature: 'moves', href: '/moves', label: 'View all moves', icon: Truck },
+    { feature: 'quotes', href: '/quotes', label: 'Manage quotes', icon: FileText },
+    { feature: 'customers', href: '/customers', label: 'Browse customers', icon: Users },
+  ] as const
+
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Link key={stat.label} to={stat.href}>
-            <Card className="transition-shadow hover:shadow-md">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
-                <stat.icon className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
+        {stats
+          .filter((stat) => hasFeature(stat.feature))
+          .map((stat) => (
+            <Link key={stat.label} to={stat.href}>
+              <Card className="transition-shadow hover:shadow-md">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">{stat.label}</CardTitle>
+                  <stat.icon className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stat.value}</div>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-3">
-        {[
-          { href: '/moves', label: 'View all moves', icon: Truck },
-          { href: '/quotes', label: 'Manage quotes', icon: FileText },
-          { href: '/customers', label: 'Browse customers', icon: Users },
-        ].map((link) => (
-          <Link key={link.href} to={link.href}>
-            <Card className="transition-shadow hover:shadow-md">
-              <CardContent className="flex items-center gap-3 pt-6">
-                <link.icon className="h-5 w-5 text-muted-foreground" />
-                <span className="text-sm font-medium">{link.label}</span>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
+        {links
+          .filter((link) => hasFeature(link.feature))
+          .map((link) => (
+            <Link key={link.href} to={link.href}>
+              <Card className="transition-shadow hover:shadow-md">
+                <CardContent className="flex items-center gap-3 pt-6">
+                  <link.icon className="h-5 w-5 text-muted-foreground" />
+                  <span className="text-sm font-medium">{link.label}</span>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
       </div>
     </>
   )
@@ -191,12 +209,20 @@ function PegiiDashboard() {
     )
   }
 
-  const d: DashboardPegiiData = data ?? { newOrders: [], inTransit: [], totalInvoicesYtd: 0 }
+  const d: DashboardPegiiData = data ?? { newOrders: [], inTransit: [] }
 
   const tiles = [
     { label: 'New Orders YTD', value: sumMoveCount(d.newOrders), icon: PackagePlus },
     { label: 'In Transit', value: sumMoveCount(d.inTransit), icon: Truck },
-    { label: 'Total Invoices YTD', value: usdFormatter.format(d.totalInvoicesYtd), icon: Receipt },
+    ...(d.totalInvoicesYtd === undefined
+      ? []
+      : [
+          {
+            label: 'Total Invoices YTD',
+            value: usdFormatter.format(d.totalInvoicesYtd),
+            icon: Receipt,
+          },
+        ]),
   ] as const
 
   return (

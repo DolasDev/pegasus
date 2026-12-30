@@ -11,6 +11,7 @@ import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import { DomainError } from '@pegasus/domain'
 import type { AppEnv } from '../types'
+import type { Principal } from '../lib/authz.types'
 import { registerTestErrorHandler } from '../test-helpers'
 import { inventoryHandler } from './inventory'
 
@@ -58,11 +59,18 @@ function post(body: unknown): RequestInit {
   }
 }
 
-function buildApp() {
+const ADMIN: Principal = {
+  sub: 'test-sub',
+  tenantId: 'test-tenant-id',
+  roleNames: ['tenant_admin'],
+}
+
+function buildApp(principal: Principal = ADMIN) {
   const app = new Hono<AppEnv>()
   registerTestErrorHandler(app)
   app.use('*', async (c, next) => {
     c.set('tenantId', 'test-tenant-id')
+    c.set('principal', principal)
     c.set('db', {} as unknown as PrismaClient)
     await next()
   })
@@ -142,6 +150,26 @@ describe('inventory handler', () => {
   // ── GET /:moveId/inventory ────────────────────────────────────────────────
 
   describe('GET /:moveId/inventory', () => {
+    it('shows a driver the inventory of a move they are assigned to, and no other', async () => {
+      vi.mocked(findMoveById).mockResolvedValue({
+        ...mockMove,
+        assignedCrewIds: ['crew-1'],
+      } as never)
+      vi.mocked(listRoomsByMoveId).mockResolvedValue([mockRoom] as never)
+      vi.mocked(countRoomsByMoveId).mockResolvedValue(1)
+      const driver = { ...ADMIN, roleNames: ['driver'] }
+
+      const own = await buildApp({ ...driver, crewMemberId: 'crew-1' }).request('/move-1/inventory')
+      expect(own.status).toBe(200)
+
+      vi.mocked(listRoomsByMoveId).mockClear()
+      for (const other of [{ ...driver, crewMemberId: 'crew-2' }, driver]) {
+        const res = await buildApp(other).request('/move-1/inventory')
+        expect(res.status).toBe(404)
+      }
+      expect(listRoomsByMoveId).not.toHaveBeenCalled()
+    })
+
     it('returns 200 with rooms, totalValue, and meta.total', async () => {
       vi.mocked(findMoveById).mockResolvedValue(mockMove as never)
       vi.mocked(listRoomsByMoveId).mockResolvedValue([mockRoom] as never)
