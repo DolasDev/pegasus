@@ -1,17 +1,18 @@
 # Driver Account screen: balance detail
 
-**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A and B and the C settings card built and committed locally.
+**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built and committed locally; full test runs in progress.
 **Goal:** the mobile Account screen explains the driver's current and pending balances.
 **Branches:** pegasus `feat/driver-account-detail`; movemanager `feat/driver-pay-detail`, which lands as a fast-forward push to `dev`, with its own plan `plans/in-progress/driver-pay-detail.md` in that repo.
 
 ## Resume here
 
-- **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, last commit "feat(tenant-web): a setting for driver pay detail". This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
-- **Status:** Step 0, A and B `[x]`, both committed locally. C `[~]`: settings card done, mobile next.
-- **Next action:** mobile Account breakdown. Write the failing tests for `apps/mobile/app/(drawer)/account.tsx` first (breakdown, escrow, last month-end, older-site payload without `balanceBreakdown`), then the code.
+- **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, last commit "docs: driver pay detail". This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
+- **Status:** Step 0, A and B `[x]`, both committed locally. C `[~]`: code and docs done, full checks and PR left.
+- **Next action:** finish the last checklist item: root `npm test`, API and browser e2e, `/security-review`. Then wait for the movemanager release before opening the PR.
 - **Uncommitted work:** only install noise in `package-lock.json` and `apps/e2e/.env.test`, which must never be committed. The movemanager worktree is clean.
 - **In flight:** nothing. Neither branch is pushed and there is no PR. Nothing is being watched.
 - **Waiting on Steve or a Windows machine:** `scripts/test.ps1` on Windows from the movemanager branch, then Steve's OK, then `git push origin HEAD:dev`. That branch tracks `origin/dev`, so always give the refspec.
+- **Also for Steve:** the privacy page wording added in section 3.2 and section 4 (own pay figures), and the store privacy forms, which probably need "financial info" ticked.
 - **Decisions this session:**
   - Steve skipped the domain reference round, approved the NW labels, and allowed local movemanager commits before the Windows run.
   - **Activity grouping (Steve):** two sections, "Advances & payments" (type `advance_payment`) and "Other deductions" (every other type), each with a subtotal equal to its breakdown line. The types below are groups inside the second section. This replaces the "Other deduction" label in D4 and R3 on the app screen; the API value stays `other`.
@@ -51,7 +52,7 @@
 ## What the driver sees
 
     CURRENT BALANCE            $1,234.56
-      Opening balance (Dec 1)  $  400.00
+      Opening balance          $  400.00
       Settlements this month   $1,500.00
       Advances & payments     -$  500.00
       Other deductions        -$  165.44
@@ -67,6 +68,8 @@
 - Activity: settlements grouped by order (entry date, order #, shipper, gross), then advances & payments and other deductions grouped by type (date, order # if any, amount). Groups show a subtotal and expand.
 - Missing values are left out, never shown as 0. Missing sections are hidden. Negative rows (reversals) keep their sign.
 - The existing "pending may already be included" note stays.
+
+- "Opening balance" has no date: the API sends no month with the breakdown, and working one out on the phone would be wrong around a month end.
 
 ## Reconciliation rules (each list adds up to its total)
 
@@ -131,10 +134,10 @@ Use the existing `DriverFinancialsPeriods`; do not re-derive dates. No row cap, 
 **C. pegasus web and mobile**
 
 - [x] Tests, then code: tenant-web Operations settings card
-- [ ] Tests, then code: Account breakdown, escrow, month-end; older-site payload still renders
-- [ ] Tests, then code: pay-detail screen (pending / activity), grouped with subtotals and tested at 270 rows, loading, empty, error + Retry; links hidden when off
-- [ ] Privacy policy: check it covers pay information shown in the app; update if not
-- [ ] DECISIONS, GOTCHAS (Step 0 results), mobile README
+- [x] Tests, then code: Account breakdown, escrow, month-end; older-site payload still renders
+- [x] Tests, then code: pay-detail screen (pending / activity), grouped with subtotals and tested at 270 rows, loading, empty, error + Retry; links hidden when off
+- [x] Privacy policy: check it covers pay information shown in the app; update if not
+- [x] DECISIONS, GOTCHAS (Step 0 results), mobile README
 - [ ] `npm test`, typecheck, lint, API e2e; security review; archive plan; PR through the merge queue
 
 ## Files
