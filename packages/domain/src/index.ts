@@ -371,6 +371,7 @@ export type {
   DriverTaskRuleId,
   TaskActSource,
   TaskAct,
+  OfferedTrip,
   DriverTaskFacts,
   TaskTarget,
   TaskSpec,

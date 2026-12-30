@@ -19,7 +19,7 @@ describe('TaskService', () => {
     })
     const res = await TaskService.getMyTasks('2026-11-16')
     expect(mockFetchPaginated).toHaveBeenCalledWith(
-      '/api/v1/me/tasks?today=2026-11-16&supports=enter-eta',
+      '/api/v1/me/tasks?today=2026-11-16&supports=enter-eta,respond-trip,enter-weight,submit-paperwork',
     )
     expect(res.tasks).toHaveLength(1)
     expect(res.meta).toMatchObject({

@@ -39,6 +39,41 @@ const clean = (v: unknown): string | null => {
   return t === '' ? null : t
 }
 
+/** The salesman's Windows username, or why they can't be reached. */
+export function plannerWinUsername(
+  active: unknown,
+  winUsername: unknown,
+): { ok: true; winUsername: string } | { ok: false; reason: TripPlannerUnresolved } {
+  if (clean(active)?.toLowerCase() !== 'y') return { ok: false, reason: 'PLANNER_INACTIVE' }
+  const name = clean(winUsername)
+  return name ? { ok: true, winUsername: name } : { ok: false, reason: 'PLANNER_NO_LOGIN' }
+}
+
+/** Finds the active login carrying a Windows username, over one read of them all. */
+export async function loadWindowsLogins(
+  db: PrismaClient,
+  tenantId: string,
+): Promise<(winUsername: string) => string | null> {
+  // Compared in JS, not with Prisma's `mode: 'insensitive'`: that compiles to
+  // ILIKE, where the backslash in DOMAIN\user is an escape and never matches.
+  const candidates = await db.tenantUser.findMany({
+    where: {
+      tenantId,
+      legacyWindowsUsername: { not: null },
+      status: 'ACTIVE',
+      isServiceAccount: false,
+    },
+    select: { id: true, legacyWindowsUsername: true },
+    orderBy: { invitedAt: 'asc' },
+  })
+  return (winUsername) => {
+    const wanted = winUsername.trim().toLowerCase()
+    return (
+      candidates.find((u) => u.legacyWindowsUsername?.trim().toLowerCase() === wanted)?.id ?? null
+    )
+  }
+}
+
 /** Resolve `createdById` (TripMaster.created_by_id) to the planner's login. */
 export async function resolveTripPlanner(
   db: PrismaClient,
@@ -53,28 +88,12 @@ export async function resolveTripPlanner(
     params: [{ name: 'code', value: code }],
   })
   const row = recordset[0] as Record<string, unknown> | undefined
-  if (!row || clean(row['active'])?.toLowerCase() !== 'y') {
-    return { ok: false, reason: 'PLANNER_INACTIVE', code }
-  }
-  const winUsername = clean(row['win_username'])
-  if (!winUsername) return { ok: false, reason: 'PLANNER_NO_LOGIN', code }
-
-  // Compared in JS, not with Prisma's `mode: 'insensitive'`: that compiles to
-  // ILIKE, where the backslash in DOMAIN\user is an escape and never matches.
-  const wanted = winUsername.toLowerCase()
-  const candidates = await db.tenantUser.findMany({
-    where: {
-      tenantId,
-      legacyWindowsUsername: { not: null },
-      status: 'ACTIVE',
-      isServiceAccount: false,
-    },
-    select: { id: true, legacyWindowsUsername: true },
-    orderBy: { invitedAt: 'asc' },
-  })
-  const user = candidates.find((u) => u.legacyWindowsUsername?.trim().toLowerCase() === wanted)
-  if (!user) return { ok: false, reason: 'PLANNER_NOT_LINKED', code }
+  if (!row) return { ok: false, reason: 'PLANNER_INACTIVE', code }
+  const planner = plannerWinUsername(row['active'], row['win_username'])
+  if (!planner.ok) return { ok: false, reason: planner.reason, code }
+  const userId = (await loadWindowsLogins(db, tenantId))(planner.winUsername)
+  if (!userId) return { ok: false, reason: 'PLANNER_NOT_LINKED', code }
 
   const name = [clean(row['first_name']), clean(row['last_name'])].filter(Boolean).join(' ')
-  return { ok: true, code, userId: user.id, name: name === '' ? null : name }
+  return { ok: true, code, userId, name: name === '' ? null : name }
 }

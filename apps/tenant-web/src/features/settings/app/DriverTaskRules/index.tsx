@@ -5,9 +5,10 @@
 // is computed from the driver's itinerary and the order's documents and goes
 // away by itself once the data arrives. Every rule is off until enabled here.
 //
-// `submit-eta` asks for an arrival time N days ahead (driverEtaReminderDays),
-// and only does anything while Driver ETAs is on — drivers can't post an ETA
-// otherwise, so the API ignores the rule then.
+// Most rules ask for something another driver setting must allow (`blockedBy`).
+// While it doesn't, the API ignores the rule (apps/api me-tasks.ts), so the card
+// won't let it be turned on. `submit-eta` asks N days ahead
+// (driverEtaReminderDays).
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react'
@@ -29,12 +30,45 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { appSettingsQueryOptions, useUpdateAppSettings } from '@/api/queries/app-settings'
+import {
+  appSettingsQueryOptions,
+  useUpdateAppSettings,
+  type OperationsSettings,
+} from '@/api/queries/app-settings'
 
 /** The rules in their canonical order, so a draft compares equal to storage. */
 const ordered = (rules: Iterable<DriverTaskRuleId>): DriverTaskRuleId[] => {
   const set = new Set(rules)
   return DRIVER_TASK_RULES.filter((r) => set.has(r))
+}
+
+/** Why the rule does nothing under these settings, or null when it works. */
+function blockedBy(rule: DriverTaskRuleId, ops: OperationsSettings): string | null {
+  switch (rule) {
+    case 'submit-bol':
+    case 'submit-weight-ticket':
+      return ops.driverDocuments === false
+        ? 'Turn on Driver documents first: drivers can’t upload without it'
+        : null
+    case 'submit-eta':
+      return ops.driverEtaSubmission === true
+        ? null
+        : 'Turn on Driver ETAs first: drivers can’t enter an arrival time without it'
+    case 'respond-to-trip':
+      return ops.driverTripAccept === true
+        ? null
+        : 'Turn on Driver trip accept / decline first: drivers can’t answer an offer without it'
+    case 'submit-weight':
+      return ops.driverWeightEntry === true
+        ? null
+        : 'Turn on Driver weights first: drivers can’t enter a weight without it'
+    case 'submit-paperwork':
+      return ops.driverPaperworkSubmit === true
+        ? null
+        : 'Turn on Driver paperwork first: drivers can’t submit it without it'
+    case 'submit-arrival-times':
+      return null
+  }
 }
 
 const validLeadDays = (n: number) =>
@@ -45,7 +79,6 @@ export function DriverTaskRulesCard() {
   const mutation = useUpdateAppSettings()
   const current = ordered(data?.operations.driverTaskRules ?? [])
   const currentDays = data?.operations.driverEtaReminderDays ?? DEFAULT_ETA_LEAD_DAYS
-  const etaOn = data?.operations.driverEtaSubmission === true
   const [draft, setDraft] = useState<DriverTaskRuleId[] | null>(null)
   // The input's raw text, so a half-typed value isn't snapped back.
   const [daysDraft, setDaysDraft] = useState<string | null>(null)
@@ -85,14 +118,15 @@ export function DriverTaskRulesCard() {
         <CardTitle>Driver To Do</CardTitle>
         <CardDescription>
           Tasks drivers see in the mobile app&apos;s To Do list. Each one is worked out from the
-          driver&apos;s itinerary and the order&apos;s documents, and clears itself once the act is
-          marked done, the document is uploaded or the arrival time is entered.
+          driver&apos;s trips, itinerary and orders, and clears itself once the driver has done it.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {DRIVER_TASK_RULES.map((rule) => {
-          // Can't turn the ETA ask on while drivers can't post one; can always turn it off.
-          const locked = rule === 'submit-eta' && !etaOn && !value.includes(rule)
+          // Nothing is known to be blocked until the settings load.
+          const blocked = data ? blockedBy(rule, data.operations) : null
+          // It can always be turned off.
+          const locked = blocked !== null && !value.includes(rule)
           return (
             <div key={rule} className="space-y-1">
               <label className="flex items-center gap-2 text-sm">
@@ -105,13 +139,13 @@ export function DriverTaskRulesCard() {
                 />
                 {DRIVER_TASK_RULE_LABELS[rule]}
               </label>
-              {rule === 'submit-eta' && !etaOn && (
+              {blocked !== null && (
                 <p
                   className="ml-6 text-xs text-muted-foreground"
-                  data-testid="driver-eta-rule-hint"
+                  data-testid={`driver-task-rule-hint-${rule}`}
                 >
-                  Turn on Driver ETAs first: drivers can&apos;t enter an arrival time without it
-                  {etaChecked ? ', so this rule asks for nothing until then' : ''}.
+                  {blocked}
+                  {value.includes(rule) ? ', so this rule asks for nothing until then' : ''}.
                 </p>
               )}
               {rule === 'submit-eta' && etaChecked && (

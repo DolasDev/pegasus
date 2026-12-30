@@ -251,3 +251,46 @@ describe('fetchItinerary', () => {
     expect(r.overCap).toEqual(['longhaul'])
   })
 })
+
+describe('fetchItinerary: what the driver To Do adds', () => {
+  const q = { ...RANGE, longhaulDriverId: 1203, localDriverEmployeeId: null }
+  const TRIP = {
+    id: 77,
+    trip_title: 'TX to MI',
+    created_by_id: 5,
+    planner_win_username: 'NW\\pat',
+    planner_active: 'Y',
+  }
+
+  it('reads offered trips in the same call, only when asked', async () => {
+    exec.mockResolvedValue({
+      recordset: [],
+      recordsets: [CATALOG, [ACTIVITY], [], [TRIP]],
+      rowsAffected: [],
+    })
+    const r = await fetchItinerary(CS, { ...q, offeredTrips: true })
+    expect(exec).toHaveBeenCalledTimes(1)
+    expect(sqlOf(0)).toContain('t.TripStatus_id = 2')
+    expect(r.offeredTrips).toEqual([TRIP])
+
+    const plain = await fetchItinerary(CS, q)
+    expect(sqlOf(1)).not.toContain('TripStatus_id = 2')
+    expect(plain).not.toHaveProperty('offeredTrips')
+  })
+
+  it('reports an unreadable offered-trips read as null, not as a failed itinerary source', async () => {
+    exec.mockImplementation(async (_cs: string, sql: string) => {
+      if (sql.includes('t.TripStatus_id = 2')) throw new Error('bad column')
+      return { recordset: [], recordsets: [[]], rowsAffected: [] }
+    })
+    const r = await fetchItinerary(CS, { ...q, offeredTrips: true })
+    expect(r).toMatchObject({ failed: [], offeredTrips: null })
+  })
+
+  it('reads the weight off `sales`, the column the driver weight entry writes', async () => {
+    exec.mockResolvedValue({ recordset: [], recordsets: [CATALOG, [], []], rowsAffected: [] })
+    await fetchItinerary(CS, q)
+    expect(sqlOf(0).match(/so\.weight AS it_actual_weight/g)).toHaveLength(2)
+    expect(sqlOf(0)).not.toContain('v.weight')
+  })
+})

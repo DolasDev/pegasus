@@ -111,7 +111,8 @@ describe('orderAssignedTo — the shared rule', () => {
   it('reads the view, by act day, with the cap', () => {
     const q = orderAssignedSql(1001)
     expect(q).toMatch(/^SELECT TOP \(1001\) /)
-    expect(q).toContain('FROM v_longhaul_shipments_v2 v WHERE (v.driver_id = @lh')
+    expect(q).toContain('FROM v_longhaul_shipments_v2 v OUTER APPLY')
+    expect(q).toContain(' WHERE (v.driver_id = @lh')
     expect(q).toContain('COALESCE(v.pack_actual, v.pack_date2, v.plan_pack) BETWEEN @from AND @to')
     expect(q).toContain('COALESCE(v.del_actual, v.del_date2, v.plan_del) BETWEEN @from AND @to')
     expect(q).not.toMatch(/\*|FOR JSON/i)

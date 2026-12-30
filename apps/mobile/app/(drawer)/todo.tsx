@@ -15,6 +15,8 @@ import { AddDocumentModal } from '../../src/components/AddDocumentModal'
 import { BlockTaskModal } from '../../src/components/BlockTaskModal'
 import { DOCUMENTS_DISABLED_MESSAGE } from '../../src/components/DocumentsDisabled'
 import { ItineraryEtaModal, type EtaDraft } from '../../src/components/ItineraryEtaModal'
+import { PaperworkSubmitModal } from '../../src/components/PaperworkSubmitModal'
+import { WeightEntryModal } from '../../src/components/WeightEntryModal'
 import { useTasks } from '../../src/context/TasksContext'
 import { useTrips } from '../../src/context/TripsContext'
 import { ItineraryService } from '../../src/services/itineraryService'
@@ -22,7 +24,7 @@ import { TaskService, snoozeUntilTomorrow } from '../../src/services/taskService
 import type { DriverTask } from '../../src/types/tasks'
 import type { ItineraryItem } from '../../src/types/itinerary'
 import { formatDay, localDay } from '../../src/utils/itinerary'
-import { groupTasks, type TaskOrderGroup } from '../../src/utils/tasks'
+import { groupTasks, taskSubject, type TaskOrderGroup } from '../../src/utils/tasks'
 import { logger } from '../../src/utils/logger'
 import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
 
@@ -32,7 +34,9 @@ import { colors, fontSize, spacing, borderRadius } from '../../src/theme/colors'
 // when its data arrives: "Mark done" posts the same DONE fact the itinerary's
 // button does, "Upload" opens the document modal with the type preset, and
 // "Enter time" opens the ETA editor (a trip activity's on its trip screen,
-// which writes legacy; any other act's here, window on).
+// which writes legacy; any other act's here, window on). "Enter weight" and
+// "Submit" (paperwork) open the shipment screen's own forms here, and "Answer"
+// opens the offered trip, whose card has no "Can't do it": Decline is that.
 // "Later" snoozes until 6 am tomorrow. "Can't do it" blocks the task with a
 // reason and tells operations (andon); a blocked task stays on the list, marked,
 // until it's done or unblocked.
@@ -46,6 +50,9 @@ export default function TodoScreen() {
   const router = useRouter()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [upload, setUpload] = useState<Upload | null>(null)
+  // The order each form is open for.
+  const [weighing, setWeighing] = useState<number | null>(null)
+  const [paperwork, setPaperwork] = useState<number | null>(null)
   const [etaItem, setEtaItem] = useState<ItineraryItem | null>(null)
   const [etaBusy, setEtaBusy] = useState(false)
   const [blocking, setBlocking] = useState<DriverTask | null>(null)
@@ -132,6 +139,15 @@ export default function TodoScreen() {
         if (target.tripId !== null) router.push(`/trip/${target.tripId}?tab=deliveries`)
         else void openEta(task, target.itemKey, target.day)
         return
+      case 'respond-trip':
+        router.push(`/trip/${target.tripId}`)
+        return
+      case 'enter-weight':
+        setWeighing(target.orderNum)
+        return
+      case 'submit-paperwork':
+        setPaperwork(target.orderNum)
+        return
       default:
         // A target a newer API knows and this build doesn't: never guess (an
         // older build guessed mark-done, which is why the API now asks).
@@ -211,7 +227,7 @@ export default function TodoScreen() {
       ) : null}
       <SectionList
         sections={sections}
-        keyExtractor={(g) => `${g.orderNum}`}
+        keyExtractor={(g) => g.key}
         stickySectionHeadersEnabled
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
@@ -226,7 +242,11 @@ export default function TodoScreen() {
           <OrderCard
             group={group}
             busyKey={busyKey}
-            onOpenOrder={() => router.push(`/shipment/${group.orderNum}`)}
+            onOpen={() =>
+              router.push(
+                group.orderNum === null ? `/trip/${group.tripId}` : `/shipment/${group.orderNum}`,
+              )
+            }
             onDo={doTask}
             onSnooze={snooze}
             onBlock={setBlocking}
@@ -266,6 +286,25 @@ export default function TodoScreen() {
         onClose={() => setEtaItem(null)}
         onSave={(eta) => void saveEta(eta)}
       />
+      <WeightEntryModal
+        visible={weighing !== null}
+        orderNum={weighing ?? ''}
+        currentWeight={null}
+        onClose={() => setWeighing(null)}
+        onSaved={() => {
+          setWeighing(null)
+          void refresh()
+        }}
+      />
+      <PaperworkSubmitModal
+        visible={paperwork !== null}
+        orderNum={paperwork ?? ''}
+        onClose={() => setPaperwork(null)}
+        onSubmitted={() => {
+          setPaperwork(null)
+          void refresh()
+        }}
+      />
       <AddDocumentModal
         visible={upload !== null}
         orderNum={upload?.orderNum ?? ''}
@@ -284,12 +323,15 @@ const ACTION_LABELS: Record<string, string> = {
   'mark-done': 'Mark done',
   'upload-document': 'Upload',
   'enter-eta': 'Enter time',
+  'respond-trip': 'Answer',
+  'enter-weight': 'Enter weight',
+  'submit-paperwork': 'Submit',
 }
 
 function OrderCard({
   group,
   busyKey,
-  onOpenOrder,
+  onOpen,
   onDo,
   onSnooze,
   onBlock,
@@ -297,7 +339,7 @@ function OrderCard({
 }: {
   group: TaskOrderGroup
   busyKey: string | null
-  onOpenOrder: () => void
+  onOpen: () => void
   onDo: (t: DriverTask) => void
   onSnooze: (t: DriverTask) => void
   onBlock: (t: DriverTask) => void
@@ -306,12 +348,16 @@ function OrderCard({
   return (
     <View style={styles.card}>
       <TouchableOpacity
-        onPress={onOpenOrder}
+        onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`Open order ${group.orderNum}`}
+        accessibilityLabel={
+          group.orderNum === null ? `Open trip ${group.tripId}` : `Open order ${group.orderNum}`
+        }
       >
         <Text style={styles.cardTitle}>
-          {group.shipperName ?? 'Order'} · #{group.orderNum}
+          {group.orderNum === null
+            ? `Offered trip · #${group.tripId}`
+            : `${group.shipperName ?? 'Order'} · #${group.orderNum}`}
         </Text>
       </TouchableOpacity>
       {group.tasks.map((t) => {
@@ -322,14 +368,16 @@ function OrderCard({
               <Text style={styles.taskTitle}>{t.title}</Text>
               <Text style={styles.taskDue}>{formatDay(t.due)}</Text>
               {t.blocked ? <Text style={styles.blocked}>Blocked: {t.blocked.reason}</Text> : null}
-              <TouchableOpacity
-                onPress={() => (t.blocked ? onUnblock(t) : onBlock(t))}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={`${t.blocked ? 'Unblock' : 'Can’t do it'}: ${t.title}, order ${t.orderNum}`}
-              >
-                <Text style={styles.link}>{t.blocked ? 'Unblock' : 'Can’t do it'}</Text>
-              </TouchableOpacity>
+              {t.orderNum === null ? null : (
+                <TouchableOpacity
+                  onPress={() => (t.blocked ? onUnblock(t) : onBlock(t))}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.blocked ? 'Unblock' : 'Can’t do it'}: ${t.title}, ${taskSubject(t)}`}
+                >
+                  <Text style={styles.link}>{t.blocked ? 'Unblock' : 'Can’t do it'}</Text>
+                </TouchableOpacity>
+              )}
             </View>
             {busy ? <ActivityIndicator size="small" color={colors.primary} /> : null}
             <TouchableOpacity
@@ -337,7 +385,7 @@ function OrderCard({
               disabled={busy}
               style={styles.secondaryButton}
               accessibilityRole="button"
-              accessibilityLabel={`Later: ${t.title}, order ${t.orderNum}`}
+              accessibilityLabel={`Later: ${t.title}, ${taskSubject(t)}`}
             >
               <Text style={styles.secondaryText}>Later</Text>
             </TouchableOpacity>
@@ -346,7 +394,7 @@ function OrderCard({
               disabled={busy}
               style={styles.primaryButton}
               accessibilityRole="button"
-              accessibilityLabel={`${t.title}, order ${t.orderNum}`}
+              accessibilityLabel={`${t.title}, ${taskSubject(t)}`}
             >
               <Text style={styles.primaryText}>{ACTION_LABELS[t.target.kind] ?? 'Open'}</Text>
             </TouchableOpacity>

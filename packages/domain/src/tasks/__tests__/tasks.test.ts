@@ -30,6 +30,7 @@ function act(over: Partial<TaskAct> = {}): TaskAct {
     assertedDone: null,
     tripId: 1,
     arrivalTimeSet: true,
+    weightRecorded: true,
     ...over,
   }
 }
@@ -45,6 +46,8 @@ function facts(
     documentTypesByOrder: new Map(),
     enabledRules: new Set(rules),
     etaLeadDays: DEFAULT_ETA_LEAD_DAYS,
+    paperworkOrders: null,
+    offeredTrips: null,
     ...over,
   }
 }
@@ -377,5 +380,106 @@ describe('submit-eta', () => {
     expect(tasks.map((t) => t.target)).toEqual([
       { kind: 'enter-eta', itemKey: 'o', day: TODAY, tripId: null },
     ])
+  })
+})
+
+describe('submit-weight', () => {
+  const only: DriverTaskRuleId[] = ['submit-weight']
+  const loaded = (over: Partial<TaskAct> = {}) =>
+    act({ actCode: 'LOAD', actName: 'Load', legacyDone: true, weightRecorded: false, ...over })
+
+  it('asks once per order after a load is done with no weight recorded', () => {
+    const tasks = evaluateDriverTasks(
+      facts(
+        [
+          loaded({ itemKey: 'a', day: '2026-11-13' }),
+          loaded({ itemKey: 'b', day: '2026-11-15', actCode: 'R19O' }),
+        ],
+        {},
+        only,
+      ),
+    )
+    expect(tasks).toEqual([
+      {
+        key: taskKey('submit-weight', 100, 'order'),
+        rule: 'submit-weight',
+        orderNum: 100,
+        shipperName: 'SMITH',
+        title: 'Enter the actual weight',
+        due: '2026-11-15',
+        target: { kind: 'enter-weight', orderNum: 100 },
+      },
+    ])
+  })
+
+  it.each([
+    ['a weight is recorded', { weightRecorded: true }],
+    ['the weight could not be read', { weightRecorded: 'unknown' }],
+    ['the load is not done', { legacyDone: false }],
+    ['it is unknown whether the load is done', { legacyDone: false, assertedDone: 'unknown' }],
+    ['it is a local job', { source: 'local-job-token' }],
+    ['the act is not a load', { actCode: 'PACK' }],
+  ] as Array<[string, Partial<TaskAct>]>)('asks for nothing when %s', (_, over) => {
+    expect(evaluateDriverTasks(facts([loaded(over)], {}, only))).toEqual([])
+  })
+})
+
+describe('submit-paperwork', () => {
+  const only: DriverTaskRuleId[] = ['submit-paperwork']
+  const delivered = (over: Partial<TaskAct> = {}) =>
+    act({ actCode: 'RDEL', actName: 'Delivery', legacyDone: true, day: '2026-11-15', ...over })
+  const none = { paperworkOrders: new Set<number>() }
+
+  it('asks once per order after a longhaul delivery, until paperwork is submitted', () => {
+    const acts = [delivered({ itemKey: 'a' }), delivered({ itemKey: 'b', actCode: 'XDEL' })]
+    expect(evaluateDriverTasks(facts(acts, none, only))).toEqual([
+      {
+        key: taskKey('submit-paperwork', 100, 'order'),
+        rule: 'submit-paperwork',
+        orderNum: 100,
+        shipperName: 'SMITH',
+        title: 'Submit the paperwork',
+        due: '2026-11-15',
+        target: { kind: 'submit-paperwork', orderNum: 100 },
+      },
+    ])
+    expect(evaluateDriverTasks(facts(acts, { paperworkOrders: new Set([100]) }, only))).toEqual([])
+  })
+
+  it('asks for nothing when submissions could not be read, or on a local job', () => {
+    expect(evaluateDriverTasks(facts([delivered()], { paperworkOrders: null }, only))).toEqual([])
+    expect(
+      evaluateDriverTasks(facts([delivered({ source: 'local-job-token' })], none, only)),
+    ).toEqual([])
+  })
+})
+
+describe('respond-to-trip', () => {
+  const only: DriverTaskRuleId[] = ['respond-to-trip']
+
+  it('asks today for each offered trip, with no order', () => {
+    const offeredTrips = [
+      { tripId: 78, title: null },
+      { tripId: 77, title: 'TX to MI' },
+    ]
+    expect(evaluateDriverTasks(facts([], { offeredTrips }, only))).toEqual([
+      {
+        key: 'task:respond-to-trip:77:trip',
+        rule: 'respond-to-trip',
+        orderNum: null,
+        shipperName: null,
+        title: 'Accept or decline trip 77 (TX to MI)',
+        due: TODAY,
+        target: { kind: 'respond-trip', tripId: 77 },
+      },
+      expect.objectContaining({
+        key: 'task:respond-to-trip:78:trip',
+        title: 'Accept or decline trip 78',
+      }),
+    ])
+  })
+
+  it('asks for nothing when the offered trips could not be read', () => {
+    expect(evaluateDriverTasks(facts([], { offeredTrips: null }, only))).toEqual([])
   })
 })

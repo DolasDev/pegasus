@@ -31,6 +31,17 @@ describe('groupTasks', () => {
     ])
   })
 
+  it('gives each trip its own card, apart from orders', () => {
+    const trip = (tripId: number) =>
+      task({ key: `t${tripId}`, orderNum: null, target: { kind: 'respond-trip', tripId } })
+    const [section] = groupTasks([D, trip(77), trip(78)])
+    expect(section!.orders.map((g) => [g.key, g.orderNum, g.tripId])).toEqual([
+      ['order:100', 100, null],
+      ['trip:77', null, 77],
+      ['trip:78', null, 78],
+    ])
+  })
+
   it('omits empty sections', () => {
     expect(groupTasks([D]).map((s) => s.bucket)).toEqual(['today'])
     expect(groupTasks([])).toEqual([])

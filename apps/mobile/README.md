@@ -18,7 +18,9 @@ A production-ready React Native app built with Expo for truck drivers to manage 
   the itinerary's button, and **Upload** opens the document modal with the type preset (BOL or weight
   ticket). **Enter time** (`submit-eta`, N days before an act) opens the trip screen for a trip
   activity, or the itinerary ETA editor with the arrival window on for any other act; only a
-  window clears it. The app asks for `submit-eta` tasks with `?supports=enter-eta` (older builds
+  window clears it. **Enter weight** and **Submit** (paperwork) open the shipment screen's forms on
+  the To Do, and **Answer** opens an offered trip. The app lists the targets it can open in
+  `?supports=` (older builds
   would treat them as mark-done), and an unknown target is a no-op, never mark-done.
   **Later** snoozes until 6 am tomorrow. One load (`src/context/TasksContext.tsx`) feeds the
   screen, the drawer badge (overdue + today) and the Dashboard card, so each refresh is a single

@@ -475,8 +475,12 @@ The customer portal signs a generated document without a third-party signing ser
   The shipment screen shows a spinner on the tab while `/me/driver` is pending, so a
   `?tab=documents` link never fetches documents for a tenant that turned them off.
 - **When off, the tab stays selectable** and shows "Paperwork has been disabled by your
-  organization." The To Do `upload-document` action shows the same message. Upload tasks still
-  appear: turn off the upload rules under Driver To Do rules if a tenant wants them gone.
+  organization." The To Do `upload-document` action shows the same message. Since
+  2026-12-30 `GET /me/tasks` drops the upload rules while it is off.
+- **To Do rules for trip response, weight and paperwork (2026-12-30).** Each is off until enabled and
+  needs its driver setting. A trip offer is due today, never overdue; it can't be blocked (Decline is
+  that answer) and isn't asked when the planner has no Pegasus login. Weight and paperwork are
+  longhaul only. Submitted paperwork is never asked for again, received or not.
 - **App-only, not enforced by the API.** The documents routes are shared with office users and
   can't tell a driver caller apart, so older app builds ignore the setting.
 - **Independent of `driverPaperworkSubmit`.** The trip Deliveries tab's "paperwork submitted"

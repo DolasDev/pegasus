@@ -14,6 +14,14 @@ import { toDateOnly } from '../longhaul-date-only'
  */
 export const STORAGE_CODES: ReadonlySet<string> = new Set(['SITIN', 'SITOUT', 'WHSE'])
 
+/** `sales.weight`: legacy 0 means none (null); undefined when unread or not a number. */
+export function actualWeight(v: unknown): number | null | undefined {
+  if (v === undefined) return undefined
+  const n = Number(v ?? 0)
+  if (!Number.isFinite(n)) return undefined
+  return n > 0 ? n : null
+}
+
 /** Sorts after every act the tenant's catalog sequences. */
 export const UNKNOWN_SEQUENCE = 999
 

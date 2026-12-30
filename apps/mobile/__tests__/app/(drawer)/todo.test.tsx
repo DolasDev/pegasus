@@ -54,6 +54,22 @@ jest.mock('../../../src/components/ItineraryEtaModal', () => ({
   },
 }))
 
+const mockWeightModal = jest.fn()
+jest.mock('../../../src/components/WeightEntryModal', () => ({
+  WeightEntryModal: (props: Record<string, unknown>) => {
+    mockWeightModal(props)
+    return null
+  },
+}))
+
+const mockPaperworkModal = jest.fn()
+jest.mock('../../../src/components/PaperworkSubmitModal', () => ({
+  PaperworkSubmitModal: (props: Record<string, unknown>) => {
+    mockPaperworkModal(props)
+    return null
+  },
+}))
+
 let mockDocumentsEnabled = true
 jest.mock('../../../src/context/TripsContext', () => ({
   useTrips: () => ({ driverDocumentsEnabled: mockDocumentsEnabled }),
@@ -288,6 +304,53 @@ describe('TodoScreen', () => {
         expect(alert).toHaveBeenCalledWith('Couldn’t find that act', expect.any(String)),
       )
     })
+  })
+
+  it('opens an offered trip, which has no order and cannot be blocked', () => {
+    mockState.tasks = [
+      {
+        key: 'task:respond-to-trip:77:trip',
+        rule: 'respond-to-trip',
+        orderNum: null,
+        shipperName: null,
+        title: 'Accept or decline trip 77',
+        due: '2026-11-16',
+        bucket: 'today',
+        target: { kind: 'respond-trip', tripId: 77 },
+      },
+    ]
+    const { getByText, getByLabelText, queryByText } = render(<TodoScreen />)
+    expect(getByText('Offered trip · #77')).toBeTruthy()
+    expect(queryByText('Can’t do it')).toBeNull()
+    fireEvent.press(getByLabelText('Accept or decline trip 77, trip 77'))
+    fireEvent.press(getByLabelText('Open trip 77'))
+    expect(mockPush.mock.calls).toEqual([['/trip/77'], ['/trip/77']])
+  })
+
+  it.each([
+    ['enter-weight', 'submit-weight', 'Enter weight', mockWeightModal, 'onSaved', 8420],
+    ['submit-paperwork', 'submit-paperwork', 'Submit', mockPaperworkModal, 'onSubmitted', {}],
+  ] as const)('%s opens its form on the To Do, then refreshes', async (...args) => {
+    const [kind, rule, label, modal, done, value] = args
+    mockState.tasks = [
+      {
+        ...BOL_TASK,
+        key: `task:${rule}:200:order`,
+        rule,
+        title: 'Do it',
+        target: { kind, orderNum: 200 },
+      },
+    ]
+    const last = () => modal.mock.calls[modal.mock.calls.length - 1]?.[0] as Record<string, unknown>
+    const { getByText, getByLabelText } = render(<TodoScreen />)
+    expect(last()).toMatchObject({ visible: false })
+    expect(getByText(label)).toBeTruthy()
+    fireEvent.press(getByLabelText('Do it, order 200'))
+    expect(last()).toMatchObject({ visible: true, orderNum: 200 })
+    await act(async () => (last()[done] as (v: unknown) => void)(value))
+    expect(last()).toMatchObject({ visible: false })
+    expect(mockRefresh).toHaveBeenCalledTimes(2)
+    expect(mockSetDone).not.toHaveBeenCalled()
   })
 
   it('never marks an act done for a target it does not know', () => {
