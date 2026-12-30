@@ -13,8 +13,8 @@
 // Selecting a card selects its order, and the shared ShipmentDetail drawer
 // opens as it does on Services and Itinerary; leaving the screen clears it.
 //
-// Gated on LOCAL_DISPATCH_ROLES (router `beforeLoad` + nav): the Operations
-// roles plus `local_dispatch`. The API enforces the same gate. The order drawer
+// Gated on the `operations.local_dispatch` feature (router `beforeLoad` + nav): the
+// Operations roles plus `local_dispatch`. The API enforces the same gate. The order drawer
 // is Operations-only (its reads use the Operations read scope), so for a
 // `local_dispatch`-only user the cards are not clickable.
 // Plan: plans/completed/92c5c48e-local-dispatch-board.md.
@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
-import { hasOperationsRole } from '@/auth/role-guard'
+import { hasOperationsRole } from '@pegasus/auth'
 import { getSession } from '@/auth/session'
 import {
   localDispatchBoardQueryOptions,

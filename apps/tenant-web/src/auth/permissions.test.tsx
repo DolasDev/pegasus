@@ -1,9 +1,8 @@
 // ---------------------------------------------------------------------------
 // usePermissions — capability helper.
 //
-// Focus: `hasCapability` fails open, `isCapabilityOn` fails closed. The Cedar permission tests are
-// covered where those gates are consumed; here we pin the capability primitives
-// so their defaults can't silently regress.
+// Focus: what each helper does without an answer. `hasCapability` fails open;
+// `hasFeature` follows the feature's own `whenUnknown`.
 // ---------------------------------------------------------------------------
 
 import { describe, it, expect, vi } from 'vitest'
@@ -54,34 +53,19 @@ describe('usePermissions().hasCapability', () => {
   })
 })
 
-describe('usePermissions().isCapabilityOn', () => {
-  it('is true when the capability is explicitly true', () => {
-    setData({ roles: [], permissions: [], capabilities: { warehouseMap: true } })
+describe('usePermissions().hasFeature', () => {
+  it('follows the list the API sent', () => {
+    setData({ roles: ['tenant_admin'], permissions: [], features: ['reporting'] })
     const { result } = renderHook(() => usePermissions())
-    expect(result.current.isCapabilityOn('warehouseMap')).toBe(true)
+    expect(result.current.hasFeature('reporting')).toBe(true)
+    expect(result.current.hasFeature('settings')).toBe(false)
   })
 
-  it('is false when the capability is explicitly false', () => {
-    setData({ roles: [], permissions: [], capabilities: { warehouseMap: false } })
-    const { result } = renderHook(() => usePermissions())
-    expect(result.current.isCapabilityOn('warehouseMap')).toBe(false)
-  })
-
-  it('fails closed when the flag is missing', () => {
-    setData({ roles: [], permissions: [], capabilities: { longhaul: true } })
-    const { result } = renderHook(() => usePermissions())
-    expect(result.current.isCapabilityOn('warehouseMap')).toBe(false)
-  })
-
-  it('fails closed when the capabilities object is absent', () => {
-    setData({ roles: [], permissions: [] })
-    const { result } = renderHook(() => usePermissions())
-    expect(result.current.isCapabilityOn('warehouseMap')).toBe(false)
-  })
-
-  it('fails closed while the query is loading', () => {
-    setData(undefined, true)
-    const { result } = renderHook(() => usePermissions())
-    expect(result.current.isCapabilityOn('warehouseMap')).toBe(false)
+  it('hides a screen while loading, after a failure, and on an older API', () => {
+    for (const data of [undefined, { roles: ['tenant_admin'], permissions: [] }]) {
+      setData(data)
+      const { result } = renderHook(() => usePermissions())
+      expect(result.current.hasFeature('settings')).toBe(false)
+    }
   })
 })

@@ -63,8 +63,8 @@ test.describe('move chat @local-only', () => {
     const unread = () =>
       messages.filter((m) => m.author.id !== ME && (!lastReadAt || m.createdAt > lastReadAt)).length
 
-    // The permissions call carries the caller's id and the capability that
-    // shows Messages (rooms are legacy orders).
+    // The permissions call carries the caller's id and the feature that
+    // shows Messages.
     await page.route('**/api/v1/me/permissions', (route) =>
       route.fulfill({
         status: 200,
@@ -73,6 +73,7 @@ test.describe('move chat @local-only', () => {
           roles: ['tenant_admin'],
           permissions: ['chat:read', 'chat:post'],
           capabilities: { longhaul: true, reporting: false },
+          features: ['messages'],
           userId: ME,
         }),
       }),
@@ -234,6 +235,7 @@ test.describe('move chat @local-only', () => {
           roles: ['long_distance_dispatch'],
           permissions: ['chat:read', 'chat:post'],
           capabilities: { longhaul: true, reporting: false },
+          features: ['messages'],
           userId: ME,
         }),
       }),
@@ -341,6 +343,7 @@ test.describe('move chat @local-only', () => {
           roles: ['tenant_admin'],
           permissions: ['chat:read', 'chat:post'],
           capabilities: { longhaul: true, reporting: false },
+          features: ['messages'],
           userId: ME,
         }),
       }),

@@ -7,8 +7,22 @@
 
 ## Resume here
 
-1A is built and in its PR. Next: once it is deployed to prod, start 1B (web) and 1C (mobile), each
-in its own worktree, updating this file. 1D follows 1B.
+1A is live in prod (#1105, 2026-12-30). 1B is on `feat/screen-access-web`; once its PR has merged and
+deployed, tear down that worktree. Next: 1C (mobile), then 1D (route guards), each in its own
+worktree, updating this file.
+
+- Phase 1 approval covers commit, push and PR for 1C and 1D. Phases 2 and 3 need their own.
+- Parity was checked once in 1B: the 46 old role-based `AppShell` tests passed against the new nav,
+  with features derived from `apps/api/src/lib/screen-access.txt`. The role-by-role check now lives
+  only in that table.
+- Two in-page role checks stay on `hasOperationsRole`, because they gate actions and not screens:
+  the order drawer in `LocalDispatchModule.tsx`, and chat scope in `routes/messages.tsx`.
+- `OPERATIONS_ROLES` stays in `packages/auth` because mobile uses it.
+- The routes 1D will guard are listed in `NOT_YET_GUARDED` in
+  `apps/tenant-web/src/__tests__/route-features.test.ts`.
+- API tests and Playwright share one DB: never run them together, and use `--workers=1`.
+- Flake seen once, not from this work: `workflow-executions.test.ts` cleanup hit a foreign key error
+  in a full API run, then passed alone (3 of 3) and in the next full run. Cause not found.
 
 ## Decisions (Steve, 2026-12-30)
 
@@ -95,17 +109,19 @@ Admin = `tenant_admin`, which also holds every permission. "Ops" = `OPERATIONS_R
 
 ### 1B. Web (`feat/screen-access-web`, after 1A is in prod)
 
-- [ ] Write `apps/tenant-web/src/auth/feature-guard.test.ts` and extend `permissions.test.tsx`
-- [ ] Implement `auth/feature-guard.ts` (`requireFeature`) and `hasFeature` in `permissions.ts`.
+- [x] Write `apps/tenant-web/src/auth/feature-guard.test.ts` and extend `permissions.test.tsx`
+- [x] Implement `auth/feature-guard.ts` (`requireFeature`) and `hasFeature` in `permissions.ts`.
       The guard awaits the cached permissions query, so move `queryClient` out of `main.tsx`
       into `src/lib/query-client.ts`. If the call fails, apply the key's `whenUnknown`. Do not
       wave everyone through: Operations writes do not check the role (see Phase 2).
-- [ ] Reset the cached permissions whenever a new session starts, so a second user signing in
+- [x] Reset the cached permissions whenever a new session starts, so a second user signing in
       without a page reload never gets the first user's screens
-- [ ] Extend `AppShell.test.tsx`: the nav for each role matches today's
-- [ ] Write a test that every route has a feature key or an entry in a short exceptions list
-- [ ] Switch `AppShell.tsx` and `router.tsx` to feature keys, Labor first
-- [ ] Remove role lists nothing uses any more
+- [x] Extend `AppShell.test.tsx`: the nav for each role matches today's
+- [x] Write a test that every route has a feature key or an entry in a short exceptions list
+- [x] Switch `AppShell.tsx` and `router.tsx` to feature keys, Labor first
+- [x] Remove role lists nothing uses any more
+- [x] Pass the full unit and integration suites, lint and typecheck
+- [ ] Browser specs pass in CI; PR merged; prod deploy confirmed
 
 ### 1C. Mobile (`feat/screen-access-mobile`, after 1A is in prod)
 
