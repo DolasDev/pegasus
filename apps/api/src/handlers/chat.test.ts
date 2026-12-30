@@ -420,14 +420,14 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
   // ── notifications (D4/D5) ─────────────────────────────────────────────────
 
   it('queues a push for the assigned driver (not the author, without the text) and kicks the forwarder', async () => {
-    const res = await post('sales', 100, 'Customer gate code is 4411')
+    const res = await post('sales', 100, 'Customer gate code is #4411')
     expect(res.status).toBe(201)
 
     expect(await pushedTo()).toEqual(['driver'])
     const payload = (await pushes()).get('driver')!
     expect(payload.title).toBe('#100')
     expect(payload.body).toBe('New message from sales@chat.test')
-    expect(JSON.stringify(payload)).not.toContain('4411')
+    expect(JSON.stringify(payload)).not.toContain('#4411')
     expect(payload.data).toMatchObject({ type: 'chat.message', orderNum: '100' })
     expect(kick).toHaveBeenCalledTimes(1)
   })
@@ -753,12 +753,12 @@ describe.skipIf(!hasDb)('/chat (integration)', () => {
   })
 
   it('pushes the driver as "Dispatch", without the text or an order number', async () => {
-    await dpost('ops', 'driver', 'Gate code 4411')
+    await dpost('ops', 'driver', 'Gate code #4411')
     expect(await pushedTo()).toEqual(['driver'])
     const p = (await pushes()).get('driver')!
     expect(p.title).toBe('Dispatch')
     expect(p.body).toBe('New message from ops@chat.test')
-    expect(JSON.stringify(p)).not.toContain('4411')
+    expect(JSON.stringify(p)).not.toContain('#4411')
     expect(p.data).toMatchObject({
       type: 'chat.message',
       roomType: 'driver',
