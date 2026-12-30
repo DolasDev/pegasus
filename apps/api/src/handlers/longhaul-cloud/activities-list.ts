@@ -39,6 +39,8 @@ import { resolveLonghaulReadScope } from '../../lib/longhaul-read-scope'
 import { CATALOG_SQL, catalogFrom } from '../../lib/itinerary/fetch'
 import { arrivalsByKey } from '../../lib/itinerary/act-facts'
 import { longhaulActivityKey } from '../../lib/itinerary/longhaul-activity-rows'
+import { actualWeight } from '../../lib/itinerary/values'
+import { laborByActivity, type BoardLabor } from '../../lib/labor-on-activities'
 import {
   buildLocalBoardSql,
   localBoardRows,
@@ -224,13 +226,18 @@ const SELECT_COLUMNS = [
   'at.abbreviation AS activity_type_abbreviation',
   'drv.driver_name AS driver_name',
   ...SHIPMENT_COLUMNS.map(([col, alias]) => `${S}.${col} AS ${alias}`),
+  'ps.weight AS actual_weight',
 ].join(', ')
 
 const FROM_AND_JOINS =
   ` FROM LongDistanceDispatchActivity AS ${A}` +
   ` LEFT JOIN Longhaul_ActivityType AS at ON ${A}.ActivityType_code = at.code` +
   ` LEFT JOIN v_longhaul_drivers AS drv ON ${A}.assigned_driver_id = drv.driver_id` +
-  ` LEFT JOIN v_longhaul_shipments_v2 AS ${S} ON ${A}.order_num = ${S}.order_num`
+  ` LEFT JOIN v_longhaul_shipments_v2 AS ${S} ON ${A}.order_num = ${S}.order_num` +
+  // The actual weight is `sales.weight`, NOT the view's own `weight` (a
+  // different number; see ShipmentCard). TOP (1) because `sales` is 1:1 with an
+  // order by convention only, and a stray second row must not double the card.
+  ` OUTER APPLY (SELECT TOP (1) sal.weight FROM sales AS sal WHERE sal.order_num = ${A}.order_num) AS ps`
 
 const TRIP_OWNER_JOIN = ` LEFT JOIN TripMaster AS ${TM} ON ${A}.TripMaster_id = ${TM}.id`
 
@@ -348,6 +355,31 @@ async function withDriverArrivals(
   return rows.map((r) => ({ ...r, driver_arrived_at: arrivals.get(keyOf(r))?.at ?? null }))
 }
 
+/**
+ * Each row with `labor`: who is assigned to it, by name, or null. A local row
+ * already carries its job's helpers (services-board-local.ts) and is skipped
+ * here, since a job id can equal an activity id. A failed read drops the icon,
+ * never the board.
+ */
+async function withLabor(
+  db: PrismaClient,
+  tenantId: string,
+  rows: Array<Record<string, unknown>>,
+): Promise<Array<Record<string, unknown>>> {
+  const isLocal = (r: Record<string, unknown>) => r['source'] === 'local'
+  let labor = new Map<number, BoardLabor>()
+  try {
+    labor = await laborByActivity(
+      db,
+      tenantId,
+      rows.filter((r) => !isLocal(r)).map((r) => Number(r['id'])),
+    )
+  } catch (err) {
+    logger.warn('activities-list: labor unavailable', { error: String(err) })
+  }
+  return rows.map((r) => (isLocal(r) ? r : { ...r, labor: labor.get(Number(r['id'])) ?? null }))
+}
+
 export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
   const tenantId = c.get('tenantId')
   const correlationId = c.get('correlationId')
@@ -436,8 +468,20 @@ export const longhaulActivitiesListHandler: Handler<AppEnv> = async (c) => {
       )
     }
 
+    const boardRows = (rows as Array<Record<string, unknown>>).map((r) => ({
+      ...r,
+      actual_weight: actualWeight(r['actual_weight']) ?? null,
+    }))
+    const arrived = await withDriverArrivals(c.get('db'), boardRows)
+    // Labor is for Operations callers only: a trip's driver also gets activities
+    // assigned to another driver, whose crew the Labor tab would not show them.
+    const data =
+      scope.kind === 'all'
+        ? await withLabor(c.get('db'), tenantId, arrived)
+        : arrived.map((r) => ({ ...r, labor: null }))
+
     return c.json({
-      data: await withDriverArrivals(c.get('db'), rows as Array<Record<string, unknown>>),
+      data,
       meta: { count: rows.length },
     })
   } catch (err) {

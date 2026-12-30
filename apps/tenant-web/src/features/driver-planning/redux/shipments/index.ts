@@ -4,6 +4,7 @@ import type { AppDispatch } from '../store'
 import type { LonghaulShipmentRow } from '@pegasus/longhaul-contracts'
 import { coerceListPayload } from '../lib/coerce-list-payload'
 import { notifyError } from '../../components/Snackbar/notify'
+import { setOrderActualWeight } from '../activities'
 
 const getDateOffset = (offsetDays: number): string => {
   const today = new Date()
@@ -226,6 +227,10 @@ export const patchShipmentShadow = (dto: any) => async (dispatch: AppDispatch) =
   dispatch(applyShipmentShadow(dto))
   try {
     await API.patchShipmentShadow(dto)
+    // A note-only save has no weight to show.
+    if ('weight' in dto) {
+      dispatch(setOrderActualWeight({ order_num: dto.order_num, weight: dto.weight }))
+    }
   } catch (e: any) {
     console.error(e)
     const msg = e?.message ?? 'Failed to patch shipment shadow'

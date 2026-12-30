@@ -63,6 +63,16 @@ export interface ActivityRow {
   haul_mode: string | null
   dispatcher_last_name: string | null
   total_est_wt: number | string | null
+  /** `sales.weight`; null when the order has not been weighed. */
+  actual_weight?: number | null
+  /** Who is assigned to this act, by name; null when nobody is. */
+  labor?: ActivityLabor | null
+}
+
+export interface ActivityLabor {
+  crews: Array<{ name: string; packers: string[] }>
+  /** My Crew members, or a local job's helpers. */
+  people: string[]
 }
 
 const EMPTY = '—'
@@ -94,6 +104,47 @@ function place(city: unknown, state: unknown): string {
  */
 function isComplete(activity: ActivityRow): boolean {
   return Boolean(activity.actual_date)
+}
+
+// Both icons use a native `title`, not HoverToolTip: the card's cells clip
+// their overflow, which would cut that tooltip off.
+
+/** Planning's actual-weight scale icon (ShipmentCard), so the boards agree. */
+function ActualWeightIcon({ weight }: { weight: number | null | undefined }) {
+  const label = weight ? `Actual Weight: ${weight}` : 'No Actual Weight'
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-target="activity-actual-weight"
+      style={{ color: weight ? 'green' : 'goldenrod' }}
+    >
+      <i className="fas fa-scale-unbalanced-flip" />
+    </span>
+  )
+}
+
+/** Shown only when someone is assigned: not every act needs labor. */
+function LaborIcon({ labor }: { labor: ActivityLabor | null | undefined }) {
+  if (!labor || (labor.crews.length === 0 && labor.people.length === 0)) return null
+  const count = labor.crews.reduce((n, c) => n + c.packers.length, labor.people.length)
+  const names = [
+    ...labor.crews.map((c) => (c.packers.length ? `${c.name}: ${c.packers.join(', ')}` : c.name)),
+    ...labor.people,
+  ]
+  return (
+    <span
+      role="img"
+      aria-label={`Labor: ${names.join('; ')}`}
+      title={names.join('\n')}
+      className={styles.labor}
+      data-target="activity-labor"
+    >
+      <i className="fas fa-users" />
+      {count > 0 && <span className={styles.laborCount}>{count}</span>}
+    </span>
+  )
 }
 
 export function ActivityCard({ activity }: { activity: ActivityRow }) {
@@ -145,18 +196,22 @@ export function ActivityCard({ activity }: { activity: ActivityRow }) {
     ) : (
       ''
     ),
-    activity.total_est_wt ? `${activity.total_est_wt} lbs` : '',
-    activity.driver_arrived_at ? (
-      <span
-        className={styles.arrivedBadge}
-        data-target="activity-arrived-badge"
-        title="The driver tapped I've arrived in the mobile app"
-      >
-        Arrived {formatClock(activity.driver_arrived_at)}
-      </span>
-    ) : (
-      ''
-    ),
+    <>
+      {activity.total_est_wt ? `${activity.total_est_wt} lbs ` : ''}
+      <ActualWeightIcon weight={activity.actual_weight} />
+    </>,
+    <div className={styles.signals}>
+      <LaborIcon labor={activity.labor} />
+      {activity.driver_arrived_at && (
+        <span
+          className={styles.arrivedBadge}
+          data-target="activity-arrived-badge"
+          title="The driver tapped I've arrived in the mobile app"
+        >
+          Arrived {formatClock(activity.driver_arrived_at)}
+        </span>
+      )}
+    </div>,
   ]
 
   return (

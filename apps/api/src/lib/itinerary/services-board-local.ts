@@ -23,7 +23,10 @@
 
 import { localJobItems, type LocalJobRow } from './local-job-tokens'
 import type { ActivityTypeEntry, OrderPlaces } from './types'
-import { text } from './values'
+import { helpersOf } from '../local-dispatch/board-rows'
+import { HELPER_COLUMNS } from '../local-dispatch/board-sql'
+import type { BoardLabor } from '../labor-on-activities'
+import { actualWeight, text } from './values'
 
 /** Same cap as the activities statement; the merged total is checked by the handler. */
 const LOCAL_JOB_ROW_CAP = 1001
@@ -69,10 +72,10 @@ export function buildLocalBoardSql(
     `SELECT TOP (${LOCAL_JOB_ROW_CAP}) j.id, j.order_num, j.service_date, j.services,` +
     ' j.active, j.is_final, j.is_confirmed, j.eta_minimum, j.eta_maximum, j.start_time, j.end_time,' +
     ' j.service_at_orig, j.service_at_dest, j.OriginLocation1, j.DestinationLocation1,' +
-    ' j.driver_id1, j.driver_id2,' +
+    ` j.driver_id1, j.driver_id2, ${HELPER_COLUMNS.join(', ')},` +
     " LTRIM(RTRIM(ISNULL(c1.employee_first, '') + ' ' + ISNULL(c1.employee_last, ''))) AS it_driver1_name," +
     " LTRIM(RTRIM(ISNULL(c2.employee_first, '') + ' ' + ISNULL(c2.employee_last, ''))) AS it_driver2_name," +
-    ' so.shipper_name AS it_sales_shipper_name,' +
+    ' so.shipper_name AS it_sales_shipper_name, so.weight AS it_actual_weight,' +
     ' so.shipper_add1 AS it_origin_street, so.shipper_add2 AS it_origin_unit,' +
     ' so.shipper_city AS it_origin_city, so.shipper_state AS it_origin_state,' +
     ' so.shipper_zip AS it_origin_zip,' +
@@ -89,7 +92,7 @@ export function buildLocalBoardSql(
     '   WHERE c.employee_id = j.driver_id2 AND j.driver_id2 <> 0) c2' +
     ' OUTER APPLY (SELECT TOP 1 x.shipper_name, x.shipper_add1, x.shipper_add2, x.shipper_city,' +
     '   x.shipper_state, x.shipper_zip, x.consignee_name1, x.consignee_name2, x.consignee_city,' +
-    '   x.consignee_state, x.consignee_zip FROM sales x WHERE x.order_num = j.order_num) so' +
+    '   x.consignee_state, x.consignee_zip, x.weight FROM sales x WHERE x.order_num = j.order_num) so' +
     ' LEFT JOIN v_longhaul_shipments_v2 AS s ON j.order_num = s.order_num' +
     ` WHERE ${where.join(' AND ')}` +
     ' ORDER BY j.service_date, j.id'
@@ -116,6 +119,16 @@ function status(row: Row): string | null {
 }
 
 /**
+ * The job's helpers as the board's labor, null when it has none. They belong to
+ * the job, so each of its service rows carries the same list. Drivers are left
+ * out: the card already names them.
+ */
+function laborOf(row: Row): BoardLabor | null {
+  const people = helpersOf(row).map((h) => h.name ?? `#${h.employeeId}`)
+  return people.length > 0 ? { crews: [], people } : null
+}
+
+/**
  * Board rows for the local jobs `rows` holds, one per distinct token, with the
  * activity-type filter applied. Keys match activities-list's projection, plus
  * `row_key` and `source`, which every board row carries.
@@ -137,6 +150,7 @@ export function localBoardRows(
       [text(row['it_driver1_name']), text(row['it_driver2_name'])]
         .filter((n): n is string => n !== null)
         .join(' / ') || null
+    const labor = laborOf(row)
     for (const item of localJobItems(row, places, catalog)) {
       const abbreviation =
         (item.actCode !== null ? catalog.get(item.actCode)?.abbreviation : null) ??
@@ -182,6 +196,8 @@ export function localBoardRows(
         operations_id: row['operations_id'] ?? null,
         dispatcher_last_name: row['dispatcher_last_name'] ?? null,
         total_est_wt: row['total_est_wt'] ?? null,
+        actual_weight: actualWeight(row['it_actual_weight']) ?? null,
+        labor,
       })
     }
   }

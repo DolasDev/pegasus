@@ -19,6 +19,7 @@ import activitiesReducer, {
   setIncludeLocal,
   clearActivityFilters,
   seedActivityQuery,
+  setOrderActualWeight,
   setActivityQuery,
   type ActivitiesState,
   type ActivityQuery,
@@ -42,6 +43,22 @@ function makeStore(
     preloadedState: { activities: { ...base, ...preloaded } },
   })
 }
+
+describe('setOrderActualWeight', () => {
+  it("updates every row of that order and no other order's", () => {
+    const store = makeStore({
+      activityList: [
+        { id: 1, order_num: 100, actual_weight: null },
+        { id: 2, order_num: 100, actual_weight: null },
+        { id: 3, order_num: 200, actual_weight: 500 },
+      ],
+    })
+    store.dispatch(setOrderActualWeight({ order_num: 100, weight: 16200 }))
+    expect(store.getState().activities.activityList.map((a) => a.actual_weight)).toEqual([
+      16200, 16200, 500,
+    ])
+  })
+})
 
 describe('activityDateOffset', () => {
   beforeEach(() => {

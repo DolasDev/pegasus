@@ -61,3 +61,27 @@
   border: 1px solid var(--green-500);
   white-space: nowrap;
 }
+
+/* Labor icon and Arrived badge share a cell. When it is narrow the badge
+   shortens; left inline, it would wrap out of sight as a whole. */
+.signals {
+  display: flex;
+  align-items: center;
+}
+
+.signals .arrivedBadge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.labor {
+  flex-shrink: 0;
+  margin-right: 6px;
+  color: var(--blue-700);
+}
+
+.laborCount {
+  margin-left: 3px;
+  font-weight: 600;
+}
