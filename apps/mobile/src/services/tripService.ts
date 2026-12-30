@@ -47,6 +47,8 @@ export class TripService {
     driverDocumentsEnabled: boolean
     /** May this driver Accept / Decline offered trips? An older API has no such route ⇒ false. */
     driverTripAcceptEnabled: boolean
+    /** The screens this user gets. Absent from an older API, or when it couldn't tell. */
+    features?: string[]
   }> {
     const client = getApiClient()
     const res = await client.fetch<DriverMapping>('/api/v1/me/driver')
@@ -60,6 +62,7 @@ export class TripService {
       driverApprovalsEnabled: res?.driverApprovalsEnabled ?? false,
       driverDocumentsEnabled: res?.driverDocumentsEnabled ?? true,
       driverTripAcceptEnabled: res?.driverTripAcceptEnabled ?? false,
+      ...(res?.features && { features: res.features }),
     }
   }
 

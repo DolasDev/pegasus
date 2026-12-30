@@ -7,10 +7,18 @@
 
 ## Resume here
 
-1A is live in prod (#1105, 2026-12-30). 1B is on `feat/screen-access-web`; once its PR has merged and
-deployed, tear down that worktree. Next: 1C (mobile), then 1D (route guards), each in its own
-worktree, updating this file.
+1A (#1105) and 1B (#1113, Deploy run 52811530167) are live in prod since 2026-12-30. 1C is on
+`feat/screen-access-mobile`; once its PR has merged, tear down that worktree. Next: 1D (route guards)
+in its own worktree, updating this file.
 
+**Owed for 1C:** drivers get it only with the next store build, which needs Steve's go. Then check on a
+phone: a driver sees every screen; an Operations user who is not a driver lands on Labor; a driver who
+opens the app with no signal still sees My Trips and Labor.
+
+- 1C keeps the old role logic (`apps/mobile/src/auth/laborAccess.ts`) as the fallback for a failed call.
+  It was compared once with `screen-access.txt` and matched for every role.
+- 1C behavior change: an Operations user whose `/me/driver` call failed sees Company on Labor. Before,
+  they saw their own list with no way to switch.
 - Phase 1 approval covers commit, push and PR for 1C and 1D. Phases 2 and 3 need their own.
 - Parity was checked once in 1B: the 46 old role-based `AppShell` tests passed against the new nav,
   with features derived from `apps/api/src/lib/screen-access.txt`. The role-by-role check now lives
@@ -121,17 +129,19 @@ Admin = `tenant_admin`, which also holds every permission. "Ops" = `OPERATIONS_R
 - [x] Switch `AppShell.tsx` and `router.tsx` to feature keys, Labor first
 - [x] Remove role lists nothing uses any more
 - [x] Pass the full unit and integration suites, lint and typecheck
-- [ ] Browser specs pass in CI; PR merged; prod deploy confirmed
+- [x] Browser specs pass in CI; PR merged; prod deploy confirmed
 
 ### 1C. Mobile (`feat/screen-access-mobile`, after 1A is in prod)
 
-- [ ] Extend `laborAccess.test.ts`, and the drawer and layout tests, for the cases below
-- [ ] Read `features` from `/me/driver`; save the last answer per user in AsyncStorage
-- [ ] Switch `DrawerContent.tsx`, `(drawer)/_layout.tsx` and `labor.tsx` to feature keys
-- [ ] A fresh answer wins. If the call fails, show a driver screen when **either** the saved
+- [x] Extend `laborAccess.test.ts`, and the drawer and layout tests, for the cases below
+- [x] Read `features` from `/me/driver`; save the last answer per user in AsyncStorage
+- [x] Switch `DrawerContent.tsx`, `(drawer)/_layout.tsx` and `labor.tsx` to feature keys
+- [x] A fresh answer wins. If the call fails, show a driver screen when **either** the saved
       answer **or** today's role logic allows it. A saved "not a driver" must not hide trips
       from someone mapped since; a failed launch never hides them, as now.
-- [ ] Clear the saved answer on sign-out
+- [x] Clear the saved answer on sign-out
+
+- [ ] Store build and phone check (see "Resume here")
 
 The per-setting driver flags (`driverEtaEnabled` and the rest) stay as they are.
 

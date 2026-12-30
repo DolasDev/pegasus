@@ -5,7 +5,8 @@ import { useRouter } from 'expo-router'
 import LaborScreen, { sectionsByInitial } from '../../../app/(drawer)/labor'
 import { LaborService } from '../../../src/services/laborService'
 import { exportLaborList } from '../../../src/services/laborExport'
-import { useLaborAccess, type LaborAccess } from '../../../src/auth/laborAccess'
+import type { FeatureKey } from '@pegasus/auth'
+import { useScreenAccess } from '../../../src/auth/screenAccess'
 import type { LaborCrew } from '../../../src/types/labor'
 
 jest.mock('../../../src/services/laborService', () => ({
@@ -16,7 +17,7 @@ jest.mock('../../../src/services/laborService', () => ({
     updateMyCrewMember: jest.fn(),
   },
 }))
-jest.mock('../../../src/auth/laborAccess', () => ({ useLaborAccess: jest.fn() }))
+jest.mock('../../../src/auth/screenAccess', () => ({ useScreenAccess: jest.fn() }))
 jest.mock('../../../src/services/laborExport', () => ({
   exportLaborList: jest.fn(() => Promise.resolve(1)),
 }))
@@ -25,23 +26,15 @@ const searchCrews = LaborService.searchCrews as jest.Mock
 const searchCompanyCrews = LaborService.searchCompanyCrews as jest.Mock
 const getMyCrew = LaborService.getMyCrew as jest.Mock
 const updateMyCrewMember = LaborService.updateMyCrewMember as jest.Mock
-const access = useLaborAccess as jest.Mock
+const access = useScreenAccess as jest.Mock
 
-const DRIVER: LaborAccess = {
-  isDriver: true,
-  isOperations: false,
-  resolved: true,
-  pending: false,
-  canSeeLabor: true,
-  operationsOnly: false,
-}
-const DRIVER_OPS: LaborAccess = { ...DRIVER, isOperations: true }
-const OPS_ONLY: LaborAccess = {
-  ...DRIVER,
-  isDriver: false,
-  isOperations: true,
-  operationsOnly: true,
-}
+const granted = (isOperations: boolean, ...features: FeatureKey[]) => ({
+  can: (key: FeatureKey) => features.includes(key),
+  isOperations,
+})
+const DRIVER = granted(false, 'labor.mine', 'labor.company')
+const DRIVER_OPS = granted(true, 'labor.mine', 'labor.company')
+const OPS_ONLY = granted(true, 'labor.company')
 const push = jest.fn()
 
 function crew(partial: Partial<LaborCrew>): LaborCrew {

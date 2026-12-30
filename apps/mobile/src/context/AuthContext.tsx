@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native'
 import { isSessionExpired } from '@pegasus/auth'
 import type { Session, SignInResult, StoredRefresh } from '../auth/types'
 import { isRefreshRejected } from '../auth/authService'
+import { clearSavedFeatures } from '../auth/savedFeatures'
 import { setTokenProvider, setUnauthorizedHandler } from '../api/client'
 import { logger } from '../utils/logger'
 import { storage } from '../utils/storage'
@@ -96,6 +97,7 @@ async function persist({ session, refresh }: SignInResult): Promise<void> {
 }
 
 async function clearStored(): Promise<void> {
+  await clearSavedFeatures()
   await storage.deleteItem(SESSION_KEY)
   await storage.deleteItem(REFRESH_KEY)
 }

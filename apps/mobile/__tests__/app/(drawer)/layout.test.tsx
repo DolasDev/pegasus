@@ -4,7 +4,8 @@ import type * as ReactNative from 'react-native'
 import { render } from '@testing-library/react-native'
 import { useRouter, useSegments } from 'expo-router'
 import DrawerLayout from '../../../app/(drawer)/_layout'
-import { useLaborAccess, type LaborAccess } from '../../../src/auth/laborAccess'
+import type { FeatureKey } from '@pegasus/auth'
+import { useScreenAccess } from '../../../src/auth/screenAccess'
 
 jest.mock('expo-router/drawer', () => {
   const React = jest.requireActual<typeof ReactModule>('react')
@@ -31,26 +32,24 @@ jest.mock('../../../src/context/TasksContext', () => ({
 }))
 jest.mock('../../../src/components/DrawerContent', () => ({ DrawerContent: () => null }))
 jest.mock('../../../src/components/UserMenuButton', () => ({ UserMenuButton: () => null }))
-jest.mock('../../../src/auth/laborAccess', () => ({ useLaborAccess: jest.fn() }))
+jest.mock('../../../src/auth/screenAccess', () => ({ useScreenAccess: jest.fn() }))
 
 const replace = jest.fn()
-const base: LaborAccess = {
-  isDriver: false,
-  isOperations: false,
-  resolved: true,
-  pending: false,
-  canSeeLabor: false,
-  operationsOnly: false,
-}
-const OPS_ONLY: LaborAccess = {
-  ...base,
-  isOperations: true,
-  canSeeLabor: true,
-  operationsOnly: true,
-}
+const DRIVER: FeatureKey[] = [
+  'driver.dashboard',
+  'driver.itinerary',
+  'driver.trips',
+  'driver.account',
+  'labor.mine',
+  'labor.company',
+]
+const OPS_ONLY: FeatureKey[] = ['labor.company']
 
-function setup(access: Partial<LaborAccess>, segments: string[]) {
-  ;(useLaborAccess as jest.Mock).mockReturnValue({ ...base, ...access })
+function setup(features: FeatureKey[], segments: string[], pending = false) {
+  ;(useScreenAccess as jest.Mock).mockReturnValue({
+    can: (key: FeatureKey) => features.includes(key),
+    pending,
+  })
   ;(useSegments as jest.Mock).mockReturnValue(segments)
   return render(<DrawerLayout />)
 }
@@ -80,10 +79,10 @@ describe('DrawerLayout', () => {
   })
 
   it('loads the To Do only for a mapped driver who is not Operations-only', () => {
-    setup({ isDriver: true }, ['(drawer)'])
+    setup(DRIVER, ['(drawer)'])
     expect(mockTasksActive.at(-1)).toBe(false)
     mockTrips.localDriverId = 412
-    setup({ isDriver: true }, ['(drawer)'])
+    setup(DRIVER, ['(drawer)'])
     expect(mockTasksActive.at(-1)).toBe(true)
     setup(OPS_ONLY, ['(drawer)', 'labor'])
     expect(mockTasksActive.at(-1)).toBe(false)
@@ -106,31 +105,28 @@ describe('DrawerLayout', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('does not redirect a driver, or an Operations user who is also a driver', () => {
-    setup({ isDriver: true, canSeeLabor: true }, ['(drawer)'])
-    setup({ isDriver: true, isOperations: true, canSeeLabor: true }, ['(drawer)'])
+  it('does not redirect a driver', () => {
+    for (const screen of [[], ['trips'], ['itinerary'], ['todo'], ['account']]) {
+      setup(DRIVER, ['(drawer)', ...screen])
+    }
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('waits for /me/driver rather than flashing the Dashboard for an Operations user', () => {
-    const { queryByText } = setup(
-      { isOperations: true, canSeeLabor: true, resolved: false, pending: true },
-      ['(drawer)'],
-    )
+  it('checks each screen on its own key', () => {
+    setup(['driver.trips', 'labor.company'], ['(drawer)', 'trips'])
+    expect(replace).not.toHaveBeenCalled()
+    setup(['driver.trips', 'labor.company'], ['(drawer)', 'account'])
+    expect(replace).toHaveBeenCalledWith('/labor')
+  })
+
+  it('sends a user with no driver screens and no Labor to Messages', () => {
+    setup([], ['(drawer)'])
+    expect(replace).toHaveBeenCalledWith('/messages')
+  })
+
+  it('waits rather than flashing the Dashboard while the answer is pending', () => {
+    const { queryByText } = setup(OPS_ONLY, ['(drawer)'], true)
     expect(queryByText('DRAWER')).toBeNull()
-    expect(replace).not.toHaveBeenCalled()
-  })
-
-  it('does not wait for anyone else', () => {
-    const { getByText } = setup({ resolved: false, pending: true }, ['(drawer)'])
-    expect(getByText('DRAWER')).toBeTruthy()
-  })
-
-  it('hides nothing from an Operations user when /me/driver failed', () => {
-    const { getByText } = setup({ isOperations: true, canSeeLabor: true, resolved: false }, [
-      '(drawer)',
-    ])
-    expect(getByText('DRAWER')).toBeTruthy()
     expect(replace).not.toHaveBeenCalled()
   })
 })
