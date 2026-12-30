@@ -31,6 +31,7 @@ import { DriverEtaCard } from '@/features/settings/app/DriverEta'
 import { DriverWeightCard } from '@/features/settings/app/DriverWeight'
 import { DriverPaperworkCard } from '@/features/settings/app/DriverPaperwork'
 import { DriverApprovalsCard } from '@/features/settings/app/DriverApprovals'
+import { DriverPayDetailCard } from '@/features/settings/app/DriverPayDetail'
 import { DriverTripAcceptCard } from '@/features/settings/app/DriverTripAccept'
 import { DriverMemosCard } from '@/features/settings/app/DriverMemos'
 import { DriverDocumentsCard } from '@/features/settings/app/DriverDocuments'
@@ -143,6 +144,7 @@ export function AppSettingsOperationsPage() {
       <DriverPaperworkCard />
       <DriverMemosCard />
       <DriverApprovalsCard />
+      <DriverPayDetailCard />
       <DriverTripAcceptCard />
       <DriverDocumentsCard />
       <DriverReadyCard />

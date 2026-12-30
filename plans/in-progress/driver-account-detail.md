@@ -1,27 +1,34 @@
 # Driver Account screen: balance detail
 
-**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Step 0 done. movemanager section A started; no production code yet.
+**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A and B and the C settings card built and committed locally.
 **Goal:** the mobile Account screen explains the driver's current and pending balances.
-**Branches:** pegasus `feat/driver-account-detail` (worktree via `/workstream-start feat driver-account-detail <this file>`); movemanager `dev`, with its own plan file in that repo.
-**Drafted from:** pegasus `main` 0e2b1ccc (one behind origin); movemanager `origin/dev`. The local movemanager checkout is 328 commits behind: update it before coding.
+**Branches:** pegasus `feat/driver-account-detail`; movemanager `feat/driver-pay-detail`, which lands as a fast-forward push to `dev`, with its own plan `plans/in-progress/driver-pay-detail.md` in that repo.
 
 ## Resume here
 
-- **Where:** pegasus worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail` (this file is now the live copy). movemanager worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`.
-- **Status:** Step 0 `[x]`. Section A (movemanager) built, committed locally, not pushed. Section B (pegasus API) built and committed locally, no PR yet. C not started.
-- **Next action:** section C, tests first, starting with the tenant-web settings card (copy `features/settings/app/DriverApprovals`). Separately, movemanager still owes `scripts/test.ps1` on Windows, then Steve's OK to push to `dev`.
-- **Uncommitted work:** only install noise here (`package-lock.json`, `apps/e2e/.env.test`): never commit it. Leave `~/repos/movemanager` alone: it is behind `origin/dev` and has someone else's edit to `plans/completed/3bdf1728-retire-hub-auth.md`.
-- **In flight:** nothing. PR #1106 merged 2026-12-30 and its worktree is torn down.
-- **Decisions this session:** Steve approved R1-R3; tractor payments and interest stay under "Other deduction"; itemized lists sit behind the on/off setting; loan balances and pay percentages are left out.
-- **For B and C:**
-  - Read a deduction's `type` as an open string; show an unknown value as "Miscellaneous". Sites update separately from the cloud.
-  - **Activity grouping (Steve, 2026-12-30):** two sections, "Advances & payments" and "Other deductions", each with a subtotal equal to its breakdown line. Escrow, insurance, tolls and the rest are groups inside "Other deductions"; type `other` and any unknown type show as "Miscellaneous". This replaces the "Other deduction" label in D4 and R3 on the app screen; the API value stays `other`.
+- **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, last commit "feat(tenant-web): a setting for driver pay detail". This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
+- **Status:** Step 0, A and B `[x]`, both committed locally. C `[~]`: settings card done, mobile next.
+- **Next action:** mobile Account breakdown. Write the failing tests for `apps/mobile/app/(drawer)/account.tsx` first (breakdown, escrow, last month-end, older-site payload without `balanceBreakdown`), then the code.
+- **Uncommitted work:** only install noise in `package-lock.json` and `apps/e2e/.env.test`, which must never be committed. The movemanager worktree is clean.
+- **In flight:** nothing. Neither branch is pushed and there is no PR. Nothing is being watched.
+- **Waiting on Steve or a Windows machine:** `scripts/test.ps1` on Windows from the movemanager branch, then Steve's OK, then `git push origin HEAD:dev`. That branch tracks `origin/dev`, so always give the refspec.
+- **Decisions this session:**
+  - Steve skipped the domain reference round, approved the NW labels, and allowed local movemanager commits before the Windows run.
+  - **Activity grouping (Steve):** two sections, "Advances & payments" (type `advance_payment`) and "Other deductions" (every other type), each with a subtotal equal to its breakdown line. The types below are groups inside the second section. This replaces the "Other deduction" label in D4 and R3 on the app screen; the API value stays `other`.
+  - **Labels for the app, by API `type`:** `escrow` Escrow; `insurance` Insurance; `license_fees` License fees; `rental_leasing` Rental & leasing; `tolls` Tolls; `fuel_mileage_taxes` Fuel & mileage taxes; `packing_materials` Packing materials; `equipment_maintenance` Equipment maintenance; `uniforms` Uniforms; `claims` Claims; `admin_charge` Admin charge; `other` and any unknown value Miscellaneous. `type` is an open string, because sites update separately from the cloud.
+  - Work out the two Activity subtotals from the pay-detail rows. The breakdown comes from a separate request, so neither the screen nor its tests may assert that the two are equal.
+  - A malformed list from a site is refused with a 503, because a dropped row would not add up.
+  - NW's code map is in movemanager's `DriverDeductionTypes.cs`, not `CompanyConfigurationCatalog`, which is shared with the desktop.
 - **Gotchas:**
-  - movemanager `CLAUDE.md` says to work directly on `dev`; the earlier financials endpoint used a feature branch, then an ff-push to `dev`, no PR. Its net8 tests run on Linux; `[SqlServerFact]` tests need a SQL Server connection in the environment variable named by `SqlServerFactAttribute.Variable`.
-  - For more NW reads: profile `dolas-pegasus-prod` (SSO expires), `asm-exec` with `{{resolve:secretsmanager:pegasus/prod/database-url}}`, tenant slug `nelson-westerberg`, then invoke the `MssqlExecutorFn` Lambda. Never print or save the connection string. From Node, pipe the payload through `sh -c 'cat | aws ...'`: the CLI can't open `/dev/stdin` on Node's socket (exit 252).
-  - The disk hit 0 bytes free on 2026-12-30 (92 GB free after cleanup). Check `df -h /tmp` if commands fail oddly.
-  - Interrupting the API tests can leave rows in `tariff_versions` that fail the next run's tariff tests; delete the non-seed rows in the worktree's own database.
-- **Verification still owed:** all of it for this feature. Expense codes and data at companies other than NW are unchecked.
+  - `npm test` in `apps/api` rewrites the coverage floors in `apps/api/vitest.config.ts`. Don't commit that: `git show HEAD:apps/api/vitest.config.ts > apps/api/vitest.config.ts`.
+  - The app's metrics call (`apps/mobile/src/services/driverMetrics.ts`) does not validate fields, so app versions already on phones ignore `balanceBreakdown`.
+  - `driverPayDetailEnabled` does not check for a longhaul driver id. A crew-only login gets 404 `DRIVER_NOT_LINKED` from pay-detail, as it already does from metrics.
+  - movemanager net8 tests on Linux: SDK in `~/.dotnet`, restore with `--configfile ~/.nuget/nugetorg-only.config`, set `PEGASUS_TEST_MSSQL` to the `i2-mssql` container. Two provisioning tests fail there with `Invalid object name 'PegNW.dbo.sales'`; they failed before this work.
+  - NW reads: profile `dolas-pegasus-prod` (SSO expires), `asm-exec` with `{{resolve:secretsmanager:pegasus/prod/database-url}}`, tenant slug `nelson-westerberg`, then invoke the `MssqlExecutorFn` Lambda with the payload on stdin. Never print or save the connection string. Wide queries time out at 15 seconds.
+  - Interrupting the API tests can leave rows in `tariff_versions` that fail the next run's tariff tests; delete the non-seed rows in this worktree's own database.
+  - Leave `~/repos/movemanager` alone: it is behind `origin/dev` and has someone else's edit to `plans/completed/3bdf1728-retire-hub-auth.md`.
+- **Verified:** `apps/api` 6,611 of 6,611 with the coverage gate, typecheck, lint on the changed files. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
+- **Verification still owed:** Windows `scripts/test.ps1`; root `npm test`; API e2e; security review; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked.
 
 ## Decisions
 
@@ -123,7 +130,7 @@ Use the existing `DriverFinancialsPeriods`; do not re-derive dates. No row cap, 
 
 **C. pegasus web and mobile**
 
-- [ ] Tests, then code: tenant-web Operations settings card
+- [x] Tests, then code: tenant-web Operations settings card
 - [ ] Tests, then code: Account breakdown, escrow, month-end; older-site payload still renders
 - [ ] Tests, then code: pay-detail screen (pending / activity), grouped with subtotals and tested at 270 rows, loading, empty, error + Retry; links hidden when off
 - [ ] Privacy policy: check it covers pay information shown in the app; update if not

@@ -41,6 +41,8 @@ export interface OperationsSettings {
   driverMemos?: boolean | null
   /** Drivers see a shipment's approvals, third-party services and crates; opt-in — only `true` enables it. */
   driverApprovals?: boolean | null
+  /** Drivers may open the settlements and deductions behind their balances; opt-in — only `true` enables it. */
+  driverPayDetail?: boolean | null
   /** Drivers may Accept / Decline an offered trip (the planner approves); opt-in — only `true` enables it. */
   driverTripAccept?: boolean | null
   /** Driver app shows shipment documents; opt-OUT — on unless explicitly `false`. */
