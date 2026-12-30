@@ -171,6 +171,11 @@ const OperationsSchema = z
     /// false ⇒ off, and the route answers 403 DRIVER_APPROVALS_DISABLED. Read it
     /// through isDriverApprovalsEnabled.
     driverApprovals: z.boolean().nullable().optional(),
+    /// Whether drivers may open the itemized settlements and deductions behind
+    /// their balances (Account → pay detail). The totals show either way. Opt-in:
+    /// unset, null or false ⇒ off, and the route answers 403
+    /// DRIVER_PAY_DETAIL_DISABLED. Read it through isDriverPayDetailEnabled.
+    driverPayDetail: z.boolean().nullable().optional(),
     /// Whether the driver app shows a shipment's documents (the shipment
     /// screen's Documents tab and the To Do "upload document" action). Unlike
     /// the other driver flags this is opt-OUT: unset, null or true ⇒ on; only an
@@ -242,6 +247,11 @@ export function isDriverMemosEnabled(settings: AppSettings): boolean {
 /** Driver approvals are opt-in: only an explicit `true` turns them on. */
 export function isDriverApprovalsEnabled(settings: AppSettings): boolean {
   return settings.operations.driverApprovals === true
+}
+
+/** Driver pay detail is opt-in: only an explicit `true` turns it on. */
+export function isDriverPayDetailEnabled(settings: AppSettings): boolean {
+  return settings.operations.driverPayDetail === true
 }
 
 /** Driver trip accept / decline is opt-in: only an explicit `true` turns it on. */

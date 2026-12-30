@@ -31,6 +31,9 @@
 // GET /driver/metrics
 //   The driver dashboard's trip counts + financials for the caller's linked
 //   driver. See the route below for the partial-failure contract.
+//
+// GET /driver/pay-detail
+//   The rows behind those financials (handlers/me-driver-pay-detail.ts).
 // ---------------------------------------------------------------------------
 
 import { Hono } from 'hono'
@@ -52,12 +55,15 @@ import {
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
   isDriverApprovalsEnabled,
+  isDriverPayDetailEnabled,
   isDriverReadyEnabled,
   isDriverWeightEnabled,
 } from '../lib/app-settings'
 import { sitePaperworkReady } from '../lib/driver-paperwork'
 import { siteMemosReady } from '../lib/driver-memos'
 import { siteApprovalsReady } from '../lib/driver-approvals'
+import { sitePayDetailReady } from '../lib/driver-pay-detail'
+import { getDriverPayDetailHandler } from './me-driver-pay-detail'
 import {
   deleteDriverReadyHandler,
   getDriverReadyHandler,
@@ -264,6 +270,9 @@ meHandler.get('/permissions', async (c) => {
 // pegii.memos.v1: the shipment screen shows its Memos tab only when true.
 // `driverApprovalsEnabled` is `operations.driverApprovals` AND the site advertising
 // pegii.orders.services.v1: the Approvals tab shows only when true.
+// `driverPayDetailEnabled` is `operations.driverPayDetail` AND the site advertising
+// pegii.drivers.financials.details.v1: Account links to the itemized lists only when
+// true. Its totals show either way.
 // `driverDocumentsEnabled` is `operations.driverDocuments`, the one opt-OUT
 // flag: true unless a tenant explicitly turned it off, so it is also true when
 // there is no user or the settings can't be read. When false the shipment
@@ -290,6 +299,7 @@ meHandler.get('/driver', async (c) => {
         driverReadyEnabled: false,
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
+        driverPayDetailEnabled: false,
         driverDocumentsEnabled: true,
         driverTripAcceptEnabled: false,
         ...(features && { features }),
@@ -336,6 +346,10 @@ meHandler.get('/driver', async (c) => {
     settings !== null &&
     isDriverApprovalsEnabled(settings) &&
     (await siteApprovalsReady(db, c.get('tenantId'), c.get('correlationId')))
+  const driverPayDetailEnabled =
+    settings !== null &&
+    isDriverPayDetailEnabled(settings) &&
+    (await sitePayDetailReady(db, c.get('tenantId'), c.get('correlationId')))
 
   const resolvedFeatures = await features
   return c.json({
@@ -349,6 +363,7 @@ meHandler.get('/driver', async (c) => {
       driverReadyEnabled: settings ? isDriverReadyEnabled(settings) : false,
       driverMemosEnabled,
       driverApprovalsEnabled,
+      driverPayDetailEnabled,
       driverDocumentsEnabled: settings ? isDriverDocumentsEnabled(settings) : true,
       driverTripAcceptEnabled: settings ? isDriverTripAcceptEnabled(settings) : false,
       ...(resolvedFeatures && { features: resolvedFeatures }),
@@ -484,6 +499,8 @@ meHandler.get('/driver/metrics', async (c) => {
     },
   })
 })
+
+meHandler.get('/driver/pay-detail', getDriverPayDetailHandler)
 
 // ---------------------------------------------------------------------------
 // Per-user preferences.

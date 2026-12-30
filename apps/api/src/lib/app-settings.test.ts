@@ -21,6 +21,7 @@ import {
   isDriverPaperworkEnabled,
   isDriverMemosEnabled,
   isDriverApprovalsEnabled,
+  isDriverPayDetailEnabled,
   isDriverDocumentsEnabled,
   isDriverReadyEnabled,
   isDriverTripAcceptEnabled,
@@ -321,6 +322,19 @@ describe('operations.driverApprovals', () => {
   ])('%s ⇒ %s — a tenant opts in', (driverApprovals, on) => {
     expect(
       isDriverApprovalsEnabled(AppSettingsSchema.parse({ operations: { driverApprovals } })),
+    ).toBe(on)
+  })
+})
+
+describe('operations.driverPayDetail', () => {
+  it.each([
+    [undefined, false],
+    [null, false],
+    [false, false],
+    [true, true],
+  ])('%s ⇒ %s — a tenant opts in', (driverPayDetail, on) => {
+    expect(
+      isDriverPayDetailEnabled(AppSettingsSchema.parse({ operations: { driverPayDetail } })),
     ).toBe(on)
   })
 })
