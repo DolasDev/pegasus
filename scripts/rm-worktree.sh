@@ -6,7 +6,7 @@
 # Usage: scripts/rm-worktree.sh <slug>
 #
 # Removes:
-#   pegasus-pg-<slug>    — Docker container (stopped + deleted)
+#   pegasus-pg-<slug>    — Docker container (stopped + deleted, with its data volume)
 #   ../pegasus-<slug>    — git worktree (removed + pruned)
 #   <type>/<slug>        — the branch actually attached to the worktree (deleted if not current)
 # =============================================================================
@@ -59,10 +59,14 @@ BRANCH_NAME="$(git -C "$REPO_ROOT" worktree list --porcelain \
 # ── Stop + remove Docker container ───────────────────────────────────────────
 
 echo -e "${BOLD}Docker container${RESET}"
-if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
+# `<<<`, not a pipe: under pipefail an early `grep -q` exit can fail the pipe and
+# read as "not found", which would leave the container behind.
+if grep -q "^${CONTAINER_NAME}$" <<<"$(docker ps -a --format '{{.Names}}')"; then
   info "Removing container $CONTAINER_NAME..."
-  docker rm -f "$CONTAINER_NAME" >/dev/null
-  ok "Container $CONTAINER_NAME removed"
+  # -v also removes the anonymous volume postgres:16 keeps its data in. Without
+  # it every teardown strands ~75 MB; 420 of them helped fill a disk.
+  docker rm -f -v "$CONTAINER_NAME" >/dev/null
+  ok "Container $CONTAINER_NAME and its data volume removed"
 else
   ok "Container $CONTAINER_NAME not found — nothing to remove"
 fi
@@ -71,7 +75,7 @@ fi
 
 echo -e "\n${BOLD}Git worktree${RESET}"
 
-if git -C "$REPO_ROOT" worktree list --porcelain | grep -qF "worktree $WORKTREE_PATH"; then
+if grep -qF "worktree $WORKTREE_PATH" <<<"$(git -C "$REPO_ROOT" worktree list --porcelain)"; then
   # Check if the worktree has uncommitted changes
   if [[ -d "$WORKTREE_PATH" ]]; then
     DIRTY_FILES="$(git -C "$WORKTREE_PATH" status --porcelain 2>/dev/null || echo '')"
