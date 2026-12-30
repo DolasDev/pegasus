@@ -17,6 +17,9 @@
 //       the Operations feature / longhaul-driver picker on tenants that have no
 //       legacy DB. Coarse boolean only — the connection string is never exposed.
 //
+//   `features` are the screens this user gets (lib/features.ts). Clients show or
+//   hide screens from it instead of reading role names.
+//
 // GET /driver
 //   Returns the longhaul driver id this login is mapped to (set by a tenant
 //   admin in the Users settings UI), or null when unmapped. The mobile "My
@@ -35,6 +38,7 @@ import type { Context } from 'hono'
 import type { AppEnv } from '../types'
 import { listAllowedPermissions } from '../lib/authz'
 import { assistantEnabled } from '../lib/assistant-feature'
+import { resolveFeatures } from '../lib/features'
 import { supportEnabled } from '../lib/support-alert'
 import { paymentsEnabled } from '../lib/stripe/config'
 import { executeSql } from '../lib/mssql-executor-client'
@@ -143,6 +147,66 @@ async function resolveCapabilities(c: Context<AppEnv>): Promise<Capabilities> {
   }
 }
 
+/** Is this login mapped to a longhaul driver or a local crew member? */
+async function readDriverMapped(c: Context<AppEnv>): Promise<boolean> {
+  const userId = c.get('userId')
+  if (!userId) return false
+  try {
+    const user = await c.get('db').tenantUser.findUnique({
+      where: { id: userId },
+      select: { longhaulDriverId: true, localDriverEmployeeId: true },
+    })
+    return user?.longhaulDriverId != null || user?.localDriverEmployeeId != null
+  } catch (err) {
+    // Only the mobile screens depend on this, and they read /me/driver. Don't
+    // fail the call web navigation is built from.
+    logger.warn('/me/permissions: driver mapping unreadable; assuming none', { err })
+    return false
+  }
+}
+
+const DRIVER_FEATURES_TIMEOUT_MS = 3_000
+
+/**
+ * `features` for /me/driver, or undefined when they can't be resolved in time. The
+ * app needs the driver mapping in the same response to show a driver's trips, so an
+ * authorization failure or stall must not cost it; without `features` the app falls
+ * back to its own role check.
+ */
+async function resolveDriverFeatures(
+  c: Context<AppEnv>,
+  driverMapped: Promise<boolean>,
+): Promise<string[] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const principal = c.get('principal')
+    const [permissions, capabilities, mapped] = await Promise.race([
+      Promise.all([
+        listAllowedPermissions(principal, c.get('idToken'), c.get('policyStoreId')),
+        resolveCapabilities(c),
+        driverMapped,
+      ]),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('timed out resolving features')),
+          DRIVER_FEATURES_TIMEOUT_MS,
+        )
+      }),
+    ])
+    return resolveFeatures({
+      roleNames: principal.roleNames,
+      permissions,
+      capabilities,
+      driverMapped: mapped,
+    })
+  } catch (err) {
+    logger.warn('/me/driver: features unresolved; omitting them', { err })
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // No requirePermission gate — every authenticated principal may read their
 // own permission set. The principal is sourced from the request JWT (or the
 // SKIP_AUTH synthesised one), so cross-principal disclosure is structurally
@@ -152,13 +216,22 @@ meHandler.get('/permissions', async (c) => {
   const idToken = c.get('idToken')
   const policyStoreId = c.get('policyStoreId')
 
-  const permissions = await listAllowedPermissions(principal, idToken, policyStoreId)
-  const capabilities = await resolveCapabilities(c)
+  const [permissions, capabilities, driverMapped] = await Promise.all([
+    listAllowedPermissions(principal, idToken, policyStoreId),
+    resolveCapabilities(c),
+    readDriverMapped(c),
+  ])
 
   return c.json({
     roles: principal.roleNames,
     permissions,
     capabilities,
+    features: resolveFeatures({
+      roleNames: principal.roleNames,
+      permissions,
+      capabilities,
+      driverMapped,
+    }),
     // The caller's TenantUser id (null for M2M / service accounts) — lets a
     // client recognize its own rows, e.g. which chat messages are "mine".
     userId: c.get('userId') ?? null,
@@ -198,11 +271,14 @@ meHandler.get('/permissions', async (c) => {
 // `driverTripAcceptEnabled` is `operations.driverTripAccept`: the trip screen
 // offers Accept / Decline on an Offered trip only when true (the routes enforce
 // it on their own: driver-trip-response.ts).
+// `features` is the same list /permissions returns; absent when it couldn't be
+// resolved (see resolveDriverFeatures).
 meHandler.get('/driver', async (c) => {
   const db = c.get('db')
   const userId = c.get('userId')
 
   if (!userId) {
+    const features = await resolveDriverFeatures(c, Promise.resolve(false))
     return c.json({
       data: {
         longhaulDriverId: null,
@@ -216,15 +292,24 @@ meHandler.get('/driver', async (c) => {
         driverApprovalsEnabled: false,
         driverDocumentsEnabled: true,
         driverTripAcceptEnabled: false,
+        ...(features && { features }),
       },
     })
   }
 
-  const [user, settings] = await Promise.all([
+  // A real promise, not Prisma's lazy one: it is awaited twice below.
+  const mapping = Promise.resolve(
     db.tenantUser.findUnique({
       where: { id: userId },
       select: { longhaulDriverId: true, localDriverEmployeeId: true },
     }),
+  )
+  const features = resolveDriverFeatures(
+    c,
+    mapping.then((u) => u?.longhaulDriverId != null || u?.localDriverEmployeeId != null),
+  )
+  const [user, settings] = await Promise.all([
+    mapping,
     // A settings read failure must not cost the app its driver mapping: report
     // both opt-ins off (the write routes enforce the settings on their own anyway).
     getAppSettings(db, c.get('tenantId')).catch((err: unknown) => {
@@ -252,6 +337,7 @@ meHandler.get('/driver', async (c) => {
     isDriverApprovalsEnabled(settings) &&
     (await siteApprovalsReady(db, c.get('tenantId'), c.get('correlationId')))
 
+  const resolvedFeatures = await features
   return c.json({
     data: {
       longhaulDriverId: user?.longhaulDriverId ?? null,
@@ -265,6 +351,7 @@ meHandler.get('/driver', async (c) => {
       driverApprovalsEnabled,
       driverDocumentsEnabled: settings ? isDriverDocumentsEnabled(settings) : true,
       driverTripAcceptEnabled: settings ? isDriverTripAcceptEnabled(settings) : false,
+      ...(resolvedFeatures && { features: resolvedFeatures }),
     },
   })
 })

@@ -13,3 +13,4 @@ export {
   LOCAL_DISPATCH_ROLES,
   hasLocalDispatchRole,
 } from './roles'
+export { FEATURES, FEATURE_KEYS, featureVisible, type FeatureKey } from './features'

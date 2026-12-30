@@ -139,6 +139,24 @@ order with **no** such activity at all, not only one whose activity is
 unactualized — usually right for a Yes/No filter, but say so in a comment so the
 next reader knows it was chosen rather than inherited.
 
+## Screens are gated by feature keys the API returns
+
+`features` on `GET /me/permissions` (web) and `GET /me/driver` (mobile) lists the screens a user
+gets. The rules are in `apps/api/src/lib/features.ts`; the key catalog, with what a client does when
+it has no answer (`whenUnknown`), is `packages/auth/src/features.ts`. Clients never read a role name.
+
+- **New screen:** add the key to the catalog and its rule to the API. `features.agree.test.ts` fails
+  if either is missing.
+- **Who sees what** is pinned in `apps/api/src/lib/screen-access.txt`. Regenerate it with
+  `npx vitest run src/lib/features.test.ts -u` from `apps/api` and review the diff: each changed line
+  is a role gaining or losing a screen.
+- **Two audiences need two keys**, even for screens with one name: `operations.labor` (web) and
+  `labor.company` (mobile) differ.
+- This is UX, not enforcement. The endpoint still needs its own check.
+
+The clients are moving to this one at a time (`plans/in-progress/screen-access-api.md`). Until a
+client has moved, the next section describes its gates.
+
 ## Client-side role gates come from one shared const
 
 A route's `beforeLoad` guard in `apps/tenant-web/src/router.tsx` and the nav
