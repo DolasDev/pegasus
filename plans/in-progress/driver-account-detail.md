@@ -1,14 +1,14 @@
 # Driver Account screen: balance detail
 
-**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built and committed locally; full test runs in progress.
+**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built, checked and committed locally. Nothing pushed.
 **Goal:** the mobile Account screen explains the driver's current and pending balances.
 **Branches:** pegasus `feat/driver-account-detail`; movemanager `feat/driver-pay-detail`, which lands as a fast-forward push to `dev`, with its own plan `plans/in-progress/driver-pay-detail.md` in that repo.
 
 ## Resume here
 
-- **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, last commit "docs: driver pay detail". This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
-- **Status:** Step 0, A and B `[x]`, both committed locally. C `[~]`: code and docs done, full checks and PR left.
-- **Next action:** finish the last checklist item: root `npm test`, API and browser e2e, `/security-review`. Then wait for the movemanager release before opening the PR.
+- **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, merged with `origin/main` at 70fc8356 (#1115). This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
+- **Status:** Step 0, A and B `[x]`, both committed locally. C `[x]` apart from the PR.
+- **Next action:** Windows `scripts/test.ps1` on the movemanager branch, Steve's OK, then `git push origin HEAD:dev` there. After that release, archive this plan and open the pegasus PR.
 - **Uncommitted work:** only install noise in `package-lock.json` and `apps/e2e/.env.test`, which must never be committed. The movemanager worktree is clean.
 - **In flight:** nothing. Neither branch is pushed and there is no PR. Nothing is being watched.
 - **Waiting on Steve or a Windows machine:** `scripts/test.ps1` on Windows from the movemanager branch, then Steve's OK, then `git push origin HEAD:dev`. That branch tracks `origin/dev`, so always give the refspec.
@@ -28,8 +28,9 @@
   - NW reads: profile `dolas-pegasus-prod` (SSO expires), `asm-exec` with `{{resolve:secretsmanager:pegasus/prod/database-url}}`, tenant slug `nelson-westerberg`, then invoke the `MssqlExecutorFn` Lambda with the payload on stdin. Never print or save the connection string. Wide queries time out at 15 seconds.
   - Interrupting the API tests can leave rows in `tariff_versions` that fail the next run's tariff tests; delete the non-seed rows in this worktree's own database.
   - Leave `~/repos/movemanager` alone: it is behind `origin/dev` and has someone else's edit to `plans/completed/3bdf1728-retire-hub-auth.md`.
-- **Verified:** `apps/api` 6,611 of 6,611 with the coverage gate, typecheck, lint on the changed files. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
-- **Verification still owed:** Windows `scripts/test.ps1`; root `npm test`; API e2e; security review; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked.
+- **Verified after merging #1115:** root `npm test` 16 of 16 packages, typecheck and lint, e2e 61 passed and 30 skipped (remote-only and visual specs), security review with no findings. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
+- **Running the checks:** use `npm test -- --continue --concurrency=3`. At the default concurrency, with other sessions busy, unrelated tests time out.
+- **Verification still owed:** Windows `scripts/test.ps1`; the new screens on a phone; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked. A tenant with several companies: confirm the driver id belongs to its default company before turning the setting on.
 
 ## Decisions
 
@@ -138,7 +139,8 @@ Use the existing `DriverFinancialsPeriods`; do not re-derive dates. No row cap, 
 - [x] Tests, then code: pay-detail screen (pending / activity), grouped with subtotals and tested at 270 rows, loading, empty, error + Retry; links hidden when off
 - [x] Privacy policy: check it covers pay information shown in the app; update if not
 - [x] DECISIONS, GOTCHAS (Step 0 results), mobile README
-- [ ] `npm test`, typecheck, lint, API e2e; security review; archive plan; PR through the merge queue
+- [x] `npm test`, typecheck, lint, API and browser e2e; security review
+- [ ] Archive plan; PR through the merge queue (after the movemanager release)
 
 ## Files
 
