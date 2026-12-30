@@ -7,9 +7,8 @@
 
 ## Resume here
 
-1A (#1105), 1B (#1113) and 1C (#1114) are merged; 1A and 1B are live in prod since 2026-12-30. The
-API record permissions PR (`fix/api-record-permissions`, section below) comes next. After it: 1D
-(route guards) in its own worktree, updating this file.
+Phase 1 is complete: 1A (#1105), 1B (#1113), 1C (#1114), API record permissions (#1115) and 1D
+(`fix/screen-route-guards`). Remaining work is in `plans/todo/screen-access-cedar.md`.
 
 **1D scope changed (Steve, 2026-12-30):** guard only Availability, Shipments, Dispatch and Warehouse.
 Leave Moves, Quotes, Customers and Billing as they are on web, menu keys included, until they hold
@@ -30,7 +29,7 @@ opens the app with no signal still sees My Trips and Labor.
 - Two in-page role checks stay on `hasOperationsRole`, because they gate actions and not screens:
   the order drawer in `LocalDispatchModule.tsx`, and chat scope in `routes/messages.tsx`.
 - `OPERATIONS_ROLES` stays in `packages/auth` because mobile uses it.
-- The routes 1D will guard are listed in `NOT_YET_GUARDED` in
+- The routes left open on purpose are listed in `NOT_YET_GUARDED` in
   `apps/tenant-web/src/__tests__/route-features.test.ts`.
 - API tests and Playwright share one DB: never run them together, and use `--workers=1`.
 - Flake seen once, not from this work: `workflow-executions.test.ts` cleanup hit a foreign key error
@@ -163,13 +162,13 @@ was signed in to the tenant, so any role could read and change all of them.
 - [x] `GET /dashboard/pegii` sends the invoice total only to callers who can read invoices
 - [x] Dashboard shows and loads only the areas in the user's own menu
 
-### 1D. Missing route guards (`fix/screen-route-guards`, after 1B)
+### 1D. Missing route guards (`fix/screen-route-guards`)
 
-- [ ] Find every link to the unguarded pages, and who follows it. Report any role that would
-      lose a page it really uses before guarding it.
-- [ ] Write the failing guard tests, then add `requireFeature` to Availability, Shipments,
-      Quotes, Customers, Dispatch, Billing, Moves and Warehouse, detail pages included
-- [ ] Empty the exceptions list for these routes
+- [x] Find every link to the four pages, and who follows it: none sends anyone there who lacks the key
+- [x] Write the failing guard tests, then add `requireFeature` to Availability, Shipments, Dispatch
+      and Warehouse. Availability is guarded on its index route, not the `/driver-planning` layout,
+      so Local Dispatch users keep their board
+- [x] Keep Moves, Quotes, Customers and Billing in the exceptions list on purpose (Steve, 2026-12-30)
 
 ### Files
 
@@ -206,49 +205,6 @@ is an added field, and mobile falls back to today's logic without it.
 PR. 1B, 1C and 1D tick it off; the last to land archives it. Phases 2 and 3 move to
 `plans/todo/`.
 
-## Phase 2: real Cedar actions for Operations (separate plan and approval)
+## Phases 2 and 3
 
-Three deploys, in this order, so no dispatcher is locked out part-way:
-
-1. **Make the policy sync a diff.** `syncTenantPolicies` deletes every static policy and then
-   recreates them, on each sync. Meanwhile Cedar-gated requests can be denied. Operations is
-   immune today because it does not use Cedar; moving it to Cedar exposes it. Create first,
-   then delete only what the repo no longer has.
-2. **Add the actions and grants, enforce nothing.** Proposed: one read action per Operations
-   screen (Steve, 2026-12-30: tenants will control single screens), plus `operations:write`,
-   `local_dispatch:read` and `company_labor:manage`. A test proves that for every role the
-   Cedar answer equals the role-list answer. Update both pinned permission lists
-   (`authz.test.ts` and `authz-smoke.spec.ts`).
-3. **Enforce.** Replace the role-name checks in the API and the `anyRole` rules in
-   `lib/features.ts`.
-
-Found while planning, to settle in the Phase 2 plan:
-
-- **Operations writes do not check the role.** Trip save, status and cancel, activity save,
-  coverage and driver planning accept any signed-in user mapped to an active legacy salesman
-  (`resolveLonghaulUser`). The new write action would close this, but may lock out someone who
-  relies on it. List those users on prod first.
-- Drivers use some of the same routes. Row scoping stays in the handlers; Cedar only answers
-  "all, or own".
-- "Which users are Operations?" (chat, tasks and alert recipients) is a reverse lookup. Cedar
-  answers one user at a time, so evaluate once per distinct set of roles.
-
-## Phase 3: tenants edit access through Cedar (outline only, not scheduled)
-
-The base exists: each provisioned tenant has its own Verified Permissions policy store.
-
-- **Likely shape:** one Cedar policy template per feature, linked to a role. The admin screen
-  is a role-by-feature grid that adds and removes links; tenants never write Cedar.
-- Templates take placeholders for principal and resource only, not action, which is why it is
-  one template per feature. AWS's default is 40 templates per store, adjustable.
-- **Taking away a default** is the harder half. Either platform defaults become links too, or
-  the grid adds `forbid` policies. Decide then; `tenant_admin` must never be able to lock
-  itself out.
-- Needs an audit trail, a "reset to defaults", and a sync that never touches tenant-owned
-  policies. Today's sync lists only static policies, so linked ones should survive; prove it.
-- Stores fall back to the repo's policies when a tenant has none. Such a tenant cannot
-  customize until it is provisioned.
-
-**What Phases 1 and 2 do to keep this open:** clients never see role names, feature rules end
-up on Cedar permissions, and the sync stops deleting everything. Nothing is built for Phase 3
-now.
+Moved to `plans/todo/screen-access-cedar.md`, with the checks still owed for 1C.
