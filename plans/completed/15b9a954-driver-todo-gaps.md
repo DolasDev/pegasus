@@ -51,8 +51,8 @@ No schema change, no migration, no new route.
 - [x] Settings card tests, then `DriverTaskRules/index.tsx` (lock + hint per missing setting)
 - [x] Mobile tests, then `todo.tsx`, `utils/tasks.ts`, `taskService.ts`, `BlockTaskModal.tsx`
 - [x] Docs: `apps/mobile/README.md`, PATTERNS.md (target list), DECISIONS.md
-- [~] `npm test`, typecheck, lint; e2e
-- [ ] Self-review, archive plan, PR, auto-merge
+- [x] `npm test`, typecheck, lint; e2e
+- [x] Self-review, archive plan, PR, auto-merge
 
 ## Files
 
