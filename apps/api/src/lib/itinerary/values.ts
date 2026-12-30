@@ -40,6 +40,12 @@ export function realId(v: unknown): number | null {
   return typeof n === 'number' && Number.isInteger(n) && n !== 0 ? n : null
 }
 
+/** `sales.weight` as a positive number, or null: legacy 0 means "not weighed". */
+export function actualWeight(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : v
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null
+}
+
 /**
  * The `HH:mm` wall-clock of a legacy DATETIME. The column is naive local time,
  * which the executor serializes as if it were UTC — so the UTC fields ARE the

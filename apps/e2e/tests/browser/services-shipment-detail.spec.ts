@@ -46,6 +46,13 @@ const activityRow = {
   haul_mode: 'N',
   dispatcher_last_name: 'Desk',
   total_est_wt: 4200,
+  actual_weight: 16200,
+  labor: {
+    crews: [{ name: 'Ortiz Crew', packers: ['Sam Ortiz', 'Al Ruiz'] }],
+    people: ['Jo Tran'],
+  },
+  // Beside the labor icon in the same cell: the tightest case for clipping.
+  driver_arrived_at: '2026-10-21T13:05:00.000Z',
 }
 
 const shipmentRow = {
@@ -125,6 +132,35 @@ test.describe('Services board opens the shipment detail drawer @local-only', () 
 
     await page.locator('[data-target="close-shipment-detail"]').click()
     await expect(drawer).toHaveAttribute('data-open', 'false')
+  })
+
+  test('the weight and labor icons are on the card, unclipped', async ({ page }) => {
+    const weight = page.locator('[data-target="activity-actual-weight"]')
+    const labor = page.locator('[data-target="activity-labor"]')
+    await expect(weight).toHaveAttribute('title', 'Actual Weight: 16200')
+    await expect(labor).toHaveAttribute('title', 'Ortiz Crew: Sam Ortiz, Al Ruiz\nJo Tran')
+    await expect(labor).toHaveText('3')
+
+    // Cells hide their overflow, so an icon can be "visible" and still cut off.
+    for (const icon of [weight, labor]) {
+      const inside = await icon.evaluate((el) => {
+        const cell = el.parentElement!.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        return box.width > 0 && box.left >= cell.left - 1 && box.right <= cell.right + 1
+      })
+      expect(inside, 'icon must fit inside its cell').toBe(true)
+    }
+  })
+
+  test('a narrow window shortens the Arrived badge beside the labor icon', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 760 })
+    const badge = page.locator('[data-target="activity-arrived-badge"]')
+    const fits = await badge.evaluate((el) => {
+      const row = el.closest('[data-target="activity-card"]')!.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return box.width > 20 && box.right <= row.right + 1
+    })
+    expect(fits, 'the badge must stay on the card, not be pushed off it').toBe(true)
   })
 
   test('the trip number links to the trip screen', async ({ page }) => {

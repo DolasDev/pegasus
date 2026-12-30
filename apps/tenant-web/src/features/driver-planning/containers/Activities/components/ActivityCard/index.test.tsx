@@ -163,6 +163,77 @@ describe('ActivityCard', () => {
     expect(badge?.textContent).toMatch(/^Arrived 8:02/)
   })
 
+  describe('actual weight icon', () => {
+    const icon = () => screen.getByRole('img', { name: /actual weight/i })
+
+    it('is green with the weight once weighed', () => {
+      render(<ActivityCard activity={makeActivity({ actual_weight: 16200 })} />)
+      expect(icon()).toHaveAccessibleName('Actual Weight: 16200')
+      expect(icon()).toHaveAttribute('title', 'Actual Weight: 16200')
+      expect(icon()).toHaveStyle({ color: 'rgb(0, 128, 0)' })
+      expect(screen.getByText(/4200 lbs/)).toBeInTheDocument()
+    })
+
+    it.each([null, undefined, 0])('is gold when the actual weight is %j', (actual_weight) => {
+      render(<ActivityCard activity={makeActivity({ actual_weight })} />)
+      expect(icon()).toHaveAccessibleName('No Actual Weight')
+      expect(icon()).toHaveStyle({ color: 'rgb(218, 165, 32)' })
+    })
+
+    it('shows without an estimate too', () => {
+      render(<ActivityCard activity={makeActivity({ total_est_wt: null, actual_weight: 900 })} />)
+      expect(icon()).toHaveAccessibleName('Actual Weight: 900')
+      expect(screen.queryByText(/lbs/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('labor icon', () => {
+    const icon = () => document.querySelector('[data-target="activity-labor"]')
+
+    it.each([null, undefined, { crews: [], people: [] }])('is absent for %j', (labor) => {
+      render(<ActivityCard activity={makeActivity({ labor })} />)
+      expect(icon()).toBeNull()
+    })
+
+    it('counts people and names them by crew', () => {
+      render(
+        <ActivityCard
+          activity={makeActivity({
+            labor: {
+              crews: [{ name: 'Ortiz Crew', packers: ['Sam Ortiz', 'Al Ruiz'] }],
+              people: ['Jo Tran'],
+            },
+          })}
+        />,
+      )
+      expect(icon()?.textContent).toBe('3')
+      expect(icon()).toHaveAttribute('title', 'Ortiz Crew: Sam Ortiz, Al Ruiz\nJo Tran')
+      expect(icon()).toHaveAccessibleName('Labor: Ortiz Crew: Sam Ortiz, Al Ruiz; Jo Tran')
+    })
+
+    it('shows a crew with no packers picked, without a count', () => {
+      render(
+        <ActivityCard
+          activity={makeActivity({
+            labor: { crews: [{ name: 'Ortiz Crew', packers: [] }], people: [] },
+          })}
+        />,
+      )
+      expect(icon()).toHaveAttribute('title', 'Ortiz Crew')
+      expect(icon()?.textContent).toBe('')
+    })
+  })
+
+  it('keeps seven cells on each line, matching the header', () => {
+    render(
+      <ActivityCard
+        activity={makeActivity({ actual_weight: 1, labor: { crews: [], people: ['Jo Tran'] } })}
+      />,
+    )
+    const lines = document.querySelectorAll('[data-target="activity-card"] [class*="row"]')
+    expect([...lines].map((l) => l.children.length)).toEqual([7, 7])
+  })
+
   it('shows the actual date under the estimated one when the work is done', () => {
     render(<ActivityCard activity={makeActivity({ actual_date: '2026-09-15' })} />)
 

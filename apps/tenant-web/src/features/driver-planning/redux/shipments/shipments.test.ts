@@ -17,6 +17,7 @@ vi.mock('../../components/Snackbar/notify', () => ({
 
 import { API } from '../../utils/api'
 import { notifyError } from '../../components/Snackbar/notify'
+import activitiesReducer, { fetchActivitiesSuccess } from '../activities'
 import shipmentsReducer, {
   changeShipmentQuery,
   deleteShipmentFilter,
@@ -275,6 +276,43 @@ describe('shipments thunk — saveShipmentCoverage', () => {
 })
 
 describe('shipments thunk — patchShipmentShadow', () => {
+  describe('and the Services board', () => {
+    const boardStore = () => {
+      const store = configureStore({
+        reducer: { shipments: shipmentsReducer, activities: activitiesReducer },
+      })
+      store.dispatch(fetchActivitiesSuccess([{ id: 7, order_num: 1, actual_weight: 500 }]))
+      return store
+    }
+    const weight = (store: ReturnType<typeof boardStore>) =>
+      store.getState().activities.activityList[0].actual_weight
+
+    it('shows a saved weight, including a cleared one', async () => {
+      mockedAPI.patchShipmentShadow.mockResolvedValue(undefined)
+      const store = boardStore()
+      await store.dispatch(patchShipmentShadow({ order_num: 1, weight: 16200 }) as any)
+      expect(weight(store)).toBe(16200)
+      await store.dispatch(patchShipmentShadow({ order_num: 1, weight: null }) as any)
+      expect(weight(store)).toBeNull()
+    })
+
+    it('keeps the old weight when the save fails', async () => {
+      const spy = silenceConsoleError()
+      mockedAPI.patchShipmentShadow.mockRejectedValueOnce(new Error('nope'))
+      const store = boardStore()
+      await store.dispatch(patchShipmentShadow({ order_num: 1, weight: 16200 }) as any)
+      expect(weight(store)).toBe(500)
+      spy.mockRestore()
+    })
+
+    it('leaves the weight alone on a note-only save', async () => {
+      mockedAPI.patchShipmentShadow.mockResolvedValueOnce(undefined)
+      const store = boardStore()
+      await store.dispatch(patchShipmentShadow({ order_num: 1, lng_dis_comments: 'hi' }) as any)
+      expect(weight(store)).toBe(500)
+    })
+  })
+
   it('shallow-merges into pegasus_shadow on the matching shipment and calls the API', async () => {
     mockedAPI.patchShipmentShadow.mockResolvedValueOnce(undefined)
     const store = makeStore({

@@ -139,6 +139,15 @@ const activitiesSlice = createSlice({
       if (action.payload) state.query = action.payload
       state.defaultSeeded = true
     },
+    /** The order drawer saved an actual weight: show it on the order's cards now. */
+    setOrderActualWeight(
+      state,
+      action: PayloadAction<{ order_num: number; weight: number | null }>,
+    ) {
+      for (const row of state.activityList) {
+        if (row.order_num === action.payload.order_num) row.actual_weight = action.payload.weight
+      }
+    },
     setIncludeLocal(state, action: PayloadAction<boolean>) {
       state.includeLocal = action.payload
     },
@@ -165,6 +174,7 @@ export const {
   clearActivityFilters,
   setActivityQuery,
   seedActivityQuery,
+  setOrderActualWeight,
   setIncludeLocal,
   fetchActivitiesStart,
   fetchActivitiesSuccess,

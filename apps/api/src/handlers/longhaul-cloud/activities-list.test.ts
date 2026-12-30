@@ -35,6 +35,9 @@ const executeSqlMock = executeSql as unknown as Mock
 
 const tenantUserFind = vi.fn()
 const factFind = vi.fn()
+const laborCrewFind = vi.fn()
+const laborMemberFind = vi.fn()
+const companyCrewFind = vi.fn()
 
 /** Defaults to an Operations principal, so the pre-scoping tests mean "dispatcher". */
 function buildApp(roleNames: string[] = ['long_distance_dispatch']) {
@@ -52,6 +55,9 @@ function buildApp(roleNames: string[] = ['long_distance_dispatch']) {
     c.set('db', {
       tenantUser: { findUnique: tenantUserFind },
       itineraryActFact: { findMany: factFind },
+      activityLaborCrew: { findMany: laborCrewFind },
+      activityLaborMember: { findMany: laborMemberFind },
+      companyCrewLink: { findMany: companyCrewFind },
     } as unknown as PrismaClient)
     await next()
   })
@@ -84,6 +90,13 @@ function sentSql(): string {
   return executeSqlMock.mock.calls[0]?.[1] as string
 }
 
+/** The board's own clauses: what follows the joins, past the weight lookup's inner WHERE. */
+function boardClauses(): string {
+  const [, clauses] = sentSql().split(') AS ps')
+  expect(clauses).toBeDefined()
+  return clauses as string
+}
+
 /** The bound parameters the handler passed alongside it. */
 function sentParams(): Array<{ name: string; value: unknown }> {
   return (executeSqlMock.mock.calls[0]?.[2]?.params ?? []) as Array<{
@@ -101,6 +114,9 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     factFind.mockResolvedValue([])
+    laborCrewFind.mockResolvedValue([])
+    laborMemberFind.mockResolvedValue([])
+    companyCrewFind.mockResolvedValue([])
   })
 
   describe('driver scoping', () => {
@@ -163,8 +179,22 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({
         data: [
-          { id: 1, order_num: 5001, activity_type_abbreviation: 'PACK', driver_arrived_at: null },
-          { id: 2, order_num: 5002, activity_type_abbreviation: 'LOAD', driver_arrived_at: null },
+          {
+            id: 1,
+            order_num: 5001,
+            activity_type_abbreviation: 'PACK',
+            driver_arrived_at: null,
+            actual_weight: null,
+            labor: null,
+          },
+          {
+            id: 2,
+            order_num: 5002,
+            activity_type_abbreviation: 'LOAD',
+            driver_arrived_at: null,
+            actual_weight: null,
+            labor: null,
+          },
         ],
         meta: { count: 2 },
       })
@@ -299,13 +329,96 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
     })
   })
 
+  describe('actual weight', () => {
+    it('reads sales.weight through a TOP (1) apply, under its own alias', async () => {
+      withRows([])
+
+      await buildApp().request('/onprem/longhaul/activities')
+
+      const sql = sentSql()
+      expect(sql).toMatch(
+        /OUTER APPLY \(SELECT TOP \(1\) sal\.weight FROM sales AS sal WHERE sal\.order_num = a\.order_num\) AS ps/,
+      )
+      expect(sql).toContain('ps.weight AS actual_weight')
+      // The view has a `weight` too, and it is a different number.
+      expect(sql).not.toMatch(/\bs\.weight/)
+    })
+
+    it.each([
+      [16200, 16200],
+      ['16200', 16200],
+      [0, null],
+      ['0', null],
+      [null, null],
+    ])('%j is returned as %j', async (raw, expected) => {
+      withRows([{ id: 1, actual_weight: raw }])
+      const res = await buildApp().request('/onprem/longhaul/activities')
+      expect((await body(res)).data).toEqual([expect.objectContaining({ actual_weight: expected })])
+    })
+  })
+
+  describe('labor', () => {
+    it("attaches the activity's crews and My Crew members by name", async () => {
+      withRows([{ id: 1 }, { id: 2 }])
+      laborCrewFind.mockResolvedValue([
+        {
+          activityId: 1,
+          crewPhone: '+14045550201',
+          crew: { name: 'Ortiz Crew' },
+          packers: [{ packer: { firstName: 'Sam', lastName: 'Ortiz' } }],
+        },
+      ])
+      laborMemberFind.mockResolvedValue([
+        { activityId: 1, member: { firstName: 'Jo', lastName: 'Tran' } },
+      ])
+
+      const res = await buildApp().request('/onprem/longhaul/activities')
+
+      expect((await body(res)).data).toEqual([
+        expect.objectContaining({
+          id: 1,
+          labor: { crews: [{ name: 'Ortiz Crew', packers: ['Sam Ortiz'] }], people: ['Jo Tran'] },
+        }),
+        expect.objectContaining({ id: 2, labor: null }),
+      ])
+      expect(laborCrewFind).toHaveBeenCalledTimes(1)
+    })
+
+    it('a driver-scoped caller gets none, and no labor is read', async () => {
+      tenantUserFind.mockResolvedValue({ longhaulDriverId: 4766 })
+      withRows([{ id: 1 }])
+
+      const res = await buildApp(['driver']).request('/onprem/longhaul/activities')
+
+      expect((await body(res)).data).toEqual([expect.objectContaining({ id: 1, labor: null })])
+      expect(laborCrewFind).not.toHaveBeenCalled()
+      expect(laborMemberFind).not.toHaveBeenCalled()
+    })
+
+    it('a failed labor read drops the icon, not the board', async () => {
+      withRows([{ id: 1 }])
+      laborCrewFind.mockRejectedValue(new Error('pg down'))
+
+      const res = await buildApp().request('/onprem/longhaul/activities')
+
+      expect(res.status).toBe(200)
+      expect((await body(res)).data).toEqual([expect.objectContaining({ id: 1, labor: null })])
+    })
+
+    it('reads no labor when the result is over the cap', async () => {
+      withRows(Array.from({ length: 1001 }, (_, i) => ({ id: i })))
+      await buildApp().request('/onprem/longhaul/activities')
+      expect(laborCrewFind).not.toHaveBeenCalled()
+    })
+  })
+
   describe('filters', () => {
     it('applies no WHERE clause when nothing is filtered', async () => {
       withRows([])
 
       await buildApp().request('/onprem/longhaul/activities')
 
-      expect(sentSql()).not.toContain('WHERE')
+      expect(boardClauses()).not.toContain('WHERE')
       expect(sentParams()).toEqual([])
     })
 
@@ -449,7 +562,7 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
         '/onprem/longhaul/activities' + filtersQs({ activity_type: [], short_haul: [] }),
       )
 
-      expect(sentSql()).not.toContain('WHERE')
+      expect(boardClauses()).not.toContain('WHERE')
     })
 
     it("filters office on the ORDER's branch through the shipments view, bound", async () => {
@@ -593,7 +706,25 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
       withRows([{ id: 1 }])
       const res = await buildApp().request('/onprem/longhaul/activities')
       expect(sentSql()).not.toContain('LocalDispatchJobs')
-      expect((await body(res)).data).toEqual([{ id: 1, driver_arrived_at: null }])
+      expect((await body(res)).data).toEqual([
+        { id: 1, driver_arrived_at: null, actual_weight: null, labor: null },
+      ])
+    })
+
+    it('never gives a local job the labor of an activity with the same id', async () => {
+      withBatch(
+        [{ id: 7001, scheduled_date: '2026-10-21T00:00:00.000Z' }],
+        [{ ...LOCAL_JOB, helper_id1: 4001, helper_desc1: 'Sam Helper' }],
+      )
+      laborMemberFind.mockResolvedValue([
+        { activityId: 7001, member: { firstName: 'Jo', lastName: 'Tran' } },
+      ])
+      const res = await buildApp().request('/onprem/longhaul/activities?include=local')
+      const rows = (await body(res)).data as Array<Record<string, unknown>>
+      expect(rows.map((r) => [r['source'], r['labor']])).toEqual([
+        ['local', { crews: [], people: ['Sam Helper'] }],
+        ['longhaul', { crews: [], people: ['Jo Tran'] }],
+      ])
     })
 
     it("marks a longhaul row and a local row with the driver's arrival", async () => {
@@ -631,7 +762,9 @@ describe('GET longhaul/activities (cloud-direct LIST)', () => {
       factFind.mockRejectedValue(new Error('pg down'))
       const res = await buildApp().request('/onprem/longhaul/activities')
       expect(res.status).toBe(200)
-      expect((await body(res)).data).toEqual([{ id: 1, driver_arrived_at: null }])
+      expect((await body(res)).data).toEqual([
+        { id: 1, driver_arrived_at: null, actual_weight: null, labor: null },
+      ])
     })
 
     it('counts local rows toward the result cap', async () => {

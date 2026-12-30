@@ -118,6 +118,15 @@ describe('buildLocalBoardSql', () => {
     expect(sql).not.toContain('DROP TABLE')
   })
 
+  it("reads the order's actual weight and the job's ten helper slots", () => {
+    const { sql } = build({})
+    // sales.weight, not the shipments view's own `weight` (a different number).
+    expect(sql).toContain('so.weight AS it_actual_weight')
+    expect(sql).toMatch(/SELECT TOP 1 [^)]*x\.weight[^)]* FROM sales x/)
+    expect(sql).toContain('j.helper_id1, j.helper_desc1')
+    expect(sql).toContain('j.helper_id10, j.helper_desc10')
+  })
+
   it('has no duplicate output column names (#575) and no FOR JSON (#629)', () => {
     const { sql } = build({})
     const select = sql.slice(0, sql.indexOf(' FROM LocalDispatchJobs'))
@@ -161,6 +170,44 @@ describe('localBoardRows', () => {
   it('shows a final job as Final with its service date as the actual', () => {
     const [row] = localBoardRows([{ ...JOB, services: 'PACK', is_final: 'Y' }], CATALOG, {})
     expect(row).toMatchObject({ status: 'Final', actual_date: '2026-10-20T00:00:00.000Z' })
+  })
+})
+
+describe('localBoardRows indicators', () => {
+  const rowsOf = (over: Record<string, unknown>) =>
+    localBoardRows([{ ...JOB, ...over }], CATALOG, {})
+
+  it.each([
+    [16200, 16200],
+    ['16200', 16200],
+    [0, null],
+    ['0', null],
+    [null, null],
+    // No `sales` row: the OUTER APPLY yields nothing.
+    [undefined, null],
+  ])('actual weight %j reads as %j', (raw, expected) => {
+    expect(rowsOf({ it_actual_weight: raw })[0]!['actual_weight']).toBe(expected)
+  })
+
+  it("shows the job's helpers on every one of its service rows", () => {
+    const rows = rowsOf({
+      helper_id1: 4001,
+      helper_desc1: 'Sam Ortiz   ',
+      helper_id2: 0,
+      helper_desc2: 'STALE NAME',
+      helper_id3: '0',
+      helper_desc3: '',
+      helper_id10: 4010,
+      helper_desc10: '',
+    })
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row['labor']).toEqual({ crews: [], people: ['Sam Ortiz', '#4010'] })
+    }
+  })
+
+  it('has null labor when every helper slot is empty', () => {
+    expect(rowsOf({ helper_id1: 0, helper_desc1: '' })[0]!['labor']).toBeNull()
   })
 })
 
