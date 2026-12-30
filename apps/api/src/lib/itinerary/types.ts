@@ -74,6 +74,11 @@ export interface ItineraryItem {
   estimated: string | null
   actual: string | null
   arrivalWindow: ItineraryArrivalWindow | null
+  /**
+   * The order's actual weight (`sales.weight`), null for none. Absent where it
+   * isn't read (a local job) or isn't a number.
+   */
+  actualWeight?: number | null | undefined
   committed: boolean
   confirmed: boolean
   /** Ordering within a day, from the tenant's activity-type catalog. */

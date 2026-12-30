@@ -30,7 +30,7 @@
 
 import { buildShipmentActivities } from '../longhaul-build-activities'
 import type { ActivityTypeEntry, ItineraryItem, ItineraryPlace, ItinerarySide } from './types'
-import { UNKNOWN_SEQUENCE, day, text } from './values'
+import { UNKNOWN_SEQUENCE, actualWeight, day, text } from './values'
 
 /** Upper-case, spaces removed, cut at `cut` — the name's comparable core. */
 function nameCore(col: string, cut: string): string {
@@ -73,8 +73,11 @@ export function orderAssignedSql(cap: number): string {
     ' v.pack_date2, v.plan_pack, v.pack_actual, v.load_date2, v.plan_load, v.load_actual,' +
     ' v.del_date2, v.plan_del, v.del_actual, v.rule19_id, v.rule19_out_date,' +
     ' v.shipper_add1, v.shipper_add2, v.shipper_city, v.shipper_state, v.shipper_zip,' +
-    ' v.consignee_name1, v.consignee_name2, v.consignee_city, v.consignee_state, v.consignee_zip' +
+    ' v.consignee_name1, v.consignee_name2, v.consignee_city, v.consignee_state, v.consignee_zip,' +
+    ' so.weight AS it_actual_weight' +
     ' FROM v_longhaul_shipments_v2 v' +
+    // From `sales`, where the driver's weight entry writes it, as shipments-list does.
+    ' OUTER APPLY (SELECT TOP 1 s.weight FROM sales s WHERE s.order_num = v.order_num) so' +
     ` WHERE ${orderAssignedTo('v', '@lh')}` +
     ` AND (${actDay('pack_actual', 'pack_date2', 'plan_pack')}` +
     ` OR ${actDay('load_actual', 'load_date2', 'plan_load')}` +
@@ -182,6 +185,7 @@ export function orderAssignedItems(
       estimated: null,
       actual,
       arrivalWindow: null,
+      actualWeight: actualWeight(row['it_actual_weight']),
       committed: false,
       confirmed: false,
       sequence: entry?.sequencePriority ?? UNKNOWN_SEQUENCE,

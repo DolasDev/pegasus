@@ -3,7 +3,8 @@
 //
 // A rule reads the current facts and produces the tasks that are still open.
 // Nothing is stored: a task is gone the moment the data that satisfies it
-// arrives (the act is marked done, the document is uploaded), so a driver never
+// arrives (the act is marked done, the document is uploaded, the offered trip
+// answered), so a driver never
 // ticks a box for data entry. Snooze and dismiss are the only stored state, and
 // they live in the API keyed by `TaskSpec.key`.
 //
@@ -20,6 +21,9 @@ export const DRIVER_TASK_RULES = [
   'submit-bol',
   'submit-weight-ticket',
   'submit-eta',
+  'respond-to-trip',
+  'submit-weight',
+  'submit-paperwork',
 ] as const
 export type DriverTaskRuleId = (typeof DRIVER_TASK_RULES)[number]
 
@@ -33,6 +37,9 @@ export const DRIVER_TASK_RULE_LABELS: Record<DriverTaskRuleId, string> = {
   'submit-bol': 'Upload the Bill of Lading after delivery',
   'submit-weight-ticket': 'Upload the weight ticket after a longhaul load',
   'submit-eta': 'Enter arrival times before upcoming acts',
+  'respond-to-trip': 'Accept or decline offered trips',
+  'submit-weight': 'Enter the actual weight after a longhaul load',
+  'submit-paperwork': 'Submit the paperwork after a longhaul delivery',
 }
 
 /**
@@ -101,6 +108,14 @@ export interface TaskAct {
    * ETA fact with a window. `'unknown'` when the act facts could not be read.
    */
   arrivalTimeSet: boolean | 'unknown'
+  /** The act's ORDER has an actual weight. `'unknown'` when it wasn't read. */
+  weightRecorded: boolean | 'unknown'
+}
+
+/** A trip Offered to the driver that they can answer in the app now. */
+export interface OfferedTrip {
+  tripId: number
+  title: string | null
 }
 
 export interface DriverTaskFacts {
@@ -115,6 +130,10 @@ export interface DriverTaskFacts {
   enabledRules: ReadonlySet<DriverTaskRuleId>
   /** `submit-eta`: ask this many days before the act (the tenant's setting, or the default). */
   etaLeadDays: number
+  /** Orders whose paperwork the driver has submitted; null when not read. */
+  paperworkOrders: ReadonlySet<number> | null
+  /** Offered trips waiting for this driver's answer; null when not read. */
+  offeredTrips: readonly OfferedTrip[] | null
 }
 
 /** What tapping the task opens. */
@@ -123,12 +142,19 @@ export type TaskTarget =
   | { kind: 'upload-document'; orderNum: number; documentType: string }
   /** A longhaul act's ETA is edited on its trip screen (`tripId`); any other in the itinerary editor. */
   | { kind: 'enter-eta'; itemKey: string; day: string; tripId: number | null }
+  | { kind: 'respond-trip'; tripId: number }
+  | { kind: 'enter-weight'; orderNum: number }
+  | { kind: 'submit-paperwork'; orderNum: number }
 
 export interface TaskSpec {
-  /** `task:<rule>:<orderNum>:<itemKey | 'order'>` — stable across reads; snooze keys on it. */
+  /**
+   * `task:<rule>:<orderNum>:<itemKey | 'order'>`, or `task:<rule>:<tripId>:trip`
+   * for a trip — stable across reads; snooze keys on it.
+   */
   key: string
   rule: DriverTaskRuleId
-  orderNum: number
+  /** Null for a task about a trip, not an order. */
+  orderNum: number | null
   shipperName: string | null
   title: string
   /** `YYYY-MM-DD`. */
@@ -138,8 +164,9 @@ export interface TaskSpec {
 
 export type TaskBucket = 'overdue' | 'today' | 'upcoming'
 
-export function taskKey(rule: DriverTaskRuleId, orderNum: number, item: string): string {
-  return `task:${rule}:${orderNum}:${item}`
+/** `id` is the order number, or the trip id for a trip task (`item` = `trip`). */
+export function taskKey(rule: DriverTaskRuleId, id: number, item: string): string {
+  return `task:${rule}:${id}:${item}`
 }
 
 /** A task's section on the To Do screen, from its due day and the driver's day. */
@@ -227,43 +254,87 @@ function submitEta(f: DriverTaskFacts): TaskSpec[] {
   return out
 }
 
+interface OrderRule {
+  rule: DriverTaskRuleId
+  /** The acts whose completion makes the task owed. */
+  codes: ReadonlySet<string>
+  /** Null = every source. */
+  sources: ReadonlySet<TaskActSource> | null
+  title: string
+  /** Still owed, given the latest qualifying act? */
+  owed: (a: TaskAct) => boolean
+  target: (orderNum: number) => TaskTarget
+}
+
 /**
  * One task per ORDER (not per act): two delivery acts on one order still need
  * one BOL, and an order-level key survives a dispatcher retyping a local job's
  * services. Due on the latest qualifying act's day.
  */
-function documentRule(
-  f: DriverTaskFacts,
-  rule: DriverTaskRuleId,
-  codes: ReadonlySet<string>,
-  sources: ReadonlySet<TaskActSource> | null,
-  documentType: string,
-  title: string,
-): TaskSpec[] {
-  const docs = f.documentTypesByOrder
-  if (docs === null) return []
+function orderRule(f: DriverTaskFacts, r: OrderRule): TaskSpec[] {
   const byOrder = new Map<number, TaskAct>()
   for (const a of f.acts) {
-    if (!isDriverAct(a) || !codes.has(a.actCode as string)) continue
-    if (sources !== null && !sources.has(a.source)) continue
+    if (!isDriverAct(a) || !r.codes.has(a.actCode as string)) continue
+    if (r.sources !== null && !r.sources.has(a.source)) continue
     if (doneState(a) !== true) continue
     const prev = byOrder.get(a.orderNum)
     if (!prev || a.day > prev.day) byOrder.set(a.orderNum, a)
   }
   const out: TaskSpec[] = []
   for (const [orderNum, a] of byOrder) {
-    if (docs.get(orderNum)?.has(documentType)) continue
+    if (!r.owed(a)) continue
     out.push({
-      key: taskKey(rule, orderNum, 'order'),
-      rule,
+      key: taskKey(r.rule, orderNum, 'order'),
+      rule: r.rule,
       orderNum,
       shipperName: a.shipperName,
-      title,
+      title: r.title,
       due: a.day,
-      target: { kind: 'upload-document', orderNum, documentType },
+      target: r.target(orderNum),
     })
   }
   return out
+}
+
+function documentRule(
+  f: DriverTaskFacts,
+  r: Omit<OrderRule, 'owed' | 'target'>,
+  documentType: string,
+): TaskSpec[] {
+  const docs = f.documentTypesByOrder
+  if (docs === null) return []
+  return orderRule(f, {
+    ...r,
+    owed: (a) => !docs.get(a.orderNum)?.has(documentType),
+    target: (orderNum) => ({ kind: 'upload-document', orderNum, documentType }),
+  })
+}
+
+function submitPaperwork(f: DriverTaskFacts): TaskSpec[] {
+  const submitted = f.paperworkOrders
+  if (submitted === null) return []
+  return orderRule(f, {
+    rule: 'submit-paperwork',
+    codes: BOL_ACT_CODES,
+    // It goes to the van line; a local job has none.
+    sources: LONGHAUL_SOURCES,
+    title: 'Submit the paperwork',
+    owed: (a) => !submitted.has(a.orderNum),
+    target: (orderNum) => ({ kind: 'submit-paperwork', orderNum }),
+  })
+}
+
+/** Due today, always: the planner is waiting, and no date makes an offer late. */
+function respondToTrip(f: DriverTaskFacts): TaskSpec[] {
+  return (f.offeredTrips ?? []).map((t) => ({
+    key: taskKey('respond-to-trip', t.tripId, 'trip'),
+    rule: 'respond-to-trip',
+    orderNum: null,
+    shipperName: null,
+    title: `Accept or decline trip ${t.tripId}${t.title ? ` (${t.title})` : ''}`,
+    due: f.today,
+    target: { kind: 'respond-trip', tripId: t.tripId },
+  }))
 }
 
 /** Weight tickets are a longhaul document; a local job's LOAD is not weighed. */
@@ -283,11 +354,13 @@ export function evaluateDriverTasks(f: DriverTaskFacts): TaskSpec[] {
     out.push(
       ...documentRule(
         f,
-        'submit-bol',
-        BOL_ACT_CODES,
-        null,
+        {
+          rule: 'submit-bol',
+          codes: BOL_ACT_CODES,
+          sources: null,
+          title: 'Upload the Bill of Lading',
+        },
         BOL_DOCUMENT_TYPE,
-        'Upload the Bill of Lading',
       ),
     )
   }
@@ -295,17 +368,36 @@ export function evaluateDriverTasks(f: DriverTaskFacts): TaskSpec[] {
     out.push(
       ...documentRule(
         f,
-        'submit-weight-ticket',
-        WEIGHT_TICKET_ACT_CODES,
-        LONGHAUL_SOURCES,
+        {
+          rule: 'submit-weight-ticket',
+          codes: WEIGHT_TICKET_ACT_CODES,
+          sources: LONGHAUL_SOURCES,
+          title: 'Upload the weight ticket',
+        },
         WEIGHT_TICKET_DOCUMENT_TYPE,
-        'Upload the weight ticket',
       ),
     )
   }
+  if (f.enabledRules.has('submit-weight')) {
+    out.push(
+      ...orderRule(f, {
+        rule: 'submit-weight',
+        codes: WEIGHT_TICKET_ACT_CODES,
+        sources: LONGHAUL_SOURCES,
+        title: 'Enter the actual weight',
+        owed: (a) => a.weightRecorded === false,
+        target: (orderNum) => ({ kind: 'enter-weight', orderNum }),
+      }),
+    )
+  }
+  if (f.enabledRules.has('submit-paperwork')) out.push(...submitPaperwork(f))
+  if (f.enabledRules.has('respond-to-trip')) out.push(...respondToTrip(f))
   if (f.enabledRules.has('submit-eta')) out.push(...submitEta(f))
   // ISO days and keys compare correctly as strings.
   return out.sort(
-    (a, b) => a.due.localeCompare(b.due) || a.orderNum - b.orderNum || a.key.localeCompare(b.key),
+    (a, b) =>
+      a.due.localeCompare(b.due) ||
+      (a.orderNum ?? 0) - (b.orderNum ?? 0) ||
+      a.key.localeCompare(b.key),
   )
 }

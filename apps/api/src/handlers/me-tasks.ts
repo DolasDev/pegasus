@@ -30,6 +30,7 @@ import {
   taskBucket,
   type DriverTaskRuleId,
   type TaskSpec,
+  type TaskTarget,
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
 import {
@@ -37,9 +38,13 @@ import {
   getAppSettings,
   isDriverDocumentsEnabled,
   isDriverEtaEnabled,
+  isDriverPaperworkEnabled,
+  isDriverTripAcceptEnabled,
+  isDriverWeightEnabled,
 } from '../lib/app-settings'
 import { legacyConnectionString } from '../lib/chat-access'
 import { fetchItinerary } from '../lib/itinerary/fetch'
+import { sitePaperworkReady } from '../lib/driver-paperwork'
 import { driverTaskFacts } from '../lib/tasks/driver-task-facts'
 import { hasOperationsRole } from '../lib/longhaul-read-scope'
 import { notify } from '../lib/notify'
@@ -77,12 +82,17 @@ export const driverDay = isoDay.refine(
 /**
  * Task targets a client can open beyond the original two. An app build that
  * predates `enter-eta` treats every unknown target as mark-done, so tapping an
- * ETA task there would MARK THE ACT DONE: `submit-eta` is evaluated only for a
- * client that lists `enter-eta` here (comma-separated).
+ * ETA task there would MARK THE ACT DONE: a rule listed here is evaluated only
+ * for a client that names its target in `supports` (comma-separated).
  */
-const CLIENT_TARGETS = ['enter-eta'] as const
+const RULE_TARGET: Partial<Record<DriverTaskRuleId, TaskTarget['kind']>> = {
+  'submit-eta': 'enter-eta',
+  'respond-to-trip': 'respond-trip',
+  'submit-weight': 'enter-weight',
+  'submit-paperwork': 'submit-paperwork',
+}
 
-const ALL_CLIENT_TARGETS: ReadonlySet<string> = new Set(CLIENT_TARGETS)
+const ALL_CLIENT_TARGETS: ReadonlySet<string> = new Set(Object.values(RULE_TARGET))
 
 const TasksQuery = z.object({
   today: driverDay,
@@ -163,15 +173,29 @@ async function computeMyTasks(
 
   const settings = await getAppSettings(db, c.get('tenantId'))
   const enabled = new Set<DriverTaskRuleId>(settings.operations.driverTaskRules ?? [])
-  // submit-eta asks for an ETA the driver must be allowed to post, on a client
-  // that can open the editor; otherwise it is off for this read.
-  if (!isDriverEtaEnabled(settings) || !clientTargets.has('enter-eta')) {
-    enabled.delete('submit-eta')
+  // A rule is off for this read when the client can't open its target, or the
+  // tenant doesn't let drivers do what it asks: never a task that can't be finished.
+  for (const rule of enabled) {
+    const target = RULE_TARGET[rule]
+    if (target && !clientTargets.has(target)) enabled.delete(rule)
   }
+  if (!isDriverEtaEnabled(settings)) enabled.delete('submit-eta')
+  if (!isDriverTripAcceptEnabled(settings) || ids.longhaulDriverId === null) {
+    enabled.delete('respond-to-trip')
+  }
+  if (!isDriverWeightEnabled(settings)) enabled.delete('submit-weight')
+  if (!isDriverPaperworkEnabled(settings)) enabled.delete('submit-paperwork')
   // With documents off the app refuses the upload, so the driver could never clear these.
   if (!isDriverDocumentsEnabled(settings)) {
     enabled.delete('submit-bol')
     enabled.delete('submit-weight-ticket')
+  }
+  // Last: it may call the tenant's site (cached). It answers false on any failure.
+  if (
+    enabled.has('submit-paperwork') &&
+    !(await sitePaperworkReady(db, c.get('tenantId'), correlationId))
+  ) {
+    enabled.delete('submit-paperwork')
   }
   const leadDays = etaLeadDays(settings)
   const from = addDays(today, -TASK_LOOKBACK_DAYS)
@@ -202,7 +226,12 @@ async function computeMyTasks(
     }
   }
 
-  const itinerary = await fetchItinerary(cs, { from, to, ...ids })
+  const itinerary = await fetchItinerary(cs, {
+    from,
+    to,
+    ...ids,
+    ...(enabled.has('respond-to-trip') ? { offeredTrips: true } : {}),
+  })
   const asked =
     (ids.longhaulDriverId !== null ? 2 : 0) + (ids.localDriverEmployeeId !== null ? 1 : 0)
   if (itinerary.failed.length === asked) {
@@ -227,6 +256,13 @@ async function computeMyTasks(
     today,
     enabled,
     leadDays,
+    enabled.has('respond-to-trip') && ids.longhaulDriverId !== null
+      ? {
+          tenantId: c.get('tenantId'),
+          longhaulDriverId: ids.longhaulDriverId,
+          rows: itinerary.offeredTrips ?? null,
+        }
+      : null,
   )
   meta.unavailable = unavailable
   return { tasks: evaluateDriverTasks(facts), meta }
@@ -349,13 +385,26 @@ meTasksHandler.put('/state', async (c) => {
   const { key, snoozedUntil, dismissed, blocked, today } = parsed.data
 
   // Blocking reaches other people, so the key must be one of the caller's tasks now.
-  let task: TaskSpec | undefined
+  let task: (TaskSpec & { orderNum: number }) | undefined
   if (blocked) {
+    // A trip has no order to route the block by, and Decline is the driver's "can't".
+    if (key.startsWith('task:respond-to-trip:')) {
+      return c.json(
+        {
+          error: 'Open the trip and decline it instead',
+          code: 'TASK_NOT_BLOCKABLE',
+          correlationId: c.get('correlationId'),
+        },
+        409,
+      )
+    }
     // Every target: a client can only block a key it was shown, so an old
     // build never reaches here with an ETA task.
     const computed = await computeMyTasks(c, today as string, ALL_CLIENT_TARGETS)
     if ('response' in computed) return computed.response
-    task = computed.tasks.find((t) => t.key === key)
+    task = computed.tasks.find(
+      (t): t is TaskSpec & { orderNum: number } => t.key === key && t.orderNum !== null,
+    )
     if (!task) {
       return c.json(
         {

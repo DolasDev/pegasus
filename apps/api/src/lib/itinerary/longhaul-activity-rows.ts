@@ -19,7 +19,7 @@
 
 import { activityOwnerDriverId } from '../longhaul-driver-activity'
 import type { ItineraryItem, ItinerarySide } from './types'
-import { STORAGE_CODES, UNKNOWN_SEQUENCE, day, flag, realId, text } from './values'
+import { STORAGE_CODES, UNKNOWN_SEQUENCE, actualWeight, day, flag, realId, text } from './values'
 
 /** A longhaul activity's itinerary item key — the key its act facts are stored under. */
 export function longhaulActivityKey(activityId: number | string): string {
@@ -55,6 +55,7 @@ export interface LonghaulActivityRow {
   it_type_at_destination: unknown
   it_type_sequence: unknown
   it_shipper_name: unknown
+  it_actual_weight?: unknown
 }
 
 function side(row: LonghaulActivityRow): ItinerarySide {
@@ -111,6 +112,7 @@ export function longhaulActivityItem(row: LonghaulActivityRow): ItineraryItem | 
     estimated,
     actual,
     arrivalWindow: start && end && tz ? { start, end, tz } : null,
+    actualWeight: actualWeight(row.it_actual_weight),
     committed: flag(row.is_committed),
     confirmed: flag(row.is_confirmed),
     sequence:

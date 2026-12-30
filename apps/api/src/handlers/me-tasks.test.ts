@@ -11,14 +11,20 @@ import { registerTestErrorHandler } from '../test-helpers'
 
 vi.mock('../lib/chat-access', () => ({ legacyConnectionString: vi.fn() }))
 vi.mock('../lib/itinerary/fetch', () => ({ fetchItinerary: vi.fn() }))
+vi.mock('../lib/driver-paperwork', () => ({ sitePaperworkReady: vi.fn() }))
 
 import { meTasksHandler, TASK_LOOKBACK_DAYS } from './me-tasks'
 import { legacyConnectionString } from '../lib/chat-access'
 import { fetchItinerary } from '../lib/itinerary/fetch'
+import { sitePaperworkReady } from '../lib/driver-paperwork'
 
 const connectionStringMock = legacyConnectionString as unknown as Mock
 const fetchMock = fetchItinerary as unknown as Mock
+const siteReady = sitePaperworkReady as unknown as Mock
 const tenantUserFind = vi.fn()
+const tenantUserList = vi.fn()
+const responseFind = vi.fn()
+const paperworkFind = vi.fn()
 const tenantFind = vi.fn()
 const factFind = vi.fn()
 const docFind = vi.fn()
@@ -37,7 +43,9 @@ function buildApp() {
     c.set('userId', 'user-1')
     const db: Record<string, unknown> = {
       tenant: { findUniqueOrThrow: tenantFind },
-      tenantUser: { findUnique: tenantUserFind },
+      tenantUser: { findUnique: tenantUserFind, findMany: tenantUserList },
+      tripResponse: { findMany: responseFind },
+      paperworkSubmission: { findMany: paperworkFind },
       itineraryActFact: { findMany: factFind },
       document: { findMany: docFind },
       taskState: { findMany: stateFind, upsert: stateUpsert, findFirst: stateFindFirst },
@@ -508,6 +516,145 @@ describe('PUT /me/tasks/state', () => {
   ])('rejects %s with 400', async (_, body) => {
     const res = await put(body)
     expect(res.status).toBe(400)
+    expect(stateUpsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET /me/tasks: trip response, weight and paperwork', () => {
+  const ALL = 'enter-eta,respond-trip,enter-weight,submit-paperwork'
+  const qs = (supports = ALL) => `today=${TODAY}&supports=${supports}`
+  const RULES = ['respond-to-trip', 'submit-weight', 'submit-paperwork']
+  const ON = { driverTripAccept: true, driverWeightEntry: true, driverPaperworkSubmit: true }
+  const settings = (operations: Record<string, unknown>) =>
+    tenantFind.mockResolvedValue({
+      appSettings: { operations: { driverTaskRules: RULES, ...ON, ...operations } },
+    })
+  const TRIP = {
+    id: 77,
+    trip_title: 'TX to MI',
+    created_by_id: 5,
+    planner_win_username: 'NW\\Pat',
+    planner_active: 'Y',
+  }
+  const items = [
+    item({
+      key: 'l',
+      actCode: 'LOAD',
+      day: '2026-11-13',
+      actual: '2026-11-13',
+      actualWeight: null,
+    }),
+    item({
+      key: 'd',
+      actCode: 'RDEL',
+      day: '2026-11-14',
+      actual: '2026-11-14',
+      actualWeight: null,
+    }),
+  ]
+  const read = (over: Record<string, unknown> = {}) =>
+    fetchMock.mockResolvedValue({ items, failed: [], overCap: [], offeredTrips: [TRIP], ...over })
+
+  beforeEach(() => {
+    settings({})
+    read()
+    siteReady.mockResolvedValue(true)
+    tenantUserList.mockResolvedValue([{ id: 'planner', legacyWindowsUsername: 'nw\\pat' }])
+    responseFind.mockResolvedValue([])
+    paperworkFind.mockResolvedValue([])
+  })
+
+  const rules = async (q = qs()) => (await get(q)).body.data.map((t) => t.rule)
+
+  it('asks for all three', async () => {
+    const { body } = await get(qs())
+    expect(body.data.map((t) => [t.rule, t['target']])).toEqual([
+      ['submit-weight', { kind: 'enter-weight', orderNum: 500 }],
+      ['submit-paperwork', { kind: 'submit-paperwork', orderNum: 500 }],
+      ['respond-to-trip', { kind: 'respond-trip', tripId: 77 }],
+    ])
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ offeredTrips: true })
+  })
+
+  it('sends none to a build that cannot open them, and reads nothing for them', async () => {
+    const { body } = await get(qs('enter-eta'))
+    expect(body.meta['enabledRules']).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(siteReady).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['driverTripAccept', 'respond-to-trip'],
+    ['driverWeightEntry', 'submit-weight'],
+    ['driverPaperworkSubmit', 'submit-paperwork'],
+  ])('drops only its own rule while %s is off', async (setting, rule) => {
+    settings({ [setting]: false })
+    expect(new Set(await rules())).toEqual(new Set(RULES.filter((r) => r !== rule)))
+  })
+
+  it("asks for no paperwork the office's MoveManager can't take", async () => {
+    siteReady.mockResolvedValue(false)
+    expect(await rules()).toEqual(['submit-weight', 'respond-to-trip'])
+    expect(paperworkFind).not.toHaveBeenCalled()
+  })
+
+  it('clears once the weight, the paperwork and the answer are in', async () => {
+    read({ items: items.map((i) => ({ ...i, actualWeight: 8420 })) })
+    paperworkFind.mockResolvedValue([{ orderNum: 500 }])
+    responseFind.mockResolvedValue([
+      { tripId: 77, kind: 'accept', status: 'pending', createdAt: new Date() },
+    ])
+    expect(await rules()).toEqual([])
+    // An unfinished create is not a submission.
+    expect(paperworkFind.mock.calls[0]?.[0]?.where).toEqual({
+      orderNum: { in: [500] },
+      status: { in: ['submitted', 'received'] },
+    })
+  })
+
+  it('asks again when the planner rejected a decline', async () => {
+    responseFind.mockResolvedValue([
+      { tripId: 77, kind: 'decline', status: 'rejected', createdAt: new Date() },
+    ])
+    expect(await rules()).toContain('respond-to-trip')
+  })
+
+  it.each([
+    ['has no Windows username', { planner_win_username: null }],
+    ['is inactive', { planner_active: 'N' }],
+    ['has no Pegasus login', { planner_win_username: 'NW\\sam' }],
+    ['is missing', { created_by_id: 0 }],
+  ])('asks for no answer when the planner %s', async (_, over) => {
+    read({ offeredTrips: [{ ...TRIP, ...over }] })
+    expect(await rules()).not.toContain('respond-to-trip')
+  })
+
+  it('asks for nothing it could not check, and says so', async () => {
+    paperworkFind.mockRejectedValue(new Error('pg down'))
+    responseFind.mockRejectedValue(new Error('pg down'))
+    const { status, body } = await get(qs())
+    expect(status).toBe(200)
+    expect(body.data.map((t) => t.rule)).toEqual(['submit-weight'])
+    expect(body.meta['unavailable']).toEqual(['paperwork', 'offeredTrips'])
+  })
+
+  it('reports offered trips MoveManager could not read', async () => {
+    read({ offeredTrips: null })
+    expect((await get(qs())).body.meta['unavailable']).toEqual(['offeredTrips'])
+  })
+
+  it('refuses to block a trip task: the answer is Decline', async () => {
+    const res = await buildApp().request('/me/tasks/state', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        key: 'task:respond-to-trip:77:trip',
+        blocked: { reason: 'No' },
+        today: TODAY,
+      }),
+    })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ code: 'TASK_NOT_BLOCKABLE' })
     expect(stateUpsert).not.toHaveBeenCalled()
   })
 })

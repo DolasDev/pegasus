@@ -11,10 +11,15 @@ const TASKS = '/api/v1/me/tasks'
 
 /**
  * Task targets this build can open beyond mark-done / upload-document. The API
- * sends `submit-eta` tasks only to a client that lists `enter-eta`: an older
- * build would have treated one as mark-done.
+ * sends their tasks only to a client that lists the target: an older build
+ * would have treated one as mark-done.
  */
-export const SUPPORTED_TARGETS = ['enter-eta'] as const
+export const SUPPORTED_TARGETS = [
+  'enter-eta',
+  'respond-trip',
+  'enter-weight',
+  'submit-paperwork',
+] as const
 
 export class TaskService {
   /** `today` is the device's local day — the API buckets against it. */
