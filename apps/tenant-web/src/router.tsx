@@ -269,6 +269,7 @@ const customersDetailRoute = createRoute({
 const dispatchRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/dispatch',
+  beforeLoad: requireFeature('dispatch'),
   component: DispatchPage,
 })
 
@@ -278,12 +279,11 @@ const invoicesRoute = createRoute({
   component: InvoicesPage,
 })
 
-// The warehouse map. No guard, like Reporting: `warehouse_map:read` and the
-// `warehouseMap` capability hide the nav entry, Cedar guards the API, and the
-// page explains itself when there is no map or no access.
+// The warehouse map. The `warehouse` key needs `warehouse_map:read` and a published map.
 const warehouseRoute = createRoute({
   getParentRoute: () => authLayout,
   path: '/warehouse',
+  beforeLoad: requireFeature('warehouse'),
   component: WarehousePage,
   // ?map=<key> links to one warehouse. An unknown key falls back to the first.
   validateSearch: (search: Record<string, unknown>) => ({
@@ -572,6 +572,8 @@ const driverPlanningRoute = createRoute({
 const dpAvailabilityRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: '/',
+  // Here and not on the layout: Local Dispatch users have the board but not this page.
+  beforeLoad: requireFeature('operations.availability'),
   component: DriverPlanningPage,
 })
 
@@ -645,6 +647,7 @@ const dpLocalDispatchRoute = createRoute({
 const dpShipmentsRoute = createRoute({
   getParentRoute: () => driverPlanningRoute,
   path: 'shipments',
+  beforeLoad: requireFeature('operations.shipments'),
   component: ShipmentModuleLazy,
 })
 
