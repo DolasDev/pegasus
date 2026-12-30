@@ -168,7 +168,7 @@ export function activitySections(activity: PayDetail['activity']): PaySection[] 
     groups,
   })
   return [
-    section('settlements', 'Settlements', settlements),
+    section('settlements', 'Settlements (gross)', settlements),
     section(
       'advances',
       'Advances & payments',

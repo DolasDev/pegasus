@@ -597,8 +597,8 @@ The customer portal signs a generated document without a third-party signing ser
 - **Read live, stored nowhere.** A site that can't be reached is an error with Retry, never old figures.
 - **Pending is net, this month is gross,** which is how MoveManager counts each balance. The same
   settlement can be in both lists with different amounts.
-- **No month beside "Opening balance":** the breakdown carries none, and the phone's clock would be wrong
-  around a month end.
+- **No month beside "Opening balance"** (Claude's call while building, not yet confirmed by Steve): the
+  breakdown carries none, and the phone's clock would be wrong around a month end.
 - **No SDK surface or OpenAPI entry**, as for the other driver routes.
   Plan: `plans/*/driver-account-detail.md`.
 

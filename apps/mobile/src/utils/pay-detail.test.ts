@@ -84,7 +84,7 @@ describe('activitySections', () => {
         ],
       ),
     )
-    expect(settlements).toMatchObject({ title: 'Settlements', total: 75 })
+    expect(settlements).toMatchObject({ title: 'Settlements (gross)', total: 75 })
     expect(settlements!.groups).toHaveLength(1)
     // Money taken out is negative; a reversed deduction comes back positive.
     expect(advances).toMatchObject({ title: 'Advances & payments', total: -200 })
@@ -134,7 +134,7 @@ describe('activitySections', () => {
   it('leaves out a section with no rows', () => {
     expect(activitySections(activity([], []))).toEqual([])
     expect(activitySections(activity([settlement({})], [])).map((s) => s.title)).toEqual([
-      'Settlements',
+      'Settlements (gross)',
     ])
   })
 })

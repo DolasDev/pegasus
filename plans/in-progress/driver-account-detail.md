@@ -147,7 +147,7 @@ Use the existing `DriverFinancialsPeriods`; do not re-derive dates. No row cap, 
 **movemanager:** `Pegasus/Pegasus.Domain/DriverFinancials/*`, `Pegasus.Infrastructure/Repositories/DriverFinancialsRepository.cs` plus a new details repository and row configurations, `Pegasus.Api/Contracts/DriverFinancialsContracts.cs`, `Pegasus.Api/Endpoints/{DriverFinancialsEndpoints,VersionEndpoints}.cs`, `Pegasus.Api/Program.cs`, matching net8 tests.
 **apps/api/src:** `gateways/driver.gateway.ts`, `gateways/pegii-driver.gateway.ts`, `gateways/pegii/pegii-driver.{dto,mapper}.ts`, `lib/pegii-capabilities.ts`, `lib/app-settings.ts`, new `lib/driver-pay-detail.ts`, new `handlers/me-driver-pay-detail.ts`, `handlers/me.ts`, tests.
 **apps/tenant-web/src:** new `features/settings/app/DriverPayDetail/`, `routes/settings.app.operations.tsx`, `api/queries/app-settings.ts`; `public/privacy.html` if needed.
-**apps/mobile:** `app/(drawer)/account.tsx`, new `app/pay-detail.tsx`, `app/_layout.tsx`, `src/services/{driverMetrics,tripService}.ts`, new `src/services/payDetail.ts`, `src/types/{index,longhaul}.ts`, tests, README.
+**apps/mobile:** `app/(drawer)/account.tsx`, new `app/pay-detail.tsx`, `app/_layout.tsx`, `src/services/{driverMetrics,tripService}.ts`, new `src/services/payDetail.ts`, new `src/utils/{pay-detail,pay-format}.ts`, `src/context/TripsContext.tsx`, `src/types/{index,longhaul}.ts`, tests, README.
 **Not touched:** Prisma schema, infra, SDK (driver routes are not an integration surface).
 
 ## Release order
