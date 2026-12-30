@@ -32,7 +32,12 @@ import {
   type TaskSpec,
 } from '@pegasus/domain'
 import type { AppEnv } from '../types'
-import { etaLeadDays, getAppSettings, isDriverEtaEnabled } from '../lib/app-settings'
+import {
+  etaLeadDays,
+  getAppSettings,
+  isDriverDocumentsEnabled,
+  isDriverEtaEnabled,
+} from '../lib/app-settings'
 import { legacyConnectionString } from '../lib/chat-access'
 import { fetchItinerary } from '../lib/itinerary/fetch'
 import { driverTaskFacts } from '../lib/tasks/driver-task-facts'
@@ -162,6 +167,11 @@ async function computeMyTasks(
   // that can open the editor; otherwise it is off for this read.
   if (!isDriverEtaEnabled(settings) || !clientTargets.has('enter-eta')) {
     enabled.delete('submit-eta')
+  }
+  // With documents off the app refuses the upload, so the driver could never clear these.
+  if (!isDriverDocumentsEnabled(settings)) {
+    enabled.delete('submit-bol')
+    enabled.delete('submit-weight-ticket')
   }
   const leadDays = etaLeadDays(settings)
   const from = addDays(today, -TASK_LOOKBACK_DAYS)

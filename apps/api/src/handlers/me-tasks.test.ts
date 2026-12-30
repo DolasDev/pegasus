@@ -145,6 +145,31 @@ describe('GET /me/tasks', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('asks for no upload while Driver Documents is off, and reads nothing for those rules', async () => {
+    const off = (rules: string[]) =>
+      tenantFind.mockResolvedValue({
+        appSettings: { operations: { driverTaskRules: rules, driverDocuments: false } },
+      })
+    off(['submit-arrival-times', 'submit-bol', 'submit-weight-ticket'])
+    fetchMock.mockResolvedValue({
+      items: [
+        item({ key: 'd', actCode: 'RDEL', actual: '2026-11-14' }),
+        item({ key: 'l', actCode: 'LOAD', actual: '2026-11-13' }),
+      ],
+      failed: [],
+      overCap: [],
+    })
+    const { body } = await get()
+    expect(body.data).toEqual([])
+    expect(body.meta['enabledRules']).toEqual(['submit-arrival-times'])
+    expect(docFind).not.toHaveBeenCalled()
+
+    fetchMock.mockClear()
+    off(['submit-bol', 'submit-weight-ticket'])
+    expect((await get()).body.meta['enabledRules']).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('answers 403 DRIVER_NOT_MAPPED for a login linked to no driver', async () => {
     tenantUserFind.mockResolvedValue({ longhaulDriverId: null, localDriverEmployeeId: null })
     const { status, body } = await get()

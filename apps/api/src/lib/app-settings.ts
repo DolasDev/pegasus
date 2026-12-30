@@ -175,8 +175,9 @@ const OperationsSchema = z
     /// screen's Documents tab and the To Do "upload document" action). Unlike
     /// the other driver flags this is opt-OUT: unset, null or true ⇒ on; only an
     /// explicit false turns it off, and the app then shows "disabled by your
-    /// organization" instead. App-only: the documents API is shared with office
-    /// users and does not enforce it. Read it through isDriverDocumentsEnabled.
+    /// organization" instead. GET /me/tasks also drops the upload rules when off.
+    /// Otherwise app-only: the documents API is shared with office users and does
+    /// not enforce it. Read it through isDriverDocumentsEnabled.
     driverDocuments: z.boolean().nullable().optional(),
     /// Whether drivers may Accept or Decline a trip Offered to them from the
     /// mobile app. Both are provisional: the trip's planner approves or rejects
