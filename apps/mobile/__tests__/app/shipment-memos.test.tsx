@@ -1,4 +1,5 @@
 import React from 'react'
+import { ScrollView } from 'react-native'
 import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import ShipmentDetailScreen from '../../app/shipment/[orderNum]'
 import { TripService } from '../../src/services/tripService'
@@ -53,6 +54,16 @@ describe('Shipment detail — memos', () => {
     expect(await findByText('memos tab')).toBeTruthy()
     // Five tabs: Documents is shortened to fit.
     expect(await findByText('Docs')).toBeTruthy()
+  })
+
+  it('lets a tap reach the memo modal while the keyboard is up', async () => {
+    // A modal opened from inside this ScrollView is its React descendant. Without
+    // "handled", the first tap on the modal's Cancel only closes the keyboard.
+    mockTab = 'memos'
+    getDriverMapping.mockResolvedValue(mapping(true))
+    const { findByText, UNSAFE_getByType } = render(<ShipmentDetailScreen />)
+    await findByText('memos tab')
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled')
   })
 
   it('opens straight to it from ?tab=memos', async () => {

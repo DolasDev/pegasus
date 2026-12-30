@@ -4643,3 +4643,12 @@ events) do honor the key. Test who may call a dual-auth route in `apps/api/src/l
 `pegasus-warehouse-map-web` every spec matches, so the whole suite runs. Filter by the spec's path
 (`tests/browser/warehouse-map`). Also, `.claude/settings.json` denies `exec` and `kill`, so a server
 command written as `exec node ...` is refused while plain `node ...` runs.
+
+## Mobile: a Modal's buttons ignore the first tap when the screen's ScrollView lacks `keyboardShouldPersistTaps`
+
+React Native's responder capture follows the React tree, so a `<Modal>` rendered inside a screen's
+`<ScrollView>` is still that ScrollView's descendant. With the default (`never`) and the keyboard up, the
+screen's ScrollView claims any tap that isn't on a text input and only closes the keyboard, so Cancel looks
+dead. `"handled"` on the modal's own ScrollView doesn't help: the ancestor captures first. Put
+`keyboardShouldPersistTaps="handled"` on the **screen's** ScrollView, or render the modal outside it.
+`fireEvent.press` skips the responder system, so tests can only assert the prop.

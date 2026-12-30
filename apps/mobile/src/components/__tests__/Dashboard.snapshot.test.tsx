@@ -1,4 +1,5 @@
 import React from 'react'
+import { ScrollView } from 'react-native'
 import { render, waitFor, fireEvent } from '@testing-library/react-native'
 import DashboardScreen from '../../../app/(drawer)/index'
 import { getDriverMetrics } from '../../services/driverMetrics'
@@ -54,6 +55,14 @@ describe('Driver Dashboard', () => {
     expect(getByText('Atlanta, GA')).toBeTruthy()
     expect(getByText('Set by dispatch')).toBeTruthy()
     expect(getByText('Account Balance')).toBeTruthy()
+  })
+
+  it('lets a tap reach the ready-date modal while the keyboard is up', async () => {
+    // A modal opened from inside this ScrollView is its React descendant. Without
+    // "handled", the first tap on the modal's Cancel only closes the keyboard.
+    const { findByText, UNSAFE_getByType } = render(<DashboardScreen />)
+    await findByText('Account Balance')
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled')
   })
 
   it('keeps the dashboard when the ready date fails to load', async () => {

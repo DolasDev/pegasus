@@ -275,7 +275,7 @@ export default function TripDetailScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <Stack.Screen options={{ title: `Trip ${trip.id}` }} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {tabs}
 
         {tab === 'details' ? (
