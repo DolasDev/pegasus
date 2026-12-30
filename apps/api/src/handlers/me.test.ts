@@ -130,6 +130,41 @@ describe('GET /permissions', () => {
     )
   })
 
+  describe('features', () => {
+    const features = async (app: Hono<AppEnv>) =>
+      ((await (await app.request('/permissions')).json()) as { features: string[] }).features
+
+    it('combines the role with the tenant capability', async () => {
+      const on = await features(buildApp(['operations_admin'], 'Server=legacy;').app)
+      expect(on).toContain('operations.planning')
+      expect(on).not.toContain('settings')
+      const off = await features(buildApp(['operations_admin'], null).app)
+      expect(off).not.toContain('operations.planning')
+    })
+
+    it('counts a mapped driver, and still answers when that lookup fails', async () => {
+      const find = vi.fn().mockResolvedValue({ longhaulDriverId: 7, localDriverEmployeeId: null })
+      const app = new Hono<AppEnv>()
+      app.use('*', seedPrincipal({ roleNames: ['viewer'] }))
+      app.use('*', async (c, next) => {
+        c.set('userId', 'user-1')
+        c.set('db', {
+          tenant: { findUnique: vi.fn().mockResolvedValue({ mssqlConnectionString: null }) },
+          warehouseLayout: { count: vi.fn().mockResolvedValue(0) },
+          tenantUser: { findUnique: find },
+        } as unknown as PrismaClient)
+        await next()
+      })
+      app.route('/', meHandler)
+      expect(await features(app)).toContain('labor.mine')
+
+      find.mockRejectedValue(new Error('db blip'))
+      const degraded = await features(app)
+      expect(degraded).toContain('integrations')
+      expect(degraded).not.toContain('labor.mine')
+    })
+  })
+
   describe('capabilities.support', () => {
     afterEach(() => {
       delete process.env['SUPPORT_ENABLED']
@@ -286,6 +321,67 @@ describe('GET /driver', () => {
     expect(mockFindUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       select: { longhaulDriverId: true, localDriverEmployeeId: true },
+    })
+  })
+
+  describe('features', () => {
+    const tenantRead = vi.fn()
+
+    function buildFeatureApp(roleNames: string[], userId: string | undefined = 'user-1') {
+      const app = new Hono<AppEnv>()
+      app.use('*', seedPrincipal({ roleNames }))
+      app.use('*', async (c, next) => {
+        c.set('userId', userId)
+        c.set('db', {
+          tenant: { findUniqueOrThrow: mockTenantFind, findUnique: tenantRead },
+          warehouseLayout: { count: vi.fn().mockResolvedValue(0) },
+          tenantUser: { findUnique: mockFindUnique },
+        } as unknown as PrismaClient)
+        await next()
+      })
+      app.route('/', meHandler)
+      return app
+    }
+    const data = async (app: Hono<AppEnv>) =>
+      ((await (await app.request('/driver')).json()) as { data: Record<string, unknown> }).data
+
+    beforeEach(() => {
+      tenantRead.mockReset()
+      tenantRead.mockResolvedValue({ mssqlConnectionString: null })
+      mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('uses the driver mapping it just read', async () => {
+      expect((await data(buildFeatureApp(['viewer'])))['features']).toEqual(
+        expect.arrayContaining(['driver.trips', 'labor.mine']),
+      )
+    })
+
+    it('answers for a login with no TenantUser row', async () => {
+      const app = new Hono<AppEnv>()
+      app.use('*', seedPrincipal({ roleNames: ['driver'] }))
+      app.route('/', meHandler)
+      expect((await data(app))['features']).toContain('driver.trips')
+    })
+
+    it('omits features, and keeps the mapping, when they cannot be resolved', async () => {
+      tenantRead.mockRejectedValue(new Error('db blip'))
+      const got = await data(buildFeatureApp(['viewer']))
+      expect(got['longhaulDriverId']).toBe(4231)
+      expect(got).not.toHaveProperty('features')
+    })
+
+    it('does not hold the mapping for a lookup that hangs', async () => {
+      vi.useFakeTimers()
+      tenantRead.mockReturnValue(new Promise(() => {}))
+      const pending = data(buildFeatureApp(['viewer']))
+      await vi.advanceTimersByTimeAsync(3_000)
+      const got = await pending
+      expect(got['longhaulDriverId']).toBe(4231)
+      expect(got).not.toHaveProperty('features')
     })
   })
 
