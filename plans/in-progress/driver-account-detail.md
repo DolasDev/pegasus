@@ -1,6 +1,6 @@
 # Driver Account screen: balance detail
 
-**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built, checked and committed locally. Nothing pushed.
+**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built and checked. movemanager is on `dev`; the pegasus branch is not pushed.
 **Goal:** the mobile Account screen explains the driver's current and pending balances.
 **Branches:** pegasus `feat/driver-account-detail`; movemanager `feat/driver-pay-detail`, which lands as a fast-forward push to `dev`, with its own plan `plans/in-progress/driver-pay-detail.md` in that repo.
 
@@ -8,10 +8,10 @@
 
 - **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, merged with `origin/main` at 70fc8356 (#1115). This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
 - **Status:** Step 0, A and B `[x]`, both committed locally. C `[x]` apart from the PR.
-- **Next action:** Windows `scripts/test.ps1` on the movemanager branch, Steve's OK, then `git push origin HEAD:dev` there. After that release, archive this plan and open the pegasus PR.
+- **Next action:** confirm the movemanager Alpha pipeline passed for be8f5bf5 and that the site lists `pegii.drivers.financials.details.v1` on `/version`. Then archive this plan and open the pegasus PR.
 - **Uncommitted work:** only install noise in `package-lock.json` and `apps/e2e/.env.test`, which must never be committed. The movemanager worktree is clean.
-- **In flight:** nothing. Neither branch is pushed and there is no PR. Nothing is being watched.
-- **Waiting on Steve or a Windows machine:** `scripts/test.ps1` on Windows from the movemanager branch, then Steve's OK, then `git push origin HEAD:dev`. That branch tracks `origin/dev`, so always give the refspec.
+- **In flight:** movemanager be8f5bf5, pushed to `dev` 2026-12-30 with Steve's OK after he reported the Windows tests passed. Its Alpha pipeline (Azure DevOps) can't be watched from this machine. The pegasus branch has no PR.
+- **Waiting on:** the Alpha pipeline result and the site update.
 - **Also for Steve:** the privacy page wording added in section 3.2 and section 4 (own pay figures), and the store privacy forms, which probably need "financial info" ticked.
 - **Decisions this session:**
   - Steve skipped the domain reference round, approved the NW labels, and allowed local movemanager commits before the Windows run.
@@ -30,7 +30,7 @@
   - Leave `~/repos/movemanager` alone: it is behind `origin/dev` and has someone else's edit to `plans/completed/3bdf1728-retire-hub-auth.md`.
 - **Verified after merging #1115:** root `npm test` 16 of 16 packages, typecheck and lint, e2e 61 passed and 30 skipped (specs that need a deployed target, a legacy database, admin-web or screenshot baselines), security review with no findings. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
 - **Running the checks:** use `npm test -- --continue --concurrency=3`. At the default concurrency, with other sessions busy, unrelated tests time out.
-- **Verification still owed:** Windows `scripts/test.ps1`; the new screens on a phone; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked. A tenant with several companies: confirm the driver id belongs to its default company before turning the setting on.
+- **Verification still owed:** the new screens on a phone; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked. A tenant with several companies: confirm the driver id belongs to its default company before turning the setting on.
 
 ## Decisions
 
