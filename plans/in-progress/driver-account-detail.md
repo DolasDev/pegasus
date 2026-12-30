@@ -28,7 +28,7 @@
   - NW reads: profile `dolas-pegasus-prod` (SSO expires), `asm-exec` with `{{resolve:secretsmanager:pegasus/prod/database-url}}`, tenant slug `nelson-westerberg`, then invoke the `MssqlExecutorFn` Lambda with the payload on stdin. Never print or save the connection string. Wide queries time out at 15 seconds.
   - Interrupting the API tests can leave rows in `tariff_versions` that fail the next run's tariff tests; delete the non-seed rows in this worktree's own database.
   - Leave `~/repos/movemanager` alone: it is behind `origin/dev` and has someone else's edit to `plans/completed/3bdf1728-retire-hub-auth.md`.
-- **Verified after merging #1115:** root `npm test` 16 of 16 packages, typecheck and lint, e2e 61 passed and 30 skipped (remote-only and visual specs), security review with no findings. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
+- **Verified after merging #1115:** root `npm test` 16 of 16 packages, typecheck and lint, e2e 61 passed and 30 skipped (specs that need a deployed target, a legacy database, admin-web or screenshot baselines), security review with no findings. movemanager API tests 415 of 415, infrastructure 701 of 703 (the two above).
 - **Running the checks:** use `npm test -- --continue --concurrency=3`. At the default concurrency, with other sessions busy, unrelated tests time out.
 - **Verification still owed:** Windows `scripts/test.ps1`; the new screens on a phone; a real cloud-to-site call (each side is tested only against hand-written payloads); one real driver compared with MoveManager to the cent after release. Companies other than NW are unchecked. A tenant with several companies: confirm the driver id belongs to its default company before turning the setting on.
 
