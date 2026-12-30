@@ -15,11 +15,10 @@
 **Status:** all code is on `main`. Jest, typecheck, lint and CI passed. Nothing has run on a phone, and no store build
 contains this yet, so drivers don't have it.
 
-**Privacy page:** the chat wording went live with #1101 on 2026-12-28. Steve approved the Labor and Help wording
-(sections 3.8 and 3.9) on 2026-12-29; it is on branch `docs/labor-help-privacy`. Merging needs his go and puts the page
-live, so set both dates to the day it merges (the draft says December 29, 2026).
+**Privacy page:** the chat wording went live with #1101 on 2026-12-28. The Labor and Help wording (sections 3.8 and
+3.9, and RingCentral in section 7) is #1102, which Steve approved for merge on 2026-12-30.
 
-**Next action, once that is merged:** check the store privacy forms against the page, then a store build with the
+**Next action:** check the store privacy forms against the page, then a store build with the
 "Mobile release" workflow (`.github/workflows/mobile-release.yml`, manual dispatch), then the phone check. A release goes
 to testers' phones: get Steve's go first.
 
