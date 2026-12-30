@@ -104,7 +104,7 @@ async function seedWorkflow(
   name: string,
   version: string,
   kind: 'AUTOMATION' | 'WORKFLOW',
-  extra: { status?: 'ACTIVE' | 'RETIRED'; createdAt?: Date } = {},
+  extra: { status?: 'ACTIVE' | 'RETIRED'; createdAt?: Date; executable?: boolean } = {},
 ) {
   return db.workflow.create({
     data: {
@@ -115,7 +115,7 @@ async function seedWorkflow(
       artifactKey: `workflows/${tenantId}/${name}/${version}.zip`,
       manifest: { name, version, entryPoints: ['main:W'] },
       createdByUserId: 'creator-1',
-      executable: true,
+      executable: extra.executable ?? true,
       artifactSha256: `${name}-${version}`.padEnd(64, '0'),
       runtimeApiClientId: `client-${name}-${version}`,
       runtimeTokenCiphertext: 'ciphertext',
@@ -210,6 +210,23 @@ describe.skipIf(!hasDb)('/automation-steps (integration)', () => {
     }))
     await wipe([tenant.id, otherTenant.id])
     await db.tenant.update({ where: { id: tenant.id }, data: { workflowsDisabled: false } })
+    // Other test files share this database and also seed a step_echo. Stand in
+    // for them, so a lookup that forgets its tenant fails here every time
+    // instead of attaching runs to another file's workflow now and then. Not
+    // executable, so runs attached to it by mistake don't count towards the cap.
+    const neighbour = await seedWorkflow(otherTenant.id, 'step_echo', '0.1.0', 'AUTOMATION', {
+      executable: false,
+    })
+    await db.workflowExecution.create({
+      data: {
+        tenantId: otherTenant.id,
+        workflowId: neighbour.id,
+        status: 'FAILED',
+        input: {},
+        stepKey: 'neighbour-step',
+        queuedAt: new Date(),
+      },
+    })
     lifecycle = await seedWorkflow(tenant.id, 'order_lifecycle', '1.0.0', 'WORKFLOW')
     parent = await seedOpenParent(tenant.id, lifecycle.id)
     await seedWorkflow(tenant.id, 'step_echo', '0.1.0', 'AUTOMATION')
@@ -352,11 +369,17 @@ describe.skipIf(!hasDb)('/automation-steps (integration)', () => {
       const res = await workflowApp.request('/', post(stepBody()))
       expect(res.status).toBe(423)
       expect(await code(res)).toBe('WORKFLOWS_DISABLED')
-      expect(await db.workflowExecution.count({ where: { stepKey: { not: null } } })).toBe(0)
+      expect(
+        await db.workflowExecution.count({
+          where: { tenantId: tenant.id, stepKey: { not: null } },
+        }),
+      ).toBe(0)
     })
 
     it('429 CONCURRENCY_LIMIT when the tenant is at the Automation cap', async () => {
-      const automation = await db.workflow.findFirstOrThrow({ where: { name: 'step_echo' } })
+      const automation = await db.workflow.findFirstOrThrow({
+        where: { tenantId: tenant.id, name: 'step_echo' },
+      })
       for (let i = 0; i < 5; i++) {
         await db.workflowExecution.create({
           data: {
@@ -377,7 +400,9 @@ describe.skipIf(!hasDb)('/automation-steps (integration)', () => {
       mockTemporalStart.mockRejectedValueOnce(new Error('unavailable'))
       const res = await workflowApp.request('/', post(stepBody()))
       expect(res.status).toBe(502)
-      const failed = await db.workflowExecution.findFirstOrThrow({ where: { status: 'FAILED' } })
+      const failed = await db.workflowExecution.findFirstOrThrow({
+        where: { tenantId: tenant.id, status: 'FAILED' },
+      })
       expect(failed.stepKey).toBeNull()
       expect(failed.parentExecutionId).toBe(parent.id)
 
