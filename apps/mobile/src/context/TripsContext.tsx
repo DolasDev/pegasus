@@ -47,6 +47,11 @@ interface TripsContextValue {
    * True until the mapping resolves, and when it fails.
    */
   driverDocumentsEnabled: boolean
+  /**
+   * May the driver open the lists behind their balances (tenant opt-in, from
+   * /me/driver)? False until the mapping resolves, and when it fails.
+   */
+  driverPayDetailEnabled: boolean
   /** Visible trips (excludes pending + canceled), sorted by planned start desc. */
   trips: LonghaulTrip[]
   /** Count of trips currently in the Offered status. */
@@ -68,6 +73,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   const [localDriverId, setLocalDriverId] = useState<number | null>(null)
   const [driverEtaEnabled, setDriverEtaEnabled] = useState(false)
   const [driverDocumentsEnabled, setDriverDocumentsEnabled] = useState(true)
+  const [driverPayDetailEnabled, setDriverPayDetailEnabled] = useState(false)
   const [trips, setTrips] = useState<LonghaulTrip[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -111,6 +117,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       setLocalDriverId(mapping.localDriverEmployeeId)
       setDriverEtaEnabled(mapping.driverEtaEnabled)
       setDriverDocumentsEnabled(mapping.driverDocumentsEnabled !== false)
+      setDriverPayDetailEnabled(mapping.driverPayDetailEnabled)
       setMappingResolved(true)
       setMappingFailed(false)
       if (id == null) {
@@ -146,6 +153,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       localDriverId,
       driverEtaEnabled,
       driverDocumentsEnabled,
+      driverPayDetailEnabled,
       trips,
       offeredCount: trips.filter(isOfferedTrip).length,
       error,
@@ -160,6 +168,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       localDriverId,
       driverEtaEnabled,
       driverDocumentsEnabled,
+      driverPayDetailEnabled,
       trips,
       error,
       refresh,

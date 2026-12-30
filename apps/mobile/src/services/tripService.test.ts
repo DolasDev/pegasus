@@ -63,6 +63,7 @@ describe('TripService', () => {
         driverPaperworkEnabled: true,
         driverMemosEnabled: true,
         driverApprovalsEnabled: true,
+        driverPayDetailEnabled: true,
         driverDocumentsEnabled: false,
         driverTripAcceptEnabled: true,
       })
@@ -74,6 +75,7 @@ describe('TripService', () => {
         driverPaperworkEnabled: true,
         driverMemosEnabled: true,
         driverApprovalsEnabled: true,
+        driverPayDetailEnabled: true,
         driverDocumentsEnabled: false,
         driverTripAcceptEnabled: true,
       })
@@ -101,6 +103,8 @@ describe('TripService', () => {
         // ...and no memo route.
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
+        // ...and no pay-detail route.
+        driverPayDetailEnabled: false,
         // ...but documents are opt-out, so they stay on.
         driverDocumentsEnabled: true,
         // ...and no trip accept route.

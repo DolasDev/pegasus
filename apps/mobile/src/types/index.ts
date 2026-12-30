@@ -58,7 +58,66 @@ export interface DriverReadyInput {
 
 export interface DriverFinancials {
   runningBalance: number | null
+  /**
+   * The parts of `runningBalance`: opening + settlements - advancesAndPayments -
+   * otherDeductions. Null without a row for this month; a site or API without the
+   * update omits it.
+   */
+  balanceBreakdown?: {
+    opening: number
+    settlements: number
+    advancesAndPayments: number
+    otherDeductions: number
+  } | null
   escrowHeld: number | null
   monthEnd: { year: number; month: number; balance: number } | null
   pendingSettlement: { total: number; count: number }
+}
+
+/** A settlement not yet paid out. Dates are YYYY-MM-DD; null means not recorded. */
+export interface PayPendingItem {
+  settlementNumber: number
+  orderNumber: number | null
+  shipper: string | null
+  originState: string | null
+  destinationState: string | null
+  loadDate: string | null
+  deliveryDate: string | null
+  gross: number | null
+  escrow: number | null
+  net: number
+}
+
+/** A settlement posted this month. */
+export interface PaySettlement {
+  settlementNumber: number
+  date: string
+  orderNumber: number | null
+  shipper: string | null
+  gross: number
+}
+
+/** Money taken out this month (a negative amount is a reversal). */
+export interface PayDeduction {
+  id: number
+  date: string
+  /** Open-ended: a site can send one this build doesn't know. */
+  type: string
+  orderNumber: number | null
+  amount: number
+}
+
+/** Mirrors the `data` of `GET /api/v1/me/driver/pay-detail`. */
+export interface PayDetail {
+  asOf: string
+  pending: { total: number; items: PayPendingItem[] }
+  /** One calendar month. */
+  activity: {
+    year: number
+    month: number
+    settlementsTotal: number
+    deductionsTotal: number
+    settlements: PaySettlement[]
+    deductions: PayDeduction[]
+  }
 }

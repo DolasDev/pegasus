@@ -32,6 +32,7 @@ const ids = (longhaulDriverId: number | null) => ({
   driverPaperworkEnabled: false,
   driverMemosEnabled: false,
   driverApprovalsEnabled: false,
+  driverPayDetailEnabled: false,
   driverDocumentsEnabled: true,
   driverTripAcceptEnabled: false,
 })
@@ -151,6 +152,7 @@ describe('TripsProvider', () => {
       driverPaperworkEnabled: false,
       driverMemosEnabled: false,
       driverApprovalsEnabled: false,
+      driverPayDetailEnabled: false,
       driverDocumentsEnabled: true,
       driverTripAcceptEnabled: false,
     })
@@ -185,6 +187,23 @@ describe('TripsProvider', () => {
     const ctxRef = renderProvider()
     await act(async () => {})
     expect(ctxRef.current!.driverEtaEnabled).toBe(false)
+  })
+
+  it("exposes the tenant's pay detail opt-in, off until told otherwise", async () => {
+    mockGetDriverMapping.mockResolvedValue({ ...ids(42), driverPayDetailEnabled: true })
+    mockGetMyTrips.mockResolvedValue([])
+
+    const ctxRef = renderProvider()
+    expect(ctxRef.current!.driverPayDetailEnabled).toBe(false)
+    await act(async () => {})
+    expect(ctxRef.current!.driverPayDetailEnabled).toBe(true)
+  })
+
+  it('keeps pay detail off when the mapping lookup fails', async () => {
+    mockGetDriverMapping.mockRejectedValue(new Error('Unauthorized'))
+    const ctxRef = renderProvider()
+    await act(async () => {})
+    expect(ctxRef.current!.driverPayDetailEnabled).toBe(false)
   })
 
   it("exposes the tenant's driver documents opt-out, on until told otherwise", async () => {

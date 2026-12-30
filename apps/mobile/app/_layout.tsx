@@ -107,6 +107,7 @@ function RootLayoutNav() {
               name="notification-settings"
               options={{ ...detailHeader, title: 'Notifications' }}
             />
+            <Stack.Screen name="pay-detail" options={{ ...detailHeader, title: 'Pay detail' }} />
             <Stack.Screen name="labor/[phone]" options={{ ...detailHeader, title: 'Crew' }} />
             <Stack.Screen name="labor/new" options={{ ...detailHeader, title: 'Add crew' }} />
             <Stack.Screen
