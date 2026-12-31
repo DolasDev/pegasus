@@ -79,8 +79,8 @@
     "shell-quote": "GHSA-pqg4-j6r4-53mv (CRITICAL, CVSS 8.1, `quote()` command injection via a line terminator in a token after a `{ comment }` token, range >=1.8.4 <1.11.0) — force >=1.11.0. SECOND advisory to land above this floor: the override was added at >=1.9.0 on 2026-07-20 for GHSA-395f-4hp3-45gv (high, quadratic-complexity DoS in parse(), <=1.8.4), 1.10.0 satisfied it, and on 2026-10-06 the new range swallowed 1.10.0 too and flipped audit-ci red on main with no code change. Same stacking pattern as brace-expansion below, so expect to raise it again. react-native > react-devtools-core is the only consumer (dev/debug tooling, not shipped), but audit-ci gates on critical regardless; the single copy is root-hoisted, so unlike the aws-cdk-lib bundled cases an override DOES reach it. Raise it with `npm install` after editing this floor — never by editing lock keys (see GOTCHAS, `npm overrides: two mechanics`). Remove once react-devtools-core ships a patched shell-quote.",
     "rollup": "esbuild CVE transitive fix",
     "yaml": "CVE-2023-2251 code injection",
-    "@istanbuljs/load-nyc-config": "js-yaml: GHSA-52cp-r559-cp3m (<=3.14.2) and GHSA-5p4m-2wfm-xmqj / CVE-2026-59870 (high, quadratic CPU in !!omap resolution, <3.15.1 — not backported) and GHSA-2883-xcg3-v3hh (high, maxTotalMergeKeys does not limit CPU for empty merge sources, <3.15.2) — each published just above the floor the last one set, so expect to raise it again. This package (babel-plugin-istanbul coverage tooling) pins js-yaml@^3.13.1. Scoped to the PARENT, not `js-yaml@3`: a version-scoped key mis-applied the 3.x pin to @expo/xcpretty's ^4.1.0 dep. Remove once the coverage toolchain moves off js-yaml 3.",
-    "@expo/xcpretty": "js-yaml: same advisory on the 4.x line (>=4.0.0 <4.3.1). Reachable via expo > @expo/cli > @expo/xcpretty. Remove once @expo/xcpretty ships js-yaml >=4.3.1.",
+    "@istanbuljs/load-nyc-config": "js-yaml: GHSA-52cp-r559-cp3m (<=3.14.2) and GHSA-5p4m-2wfm-xmqj / CVE-2026-59870 (high, quadratic CPU in !!omap resolution, <3.15.1 — not backported) and GHSA-2883-xcg3-v3hh (high, maxTotalMergeKeys does not limit CPU for empty merge sources, <3.15.2) and GHSA-2xrw-5p2q-h55j (high, uncontrolled resource consumption, <3.15.3) — each published just above the floor the last one set, so expect to raise it again. This package (babel-plugin-istanbul coverage tooling) pins js-yaml@^3.13.1. Scoped to the PARENT, not `js-yaml@3`: a version-scoped key mis-applied the 3.x pin to @expo/xcpretty's ^4.1.0 dep. Remove once the coverage toolchain moves off js-yaml 3.",
+    "@expo/xcpretty": "js-yaml: same advisories on the 4.x line; the floor is GHSA-2xrw-5p2q-h55j (>=4.0.0 <4.3.3). Reachable via expo > @expo/cli > @expo/xcpretty. Remove once @expo/xcpretty ships js-yaml >=4.3.3.",
     "brace-expansion@5": "Three stacked high DoS advisories on the 5.x line: GHSA-3jxr-9vmj-r5cp (<5.0.7), GHSA-mh99-v99m-4gvg (<5.0.8) and GHSA-rgw5-rvv9-x895 (<5.0.9, bypasses the CVE-2026-14257 mitigation). The reachable copy is minimatch@10.2.5 > brace-expansion; force >=5.0.9 scoped to the 5.x line so minimatch@3's brace-expansion@1.1.16 (already patched, and outside every advisory's >=4.0.0 floor) is untouched. Each bump has been a fresh advisory landing above the previous floor (<=5.0.7 on 2026-07-24, <5.0.9 on 2026-08-05, <5.0.10 + <5.0.11 on 2026-09-30), so expect to raise it again. Raised to >=5.0.12 on 2026-09-30 for GHSA-6j4f-fj2g-mc7p (<5.0.10) and GHSA-qhr7-859c-m2p7 (<5.0.11), both high stack-exhaustion DoS; >=5.0.12 also clears GHSA-q2hr-2g5m-vwhr (moderate, <5.0.12), which is below the gate threshold but costs nothing to pass. CORRECTION, 2026-09-30: this note used to say to delete the non-bundled lock keys before npm install. Do NOT — deleting a lock key PRUNES the package rather than re-resolving it (see GOTCHAS, `npm overrides: two mechanics`). Raising a floor is `npm update brace-expansion --package-lock-only`, then `npm install`, then confirm with `npm ls brace-expansion` and finish with a real `npm ci`. The copy bundled INSIDE aws-cdk-lib is unreachable by overrides and is handled by the audit-ci allowlist instead. Remove once no transitive dep pulls brace-expansion <5.0.12.",
     "minimatch": "ReDoS vulnerability",
     "ajv": "prototype pollution",
@@ -133,10 +133,10 @@
     "rollup": ">=4.58.1",
     "yaml": ">=2.8.3",
     "@istanbuljs/load-nyc-config": {
-      "js-yaml": ">=3.15.2 <4"
+      "js-yaml": ">=3.15.3 <4"
     },
     "@expo/xcpretty": {
-      "js-yaml": ">=4.3.1 <5"
+      "js-yaml": ">=4.3.3 <5"
     },
     "brace-expansion@5": ">=5.0.12",
     "minimatch": ">=3.1.4",
