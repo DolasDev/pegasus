@@ -22,6 +22,12 @@ import { meHandler } from './me'
 
 const FINANCIALS = {
   runningBalance: 1234.56,
+  balanceBreakdown: {
+    opening: 400,
+    settlements: 1500,
+    advancesAndPayments: 500,
+    otherDeductions: 165.44,
+  },
   escrowHeld: 800,
   monthEnd: { year: 2026, month: 9, balance: 1100 },
   pendingSettlement: { total: 2500, count: 2 },

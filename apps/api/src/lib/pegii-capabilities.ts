@@ -42,6 +42,11 @@ export const PegiiCapabilities = {
    */
   DriversFinancials: 'pegii.drivers.financials.v1',
   /**
+   * `GET /api/v1/pegii/drivers/{driverId}/financials/details` — the settlements and
+   * deductions behind those balances (driver pay detail). Same service-only auth.
+   */
+  DriversFinancialsDetails: 'pegii.drivers.financials.details.v1',
+  /**
    * Task create / read / close: `/api/v1/pegii/orders/{n}/tasks` and `/api/v1/pegii/tasks[...]`
    * (NW pulse Phase 6). Required on reads too: without it the site has no task routes.
    */

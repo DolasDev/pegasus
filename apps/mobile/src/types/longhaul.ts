@@ -173,6 +173,12 @@ export interface DriverMapping {
    */
   driverApprovalsEnabled?: boolean
   /**
+   * The tenant's opt-in for drivers opening the lists behind their balances, AND
+   * its MoveManager serving them (pegii.drivers.financials.details.v1). Older APIs
+   * omit it, so absent = false.
+   */
+  driverPayDetailEnabled?: boolean
+  /**
    * Whether the driver app shows shipment documents. Opt-OUT: false only when
    * the tenant turned it off. Older APIs omit it, so absent = true.
    */

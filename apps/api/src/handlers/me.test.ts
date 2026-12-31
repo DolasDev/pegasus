@@ -11,14 +11,18 @@ import { Hono } from 'hono'
 import type { PrismaClient } from '@prisma/client'
 import type { AppEnv } from '../types'
 
-const { mockSiteReady, mockMemosReady, mockApprovalsReady } = vi.hoisted(() => ({
-  mockSiteReady: vi.fn(),
-  mockMemosReady: vi.fn(),
-  mockApprovalsReady: vi.fn(),
-}))
+const { mockSiteReady, mockMemosReady, mockApprovalsReady, mockPayDetailReady } = vi.hoisted(
+  () => ({
+    mockSiteReady: vi.fn(),
+    mockMemosReady: vi.fn(),
+    mockApprovalsReady: vi.fn(),
+    mockPayDetailReady: vi.fn(),
+  }),
+)
 vi.mock('../lib/driver-paperwork', () => ({ sitePaperworkReady: mockSiteReady }))
 vi.mock('../lib/driver-memos', () => ({ siteMemosReady: mockMemosReady }))
 vi.mock('../lib/driver-approvals', () => ({ siteApprovalsReady: mockApprovalsReady }))
+vi.mock('../lib/driver-pay-detail', () => ({ sitePayDetailReady: mockPayDetailReady }))
 
 import { meHandler } from './me'
 import { ALL_ACTIONS, Actions } from '../authz/actions'
@@ -314,6 +318,7 @@ describe('GET /driver', () => {
         driverReadyEnabled: false,
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
+        driverPayDetailEnabled: false,
         driverDocumentsEnabled: true,
         driverTripAcceptEnabled: false,
       },
@@ -399,6 +404,7 @@ describe('GET /driver', () => {
         driverReadyEnabled: false,
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
+        driverPayDetailEnabled: false,
         driverDocumentsEnabled: true,
         driverTripAcceptEnabled: false,
       },
@@ -543,6 +549,27 @@ describe('GET /driver', () => {
     expect(await approvals()).toBe(false)
   })
 
+  it('turns pay detail on only with the opt-in AND a site that serves it', async () => {
+    mockFindUnique.mockResolvedValue({ longhaulDriverId: 4231, localDriverEmployeeId: null })
+    const payDetail = async () => {
+      const res = await buildDriverApp('user-1').request('/driver')
+      return ((await res.json()) as { data: Record<string, unknown> }).data[
+        'driverPayDetailEnabled'
+      ]
+    }
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: {} } })
+    mockPayDetailReady.mockResolvedValue(true)
+    expect(await payDetail()).toBe(false)
+    expect(mockPayDetailReady).not.toHaveBeenCalled()
+
+    mockTenantFind.mockResolvedValue({ appSettings: { operations: { driverPayDetail: true } } })
+    expect(await payDetail()).toBe(true)
+
+    mockPayDetailReady.mockResolvedValue(false)
+    expect(await payDetail()).toBe(false)
+  })
+
   it('returns null without a DB lookup for an unresolved user (M2M / service account)', async () => {
     const res = await buildDriverApp(undefined).request('/driver')
     expect(res.status).toBe(200)
@@ -557,6 +584,7 @@ describe('GET /driver', () => {
         driverReadyEnabled: false,
         driverMemosEnabled: false,
         driverApprovalsEnabled: false,
+        driverPayDetailEnabled: false,
         driverDocumentsEnabled: true,
         driverTripAcceptEnabled: false,
       },

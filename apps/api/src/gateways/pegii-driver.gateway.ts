@@ -2,15 +2,15 @@
 // pegII-backed DriverGateway — a driver's financials from the on-prem
 // `Pegasus.Api` via the WireGuard tunnel. Mirrors pegii-salesman.gateway.ts.
 //
-// Gated on `pegii.drivers.financials.v1` so a site running an older build fails
+// Each read is gated on its own capability so a site running an older build fails
 // with a stable PEGII_API_CAPABILITY_MISSING rather than an ambiguous 404.
 // ---------------------------------------------------------------------------
 
 import type { DriverGateway } from './driver.gateway'
 import type { PegiiCaller } from '../lib/pegii-request-context'
 import { createPegiiApiClient, type PegiiApiClient } from '../lib/pegii-api-client'
-import { mapPegiiDriverFinancials } from './pegii/pegii-driver.mapper'
-import type { PegiiDriverFinancialsDto } from './pegii/pegii-driver.dto'
+import { mapPegiiDriverFinancials, mapPegiiDriverPayDetail } from './pegii/pegii-driver.mapper'
+import type { PegiiDriverFinancialsDto, PegiiDriverPayDetailDto } from './pegii/pegii-driver.dto'
 import { requirePegiiCapabilities, PegiiCapabilities } from '../lib/pegii-capabilities'
 
 export interface PegiiDriverGatewayOptions {
@@ -43,6 +43,16 @@ export function createPegiiDriverGateway(opts: PegiiDriverGatewayOptions): Drive
         `/api/v1/pegii/drivers/${encodeURIComponent(String(driverId))}/financials`,
       )
       return mapPegiiDriverFinancials(dto)
+    },
+
+    async getPayDetail(driverId) {
+      await requireCaps(opts.baseUrl, [PegiiCapabilities.DriversFinancialsDetails], {
+        ...(opts.caller ? { correlationId: opts.caller.correlationId } : {}),
+      })
+      const dto = await client.get<PegiiDriverPayDetailDto>(
+        `/api/v1/pegii/drivers/${encodeURIComponent(String(driverId))}/financials/details`,
+      )
+      return mapPegiiDriverPayDetail(dto)
     },
   }
 }

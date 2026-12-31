@@ -43,6 +43,8 @@ export class TripService {
     driverMemosEnabled: boolean
     /** Does this driver see approvals? An older API has no such route ⇒ false. */
     driverApprovalsEnabled: boolean
+    /** May this driver open the lists behind their balances? An older API has no such route ⇒ false. */
+    driverPayDetailEnabled: boolean
     /** Does this driver see shipment documents? Opt-out; an older API omits it ⇒ true. */
     driverDocumentsEnabled: boolean
     /** May this driver Accept / Decline offered trips? An older API has no such route ⇒ false. */
@@ -60,6 +62,7 @@ export class TripService {
       driverPaperworkEnabled: res?.driverPaperworkEnabled ?? false,
       driverMemosEnabled: res?.driverMemosEnabled ?? false,
       driverApprovalsEnabled: res?.driverApprovalsEnabled ?? false,
+      driverPayDetailEnabled: res?.driverPayDetailEnabled ?? false,
       driverDocumentsEnabled: res?.driverDocumentsEnabled ?? true,
       driverTripAcceptEnabled: res?.driverTripAcceptEnabled ?? false,
       ...(res?.features && { features: res.features }),

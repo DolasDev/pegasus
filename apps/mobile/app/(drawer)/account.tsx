@@ -9,28 +9,30 @@ import {
   TouchableOpacity,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { MetricCard } from '../../src/components/MetricCard'
+import { useTrips } from '../../src/context/TripsContext'
 import { getDriverMetrics } from '../../src/services/driverMetrics'
 import { logger } from '../../src/utils/logger'
+import { formatMoney, formatPayMonth } from '../../src/utils/pay-format'
 import type { DriverMetrics } from '../../src/types'
-import { colors, fontSize, spacing } from '../../src/theme/colors'
+import { colors, fontSize, spacing, touchTarget } from '../../src/theme/colors'
 
-const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const UNAVAILABLE = 'Unavailable'
 
 type LoadError = 'not_linked' | 'failed'
-
-function money(value: number | null | undefined): string {
-  return value == null ? '—' : currency.format(value)
-}
 
 /**
  * The driver's own money. The two balances are never summed: the running
  * balance already adds this month's settlements, and the pending total counts
  * the ones not yet paid out, so the same settlement can be in both.
+ *
+ * The totals and the breakdown always show. The links to the lists behind them
+ * need the company's setting (driverPayDetailEnabled).
  */
 export default function AccountScreen() {
+  const router = useRouter()
+  const { driverPayDetailEnabled } = useTrips()
   const [metrics, setMetrics] = useState<DriverMetrics | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -103,6 +105,11 @@ export default function AccountScreen() {
   }
 
   const { financials } = metrics
+  const breakdown = financials?.balanceBreakdown ?? null
+  const monthEnd = financials?.monthEnd ?? null
+  const showLinks = driverPayDetailEnabled && financials !== null
+  const openDetail = (tab: 'activity' | 'pending') =>
+    router.push({ pathname: '/pay-detail', params: { tab } })
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
@@ -120,28 +127,89 @@ export default function AccountScreen() {
         <View style={styles.row}>
           <MetricCard
             label="Current Balance"
-            value={money(financials?.runningBalance)}
+            value={formatMoney(financials?.runningBalance)}
             subtitle={financials?.runningBalance == null ? UNAVAILABLE : undefined}
             accent={colors.primary}
           />
         </View>
+        {breakdown ? (
+          <View style={styles.breakdown}>
+            <BreakdownLine id="opening" label="Opening balance" amount={breakdown.opening} />
+            <BreakdownLine
+              id="settlements"
+              label="Settlements this month"
+              amount={breakdown.settlements}
+            />
+            <BreakdownLine
+              id="advances"
+              label="Advances & payments"
+              amount={-breakdown.advancesAndPayments}
+            />
+            <BreakdownLine
+              id="other"
+              label="Other deductions"
+              amount={-breakdown.otherDeductions}
+            />
+          </View>
+        ) : null}
+        {showLinks ? (
+          <DetailLink label="See this month's activity" onPress={() => openDetail('activity')} />
+        ) : null}
         <View style={styles.row}>
           <MetricCard
             label="Pending Balance"
-            value={money(financials?.pendingSettlement.total)}
+            value={formatMoney(financials?.pendingSettlement.total)}
             subtitle={
               financials ? `${financials.pendingSettlement.count} awaiting payout` : UNAVAILABLE
             }
             accent={colors.primary}
           />
         </View>
+        {showLinks ? (
+          <DetailLink label="See pending settlements" onPress={() => openDetail('pending')} />
+        ) : null}
         {financials ? (
           <Text style={styles.note}>
             Pending settlements may already be included in your current balance.
           </Text>
         ) : null}
+        {financials?.escrowHeld != null ? (
+          <View style={styles.row}>
+            <MetricCard
+              label="Escrow Held"
+              value={formatMoney(financials.escrowHeld)}
+              subtitle="This month's escrow is already taken out of your current balance."
+            />
+          </View>
+        ) : null}
+        {monthEnd ? (
+          <View style={styles.row}>
+            <MetricCard
+              label={`Last Month-End (${formatPayMonth(monthEnd)})`}
+              value={formatMoney(monthEnd.balance)}
+            />
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
+  )
+}
+
+function BreakdownLine({ id, label, amount }: { id: string; label: string; amount: number }) {
+  return (
+    <View style={styles.breakdownLine} testID={`breakdown-${id}`} accessible>
+      <Text style={styles.breakdownLabel}>{label}</Text>
+      <Text style={styles.breakdownAmount}>{formatMoney(amount)}</Text>
+    </View>
+  )
+}
+
+function DetailLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.link} onPress={onPress} accessibilityRole="button">
+      <Text style={styles.linkText}>{label}</Text>
+      <Text style={styles.linkText}>›</Text>
+    </TouchableOpacity>
   )
 }
 
@@ -157,7 +225,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: spacing.md,
   },
+  breakdown: {
+    paddingHorizontal: spacing.sm,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  breakdownLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  breakdownLabel: {
+    flex: 1,
+    fontSize: fontSize.medium,
+    color: colors.textSecondary,
+  },
+  breakdownAmount: {
+    fontSize: fontSize.medium,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  link: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: touchTarget.minHeight,
+    paddingHorizontal: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  linkText: {
+    fontSize: fontSize.medium,
+    fontWeight: '700',
+    color: colors.brand,
+  },
   note: {
+    marginBottom: spacing.md,
     fontSize: fontSize.small,
     color: colors.textSecondary,
   },

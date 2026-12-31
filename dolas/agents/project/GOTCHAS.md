@@ -4652,3 +4652,17 @@ screen's ScrollView claims any tap that isn't on a text input and only closes th
 dead. `"handled"` on the modal's own ScrollView doesn't help: the ancestor captures first. Put
 `keyboardShouldPersistTaps="handled"` on the **screen's** ScrollView, or render the modal outside it.
 `fireEvent.press` skips the responder system, so tests can only assert the prop.
+
+## NW driver settlements and debits: what the rows really look like (measured 2026-12-30)
+
+Read-only counts on NW prod over 12 months (12,832 settlements, 40,940 debits, 121 drivers). Other companies are
+unchecked; repeat this before one turns on `operations.driverPayDetail`.
+
+- **Never filter debits on `active`.** Many are not `'Y'` (nearly all advances), yet they count in the balance.
+- **Negative rows are normal:** 738 settlements (6%). Keep the sign; don't clamp or `ABS`.
+- **`gross_due_driver - retainage_amt = net_due_driver`** on every row.
+- **An order can have several drivers** (1,648 did), each with their own rows. Always filter by `driver_id`.
+- **A driver can have several settlements on one order** (2,189 of 6,908 orders), so an order number isn't a key.
+- **Dates have gaps:** delivery date is on 60% of settlements and load date on 83%. Order number is on escrow debits
+  only.
+- **`screen_code` alone can't label a debit** (`M` covers 25 expense codes), and `drvexpensecodes` is kept per company.

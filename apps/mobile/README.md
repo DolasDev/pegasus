@@ -34,7 +34,13 @@ A production-ready React Native app built with Expo for truck drivers to manage 
 - **Account** (`app/(drawer)/account.tsx`): the driver's current balance and pending settlements, from
   `GET /api/v1/me/driver/metrics` (the Dashboard's source). It reloads on focus and on pull-to-refresh.
   Never add the two figures: the current balance already includes this month's settlements. Hidden for
-  Operations-only users.
+  Operations-only users. It also shows what the current balance is made of (`balanceBreakdown`, left
+  out when the site hasn't the update), escrow held and the last month-end.
+- **Pay detail** (`app/pay-detail.tsx`, opened from Account): the settlements awaiting payout, and this
+  month's settlements, advances and deductions, from `GET /api/v1/me/driver/pay-detail`. Read live and
+  never kept. Shown when `/me/driver` says `driverPayDetailEnabled` (tenant-web: Settings → App →
+  Operations → Driver pay detail, plus a MoveManager with the update). Grouping and labels are in
+  `src/utils/pay-detail.ts`; every subtotal is worked out from the rows under it.
 - **Activity** (`app/(drawer)/activity.tsx`, header bell): what happened that concerns you, from
   `GET /api/v1/me/activity`: trip and move assignments, @mentions in a move chat, and messages from
   the office, blocked drivers (their dispatcher, else operations users), and messages from the company's automations (SDK

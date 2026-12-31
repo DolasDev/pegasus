@@ -580,6 +580,28 @@ The customer portal signs a generated document without a third-party signing ser
 - **Driver app: a queued message whose upload fails doesn't hold back the texts behind it**, so messages sent on a weak
   signal can arrive out of order. Text-only messages still go in order.
 
+## Driver pay detail: totals always show, the lists are opt-in (Steve, 2026-12-30)
+
+- **The mobile Account screen** shows the current balance's parts, escrow held and the last month-end to
+  every linked driver. The lists behind the balances need tenant opt-in `operations.driverPayDetail`
+  (default off) AND the site advertising `pegii.drivers.financials.details.v1`, surfaced as
+  `driverPayDetailEnabled` on `/me/driver`. The API enforces the setting too.
+- **Never sent to a driver:** loan balances, pay percentages, company revenue, GL codes, staff notes,
+  other drivers' rows. Loans, levies, court orders and tractor payments are listed as "Miscellaneous"
+  with date and amount, because dropping them would stop the list adding up.
+- **Two activity sections:** "Advances & payments" and "Other deductions", the latter grouped by type.
+  The site decides the type, so raw expense codes never leave it. `type` is an open string: sites update
+  separately from the cloud, and an unknown one shows as Miscellaneous.
+- **Everything adds up or nothing shows.** The API refuses a malformed list with a 503 instead of
+  dropping a row, there is no row cap, and the app works out each subtotal from the rows it shows.
+- **Read live, stored nowhere.** A site that can't be reached is an error with Retry, never old figures.
+- **Pending is net, this month is gross,** which is how MoveManager counts each balance. The same
+  settlement can be in both lists with different amounts.
+- **No month beside "Opening balance"** (Claude's call while building, not yet confirmed by Steve): the
+  breakdown carries none, and the phone's clock would be wrong around a month end.
+- **No SDK surface or OpenAPI entry**, as for the other driver routes.
+  Plan: `plans/completed/*-driver-account-detail.md`.
+
 ## `PRINCIPLES.md` governs; the specific Pegasus rule wins (Steve, 2026-12-23)
 
 - **Adopted from golf-with-friends** with its wording and order kept, including Flow & Lean above Security. The only
