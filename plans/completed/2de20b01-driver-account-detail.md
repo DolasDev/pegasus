@@ -1,17 +1,17 @@
 # Driver Account screen: balance detail
 
-**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built and checked. movemanager is on `dev`; the pegasus branch is not pushed.
+**Status:** plan and revisions R1-R3 approved by Steve 2026-12-30. Sections A, B and C built and checked. movemanager is on `dev` and its Alpha pipeline passed (reported by Steve 2026-12-31). Archived with the pegasus PR.
 **Goal:** the mobile Account screen explains the driver's current and pending balances.
 **Branches:** pegasus `feat/driver-account-detail`; movemanager `feat/driver-pay-detail`, which lands as a fast-forward push to `dev`, with its own plan `plans/in-progress/driver-pay-detail.md` in that repo.
 
 ## Resume here
 
 - **Where:** worktree `~/repos/pegasus-driver-account-detail`, branch `feat/driver-account-detail`, merged with `origin/main` at 70fc8356 (#1115). This file is the live copy; the one in `~/.claude/plans/` is superseded. movemanager: worktree `~/repos/movemanager-driver-pay-detail`, branch `feat/driver-pay-detail`, last commit 45a84f1f.
-- **Status:** Step 0, A and B `[x]`, both committed locally. C `[x]` apart from the PR.
-- **Next action:** confirm the movemanager Alpha pipeline passed for be8f5bf5 and that the site lists `pegii.drivers.financials.details.v1` on `/version`. Then archive this plan and open the pegasus PR.
+- **Status:** A, B and C `[x]`. This file was archived in the pegasus PR.
+- **Next action:** Steve decides when the pegasus PR merges, because merging deploys. Before any company turns the setting on: confirm its site lists `pegii.drivers.financials.details.v1` on `/version` (not confirmed for any site yet), then compare one real driver with MoveManager to the cent. After that: phone check, store privacy forms, store build.
 - **Uncommitted work:** only install noise in `package-lock.json` and `apps/e2e/.env.test`, which must never be committed. The movemanager worktree is clean.
-- **In flight:** movemanager be8f5bf5, pushed to `dev` 2026-12-30 with Steve's OK after he reported the Windows tests passed. Its Alpha pipeline (Azure DevOps) can't be watched from this machine. The pegasus branch has no PR.
-- **Waiting on:** the Alpha pipeline result and the site update.
+- **In flight:** the pegasus PR. movemanager be8f5bf5 is on `dev`, pushed 2026-12-30 after Steve reported the Windows tests passed.
+- **Waiting on:** the merge decision and the site update.
 - **Also for Steve:** the privacy page wording added in section 3.2 and section 4 (own pay figures), and the store privacy forms, which probably need "financial info" ticked.
 - **Decisions this session:**
   - Steve skipped the domain reference round, approved the NW labels, and allowed local movemanager commits before the Windows run.
@@ -140,7 +140,7 @@ Use the existing `DriverFinancialsPeriods`; do not re-derive dates. No row cap, 
 - [x] Privacy policy: check it covers pay information shown in the app; update if not
 - [x] DECISIONS, GOTCHAS (Step 0 results), mobile README
 - [x] `npm test`, typecheck, lint, API and browser e2e; security review
-- [ ] Archive plan; PR through the merge queue (after the movemanager release)
+- [x] Archive plan; PR opened (merge is a separate decision)
 
 ## Files
 

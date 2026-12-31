@@ -600,7 +600,7 @@ The customer portal signs a generated document without a third-party signing ser
 - **No month beside "Opening balance"** (Claude's call while building, not yet confirmed by Steve): the
   breakdown carries none, and the phone's clock would be wrong around a month end.
 - **No SDK surface or OpenAPI entry**, as for the other driver routes.
-  Plan: `plans/*/driver-account-detail.md`.
+  Plan: `plans/completed/*-driver-account-detail.md`.
 
 ## `PRINCIPLES.md` governs; the specific Pegasus rule wins (Steve, 2026-12-23)
 
