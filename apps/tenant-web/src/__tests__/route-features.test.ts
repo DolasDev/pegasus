@@ -30,7 +30,10 @@ const OPEN = [
   '/reporting/edit/$slug',
 ]
 
-/** Hidden from the nav for some users but still open by URL. To be guarded (plan, 1D). */
+/**
+ * Hidden from the nav for some users but still open by URL. Left as they are until these
+ * areas hold real data (Steve, 2026-12-30); the API refuses records the user can't read.
+ */
 const NOT_YET_GUARDED = [
   '/moves',
   '/moves/$moveId',
@@ -38,11 +41,7 @@ const NOT_YET_GUARDED = [
   '/quotes/$quoteId',
   '/customers',
   '/customers/$customerId',
-  '/dispatch',
   '/invoices',
-  '/warehouse',
-  '/driver-planning',
-  '/driver-planning/shipments',
 ]
 
 type RouteNode = {
@@ -78,6 +77,10 @@ describe('route features', () => {
       '/automations/$workflowId': 'automations',
       '/workflows': 'workflows',
       '/workflows/$executionId': 'workflows',
+      '/dispatch': 'dispatch',
+      '/warehouse': 'warehouse',
+      '/driver-planning': 'operations.availability',
+      '/driver-planning/shipments': 'operations.shipments',
       '/driver-planning/planning': 'operations.planning',
       '/driver-planning/trips': 'operations.trips',
       '/driver-planning/trips/$tripId': 'operations.trips',
@@ -87,6 +90,14 @@ describe('route features', () => {
       '/driver-planning/labor': 'operations.labor',
       '/driver-planning/local-dispatch': 'operations.local_dispatch',
     })
+  })
+
+  // Availability is the index of /driver-planning. Its key on the layout would shut
+  // Local Dispatch users, who don't have it, out of their own board.
+  it('puts no key on the Operations layout', () => {
+    const board = routes.find(([path]) => path === '/driver-planning/local-dispatch')?.[1]
+    expect(board?.parentRoute).toBeDefined()
+    expect(requiredFeature(board?.parentRoute)).toBeUndefined()
   })
 
   it('keeps every Settings page behind the settings key', () => {
